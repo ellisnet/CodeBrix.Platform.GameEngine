@@ -40,19 +40,35 @@ def ishtar():
  url='https://upload.wikimedia.org/wikipedia/commons/f/f9/Ishtar-star-symbol.svg'
  add('symbols/historical/ishtar-star.svg',get(url),'https://commons.wikimedia.org/wiki/File:Ishtar-star-symbol.svg | '+url,'Public-Domain')
  save()
+TEXT=re.compile(r'<text\b([^>]*)>(.*?)</text>',re.S)
+def pure_shapes(name,svg):
+ # Every card is pure shapes and needs no font. The Ace of Spades is the only card with a text
+ # element: the generator's site address, cards.revk.uk. It is kept as shapes of the same letters:
+ # that one element is replaced, at the same place, by a single path whose outline data is kept in
+ # ace-of-spades-line.path.txt beside this tool (20 units high, centred on x=0, baseline y=100.4).
+ # Any other text element stops the import, so nothing is dropped or redrawn without a review.
+ found=TEXT.findall(svg)
+ if not found:return svg
+ attrs=dict(re.findall(r'([\w:-]+)="([^"]*)"',found[0][0])) if len(found)==1 else {}
+ if name!='AS' or len(found)!=1 or found[0][1]!='cards.revk.uk' or (attrs.get('font-size'),attrs.get('text-anchor'),attrs.get('fill'),attrs.get('y'),attrs.get('x','0'))!=('20','middle','black','100.4','0'):
+  raise ValueError(f'{name}.svg has a text element that the outline data does not cover; review it before importing')
+ d=(Path(__file__).resolve().parent/'ace-of-spades-line.path.txt').read_text(encoding='utf-8').strip()
+ return TEXT.sub(lambda m:f'<path d="{d}" fill="black"></path>',svg)
 def playing():
  url='https://www.me.uk/cards/makeadeck.cgi?view&ace=Plain&back=Diamond'
  html=get(url).decode()
  svgs=re.findall(r'<svg\b.*?</svg>',html,re.S)
- count=0
+ cards=[]
  for svg in svgs:
   m=re.search(r'face="([^"]+)"',svg)
   if not m:continue
   name=m.group(1)
   if not re.fullmatch(r'(?:[2-9TAJQK]|10)[SHCD]',name):continue
   name=name.replace('T','10')
-  add('playing/traditional/'+name+'.svg',svg.encode(),url,'CC0-1.0');count+=1
- assert count==52,count
+  # Every card is checked (pure_shapes) before any file is written; SourceSha256 stays the creator's bytes.
+  cards.append((name,pure_shapes(name,svg).encode(),hashlib.sha256(svg.encode()).hexdigest()))
+ assert len(cards)==52,len(cards)
+ for name,data,source_hash in cards:add('playing/traditional/'+name+'.svg',data,url,'CC0-1.0',source_hash)
  save()
 def tarot(limit):
  import vtracer

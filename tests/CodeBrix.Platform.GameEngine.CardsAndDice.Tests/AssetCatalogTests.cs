@@ -42,4 +42,40 @@ public class AssetCatalogTests
             bitmap.Pixels.Any(p => p.Alpha > 0).Should().BeTrue(asset.Key + " rendered empty");
         }
     }
+
+    [Fact]
+    public void Playing_card_assets_are_pure_shapes_with_no_text_elements()
+    {
+        //Arrange - every embedded playing card, traditional and simple.
+        var cards = AssetCatalog.All.Where(a => a.Key.StartsWith("playing/")).ToList();
+        cards.Should().NotBeEmpty();
+
+        //Act & Assert - no card draws text, which would depend on a font that is not shipped.
+        foreach (var card in cards)
+        {
+            var svg = AssetCatalog.ReadSvg(card.Key);
+            svg.Should().NotContain("<text", card.Key + " carries a text element");
+            XDocument.Parse(svg).Descendants().Should().NotContain(e => e.Name.LocalName == "text", card.Key + " carries a text element");
+        }
+    }
+
+    [Fact]
+    public void Ace_of_spades_carries_the_site_address_line_as_one_path_of_letter_shapes()
+    {
+        //Arrange - the creator's own paths all sit inside the pip symbols under <defs>; the site
+        //  address line is the only path drawn directly on the card.
+        var ace = AssetCatalog.All.Single(a => a.Key == "playing/traditional/AS.svg");
+        var card = XDocument.Parse(AssetCatalog.ReadSvg(ace.Key)).Elements().Single();
+
+        //Act
+        var linePaths = card.Elements().Where(e => e.Name.LocalName == "path").ToList();
+
+        //Assert - one black path replaces the text element, and the shipped file is the creator's
+        //  file changed in that one place.
+        linePaths.Should().ContainSingle();
+        linePaths[0].Attributes().Should().Contain(a => a.Name.LocalName == "fill" && a.Value == "black");
+        linePaths[0].Attributes().Should().Contain(a => a.Name.LocalName == "d" && a.Value.Length > 0);
+        ace.SourceSha256.Should().Be("62a8737167f1e5b239fd7af93a2d5252429b4c1a39208e48f4759003593fb651");
+        ace.Sha256.Should().Be("919c89b989b145229a4e86de5f3bf0d00458af11e8b4311de7bad50852e8f9df");
+    }
 }
