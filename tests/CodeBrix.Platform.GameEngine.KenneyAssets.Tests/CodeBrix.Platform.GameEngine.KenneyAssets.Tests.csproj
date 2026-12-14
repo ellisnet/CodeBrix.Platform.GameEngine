@@ -12,7 +12,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="xunit.v3" Version="4.0.1" />
-    <PackageReference Include="SilverAssertions.ApacheLicenseForever" Version="1.0.248.1071" />
+    <PackageReference Include="SilverAssertions.ApacheLicenseForever" Version="1.0.335.145" />
     <!-- The base SkiaSharp package carries Windows/macOS natives; Linux needs this explicit
          native-assets package for any test that decodes an image. -->
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.153.1" />

@@ -129,7 +129,7 @@
     Register() call each at start-up.
   -->
   <ItemGroup>
-    <PackageReference Include="CodeBrix.Audio.MusicGeneration.MitLicenseForever" Version="1.0.269.1362" />
+    <PackageReference Include="CodeBrix.Audio.MusicGeneration.MitLicenseForever" Version="1.0.290.974" />
   </ItemGroup>
 
 </Project>

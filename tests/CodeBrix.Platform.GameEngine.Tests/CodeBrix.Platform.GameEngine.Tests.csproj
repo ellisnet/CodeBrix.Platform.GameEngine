@@ -12,7 +12,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="xunit.v3" Version="4.0.1" />
-    <PackageReference Include="SilverAssertions.ApacheLicenseForever" Version="1.0.248.1071" />
+    <PackageReference Include="SilverAssertions.ApacheLicenseForever" Version="1.0.335.145" />
     <!-- The base SkiaSharp package carries Windows/macOS natives; Linux needs this explicit
          native-assets package for the PixelFramePresenter draw tests. -->
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.153.1" />
@@ -21,7 +21,7 @@
          stops being true. This project ships nothing, so it can reference the real codec and prove
          that a separately licensed format registered with CodeBrix.Audio becomes a first-class
          engine format (PlatformAudioFactoryTests). Do not move this reference into src/. -->
-    <PackageReference Include="CodeBrix.Audio.Opus.BsdLicenseForever" Version="1.0.271.1185" />
+    <PackageReference Include="CodeBrix.Audio.Opus.BsdLicenseForever" Version="1.0.340.1342" />
   </ItemGroup>
 
   <ItemGroup>
