@@ -5,7 +5,7 @@ using CodeBrix.Platform.GameEngine.Assets;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -47,11 +47,11 @@ public class TilesheetFactoryTests : IDisposable
 
     private static MemoryStream CreateImageStream(int width, int height)
     {
-        using var bitmap = new SKBitmap(width, height);
-        bitmap.Erase(new SKColor(40, 80, 120, 200));
+        using var bitmap = new GfxBitmap(width, height);
+        bitmap.Erase(new GfxColor(40, 80, 120, 200));
 
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var image = GfxImage.FromBitmap(bitmap);
+        using var data = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         return new MemoryStream(data.ToArray());
     }

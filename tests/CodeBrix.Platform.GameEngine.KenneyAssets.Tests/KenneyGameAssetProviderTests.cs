@@ -694,7 +694,7 @@ public class KenneyGameAssetProviderTests : IDisposable
         //Assert - what the engine was already given stays registered and usable
         TilesheetRegistry.Instance.TryGet(image.Key, out Tilesheet? stillThere).Should().BeTrue();
         stillThere.Should().BeSameAs(registered);
-        registered.SkBitmap.Width.Should().BeGreaterThan(0);
+        registered.GfxBitmap.Width.Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -758,7 +758,7 @@ public class KenneyGameAssetProviderTests : IDisposable
 
         //Assert
         sheet.Name.Should().Be(image.Key);
-        sheet.SkBitmap.Width.Should().BeGreaterThan(0);
+        sheet.GfxBitmap.Width.Should().BeGreaterThan(0);
         TilesheetRegistry.Instance.TryGet(image.Key, out Tilesheet? registered).Should().BeTrue();
         registered.Should().BeSameAs(sheet);
         copy.ToArray().Should().Equal(expected);

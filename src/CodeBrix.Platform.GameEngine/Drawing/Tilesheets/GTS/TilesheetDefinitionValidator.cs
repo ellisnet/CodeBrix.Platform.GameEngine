@@ -86,6 +86,9 @@ public static class TilesheetDefinitionValidator
             if (!Enum.IsDefined(region.CollisionType))
                 errors.Add($"{label}: unknown collision type.");
 
+            if (region.Navigation?.GetValidationError() is { } navigationError)
+                errors.Add($"{label}: {navigationError}");
+
             var coordinates = new HashSet<(int, int)>();
 
             foreach (var frame in region.Frames ?? [])
@@ -109,6 +112,9 @@ public static class TilesheetDefinitionValidator
 
                 if (frame.CollisionType is { } type && !Enum.IsDefined(type))
                     errors.Add($"{frameLabel}: unknown collision type.");
+
+                if (frame.Navigation?.GetValidationError() is { } frameNavigationError)
+                    errors.Add($"{frameLabel}: {frameNavigationError}");
             }
         }
 

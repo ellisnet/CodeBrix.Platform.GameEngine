@@ -27,6 +27,8 @@ public sealed class Camera
     private bool _hardFollow;
     private SceneLayer? _followLayer;
     private int _followAxis; // 0 = both, 1 = screen X, 2 = screen Y
+    private PointF _followAnchor = CenterAnchor;
+    private static readonly PointF CenterAnchor = new(0.5f, 0.5f);
     private SceneLayer? TopologyLayer => _followLayer ?? _scene.SceneLayers.FirstOrDefault(layer => layer.Visible);
 
     // Explicit pan-to-target (camera upper-left) state.
@@ -363,11 +365,44 @@ public sealed class Camera
     /// If false, the camera smoothly lerps toward the target using
     /// <see cref="FollowLerpPerSecond"/>.
     /// </param>
-    public void Follow(Func<PointF> getWorldPixel, bool hardFollow = false)
+    public void Follow(Func<PointF> getWorldPixel, bool hardFollow = false) =>
+        FollowAt(getWorldPixel, CenterAnchor, hardFollow);
+
+    /// <summary>
+    /// Configures the camera to follow a dynamically supplied world-space target, keeping it at a
+    /// chosen place of the visible view instead of its center.
+    /// </summary>
+    /// <param name="getWorldPixel">
+    /// Function that returns the target world-space point of interest each frame.
+    /// </param>
+    /// <param name="viewportAnchor">
+    /// The place of the target in the visible view as fractions of its size: <c>(0, 0)</c> is the
+    /// upper-left corner, <c>(1, 1)</c> the lower-right one. <c>(0.2, 0.5)</c> keeps the target a
+    /// fifth of the width from the left, at half the height.
+    /// </param>
+    /// <param name="hardFollow">
+    /// If true, the camera snaps directly to the desired position (no smoothing).
+    /// If false, the camera smoothly lerps toward the target using
+    /// <see cref="FollowLerpPerSecond"/>.
+    /// </param>
+    /// <remarks>
+    /// While <see cref="DeadZonePx"/> is not empty it alone decides when the camera moves; the anchor
+    /// then only selects which image of the target is followed in a world that wraps. Near the edge of
+    /// <see cref="WorldBoundsPx"/> the camera stops, and the target leaves its place in the view.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when a part of <paramref name="viewportAnchor"/> is not a number from 0 to 1.
+    /// </exception>
+    public void FollowAt(Func<PointF> getWorldPixel, PointF viewportAnchor, bool hardFollow = false)
     {
+        ArgumentNullException.ThrowIfNull(getWorldPixel);
+        ValidateAnchor(viewportAnchor.X, nameof(viewportAnchor));
+        ValidateAnchor(viewportAnchor.Y, nameof(viewportAnchor));
+
         _followAxis = 0;
         _followLayer = null;
-        _followWorldPx = getWorldPixel ?? throw new ArgumentNullException(nameof(getWorldPixel));
+        _followWorldPx = getWorldPixel;
+        _followAnchor = viewportAnchor;
         _hardFollow = hardFollow;
     }
 
@@ -390,12 +425,35 @@ public sealed class Camera
     /// stays centered in the view. Supports both grid-space and pixel-space
     /// movement, using the current coordinate system for the layer.
     /// </summary>
-    public void FollowCentered(IMovableOnSceneLayer target, float speed = -1f, bool hard = false)
+    public void FollowCentered(IMovableOnSceneLayer target, float speed = -1f, bool hard = false) =>
+        FollowAt(target, CenterAnchor, speed, hard);
+
+    /// <summary>
+    /// Makes the camera follow an IMovable-on-SceneLayer, keeping the center of the object at a chosen
+    /// place of the visible view.
+    /// </summary>
+    /// <param name="target">The object to follow.</param>
+    /// <param name="viewportAnchor">
+    /// The place of the object in the visible view as fractions of its size: <c>(0, 0)</c> is the
+    /// upper-left corner, <c>(1, 1)</c> the lower-right one.
+    /// </param>
+    /// <param name="speed">
+    /// A value greater than zero replaces <see cref="FollowLerpPerSecond"/>; any other leaves it as it is.
+    /// </param>
+    /// <param name="hard">If true, the camera snaps to the desired position at each update.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when a part of <paramref name="viewportAnchor"/> is not a number from 0 to 1.
+    /// </exception>
+    public void FollowAt(IMovableOnSceneLayer target, PointF viewportAnchor, float speed = -1f, bool hard = false)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        ValidateAnchor(viewportAnchor.X, nameof(viewportAnchor));
+        ValidateAnchor(viewportAnchor.Y, nameof(viewportAnchor));
+
         if (speed > 0f)
             FollowLerpPerSecond = speed;
 
-        Follow(() =>
+        FollowAt(() =>
         {
             var layer = target.SceneLayer;
             var pos = target.GetPosition();     // Vector2
@@ -408,6 +466,7 @@ public sealed class Camera
 
             return worldCenter; // treated as point-of-interest (center)
         },
+        viewportAnchor,
         hard);
         _followLayer = target.SceneLayer;
     }
@@ -416,12 +475,34 @@ public sealed class Camera
     /// Smoothly follows an IMovable target, centering it horizontally only.
     /// Vertical camera position is left unchanged.
     /// </summary>
-    public void FollowCenteredX(IMovableOnSceneLayer target, float speed = -1f, bool hard = false)
+    public void FollowCenteredX(IMovableOnSceneLayer target, float speed = -1f, bool hard = false) =>
+        FollowAtX(target, CenterAnchor.X, speed, hard);
+
+    /// <summary>
+    /// Smoothly follows an IMovable target horizontally only, keeping its center at a chosen place of
+    /// the view's width. Vertical camera position is left unchanged.
+    /// </summary>
+    /// <param name="target">The object to follow.</param>
+    /// <param name="horizontalAnchor">
+    /// The place of the object as a fraction of the view's width: <c>0</c> is the left edge, <c>1</c>
+    /// the right one.
+    /// </param>
+    /// <param name="speed">
+    /// A value greater than zero replaces <see cref="FollowLerpPerSecond"/>; any other leaves it as it is.
+    /// </param>
+    /// <param name="hard">If true, the camera snaps to the desired position at each update.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="horizontalAnchor"/> is not a number from 0 to 1.
+    /// </exception>
+    public void FollowAtX(IMovableOnSceneLayer target, float horizontalAnchor, float speed = -1f, bool hard = false)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        ValidateAnchor(horizontalAnchor, nameof(horizontalAnchor));
+
         if (speed > 0f)
             FollowLerpPerSecond = speed;
 
-        Follow(() =>
+        FollowAt(() =>
         {
             var layer = target.SceneLayer;
             var pos = target.GetPosition();
@@ -447,6 +528,7 @@ public sealed class Camera
                 worldCenterX,
                 currentCamY + vis.Height * 0.5f);
         },
+        new PointF(horizontalAnchor, CenterAnchor.Y),
         hard);
         _followLayer = target.SceneLayer;
         _followAxis = 1;
@@ -456,12 +538,34 @@ public sealed class Camera
     /// Smoothly follows an IMovable target, centering it vertically only.
     /// Horizontal camera position is left unchanged.
     /// </summary>
-    public void FollowCenteredY(IMovableOnSceneLayer target, float speed = -1f, bool hard = false)
+    public void FollowCenteredY(IMovableOnSceneLayer target, float speed = -1f, bool hard = false) =>
+        FollowAtY(target, CenterAnchor.Y, speed, hard);
+
+    /// <summary>
+    /// Smoothly follows an IMovable target vertically only, keeping its center at a chosen place of
+    /// the view's height. Horizontal camera position is left unchanged.
+    /// </summary>
+    /// <param name="target">The object to follow.</param>
+    /// <param name="verticalAnchor">
+    /// The place of the object as a fraction of the view's height: <c>0</c> is the top edge, <c>1</c>
+    /// the bottom one.
+    /// </param>
+    /// <param name="speed">
+    /// A value greater than zero replaces <see cref="FollowLerpPerSecond"/>; any other leaves it as it is.
+    /// </param>
+    /// <param name="hard">If true, the camera snaps to the desired position at each update.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="verticalAnchor"/> is not a number from 0 to 1.
+    /// </exception>
+    public void FollowAtY(IMovableOnSceneLayer target, float verticalAnchor, float speed = -1f, bool hard = false)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        ValidateAnchor(verticalAnchor, nameof(verticalAnchor));
+
         if (speed > 0f)
             FollowLerpPerSecond = speed;
 
-        Follow(() =>
+        FollowAt(() =>
         {
             var layer = target.SceneLayer;
             var pos = target.GetPosition();
@@ -487,6 +591,7 @@ public sealed class Camera
                 currentCamX + vis.Width * 0.5f,
                 worldCenterY);
         },
+        new PointF(CenterAnchor.X, verticalAnchor),
         hard);
         _followLayer = target.SceneLayer;
         _followAxis = 2;
@@ -501,6 +606,7 @@ public sealed class Camera
         _followAxis = 0;
         _followLayer = null;
         _followWorldPx = null;
+        _followAnchor = CenterAnchor;
         _panTargetUpperLeftPx = null;
         _hardFollow = false;
     }
@@ -550,21 +656,23 @@ public sealed class Camera
         if (TopologyLayer is { } layer && (layer.WrapHorizontally || layer.WrapVertically))
         {
             var visible = GetVisibleWorldSizePx();
-            var center = new PointF(PositionPx.X + visible.Width / 2, PositionPx.Y + visible.Height / 2);
+            var reference = new PointF(
+                PositionPx.X + visible.Width * _followAnchor.X,
+                PositionPx.Y + visible.Height * _followAnchor.Y);
             var period = layer.GetPeriod();
             if (_followAxis == 1)
             {
-                target = NearestWrappedByAxis(period, target, center, followX: true);
-                target.Y = center.Y;
+                target = NearestWrappedByAxis(period, target, reference, followX: true);
+                target.Y = reference.Y;
             }
             else if (_followAxis == 2)
             {
-                target = NearestWrappedByAxis(period, target, center, followX: false);
-                target.X = center.X;
+                target = NearestWrappedByAxis(period, target, reference, followX: false);
+                target.X = reference.X;
             }
             else
             {
-                target = period.Nearest(target, center);
+                target = period.Nearest(target, reference);
             }
         }
         var desiredUL = DesiredUpperLeftToContainTarget(target);
@@ -588,8 +696,8 @@ public sealed class Camera
     {
         var vis = GetVisibleWorldSizePx();
         if (DeadZonePx == Rectangle.Empty)
-            return new PointF(targetWorldPx.X - vis.Width * 0.5f,
-                              targetWorldPx.Y - vis.Height * 0.5f);
+            return new PointF(targetWorldPx.X - vis.Width * _followAnchor.X,
+                              targetWorldPx.Y - vis.Height * _followAnchor.Y);
 
         var viewWorld = new RectangleF(PositionPx.X, PositionPx.Y, vis.Width, vis.Height);
         var dzWorld = new RectangleF(viewWorld.X + DeadZonePx.X,
@@ -651,6 +759,12 @@ public sealed class Camera
         }
 
         return best;
+    }
+
+    private static void ValidateAnchor(float value, string paramName)
+    {
+        if (!(value >= 0f && value <= 1f))
+            throw new ArgumentOutOfRangeException(paramName, value, "A follow anchor must be a number from 0 to 1.");
     }
 
     private PointF ClampToWorldBounds(PointF ul)

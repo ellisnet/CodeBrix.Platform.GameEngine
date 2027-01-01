@@ -21,6 +21,30 @@ public sealed class ColliderRegistry
     private readonly List<ColliderInstance> _instanceScratch = new();
     private readonly HashSet<ICollider> _uniqueScratch = new();
 
+    // Fewer static colliders than this are walked as fast as they are looked up.
+    private const int MinimumIndexedColliders = 32;
+
+    private StaticTileIndex? _index;
+    private int _staticVersion;
+    private int _queriedVersion = -1;
+    private int _indexInUse;
+
+    /// <summary>
+    /// Gets or sets whether queries may use the index of the static tiles. The results are the same
+    /// either way; the tests compare them.
+    /// </summary>
+    internal bool UseStaticIndex { get; set; } = true;
+
+    /// <summary>
+    /// Tells the registry that the bounds of a fixed tile have changed.
+    /// </summary>
+    /// <param name="tile">The tile whose bounds have changed.</param>
+    internal void InvalidateStaticBounds(CodeBrix.Platform.GameEngine.Scenes.SceneLayerTile tile)
+    {
+        if (tile.CollisionsEnabled || (tile.Collider is { } collider && _static.Contains(collider)))
+            Interlocked.Increment(ref _staticVersion);
+    }
+
     /// <summary>
     /// Gets or sets the scene layer whose repetition lattice this registry queries through.
     /// </summary>
@@ -43,6 +67,11 @@ public sealed class ColliderRegistry
         List<ColliderInstance> results, ICollider? ignore = null)
     {
         results.Clear();
+
+        // an empty area overlaps nothing
+        if (area.Width <= 0 || area.Height <= 0)
+            return;
+
         var layer = SceneLayer;
         var periodic = layer is not null && (layer.WrapHorizontally || layer.WrapVertically);
         var period = periodic ? layer!.GetPeriod() : default;
@@ -55,6 +84,8 @@ public sealed class ColliderRegistry
             if (ReferenceEquals(collider, ignore) || (collider.CollisionGroup & collidesWithMask) == 0 || (layerMask & collider.CollidesWith) == 0)
                 return;
             var bounds = collider.BoundsWorldPx;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+                return;
             if (!periodic)
             {
                 if (box.Intersects(bounds)) results.Add(new(collider, bounds));
@@ -64,11 +95,69 @@ public sealed class ColliderRegistry
                 results.Add(new(collider, new(bounds.MinX + offset.X, bounds.MinY + offset.Y, bounds.MaxX + offset.X, bounds.MaxY + offset.Y)));
         }
 
-        foreach (var collider in _static)
-            Collect(collider);
+        // The index belongs to one query at a time. A query that starts while another one uses it (from
+        // the bounds of a custom collider, or on another thread) walks the whole set, as do queries of
+        // a wrapped layer and very large ones.
+        if (UseStaticIndex && !periodic && layer is not null && _static.Count >= MinimumIndexedColliders &&
+            StaticTileIndex.TryGetRange(area, out var range) &&
+            Interlocked.CompareExchange(ref _indexInUse, 1, 0) == 0)
+        {
+            try
+            {
+                if (GetIndex(layer) is { } index)
+                {
+                    foreach (int ordinal in index.Candidates(range))
+                        Collect(index[ordinal]);
+                }
+                else
+                {
+                    CollectAllStatic();
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _indexInUse, 0);
+            }
+        }
+        else
+        {
+            CollectAllStatic();
+        }
 
         foreach (var collider in _dynamic)
             Collect(collider);
+
+        void CollectAllStatic()
+        {
+            foreach (var collider in _static)
+                Collect(collider);
+        }
+    }
+
+    private StaticTileIndex? GetIndex(CodeBrix.Platform.GameEngine.Scenes.SceneLayer layer)
+    {
+        // read before the tiles are, so that a change made meanwhile leads to a new index
+        int version = Volatile.Read(ref _staticVersion);
+
+        if (_index is null || _index.Version != version)
+        {
+            // A new index costs more than one walk through the set. In a layer whose tiles change all
+            // the time it would be made for a single query, so the first query after a change does without.
+            if (_queriedVersion != version)
+            {
+                _queriedVersion = version;
+                _index = null;
+                return null;
+            }
+
+            _index = new StaticTileIndex(layer, _static, version);
+        }
+        else if (!_index.Matches(layer))
+        {
+            _index = new StaticTileIndex(layer, _static, version);
+        }
+
+        return _index;
     }
 
     /// <summary>
@@ -92,10 +181,10 @@ public sealed class ColliderRegistry
         if (collider is null)
             throw new ArgumentNullException(nameof(collider));
 
-        if (collider.IsStatic)
-            _static.Add(collider);
-        else
+        if (!collider.IsStatic)
             _dynamic.Add(collider);
+        else if (_static.Add(collider))
+            Interlocked.Increment(ref _staticVersion);
     }
 
     /// <summary>
@@ -108,10 +197,10 @@ public sealed class ColliderRegistry
         if (collider is null)
             return;
 
-        if (collider.IsStatic)
-            _static.Remove(collider);
-        else
+        if (!collider.IsStatic)
             _dynamic.Remove(collider);
+        else if (_static.Remove(collider))
+            Interlocked.Increment(ref _staticVersion);
     }
 
     /// <summary>

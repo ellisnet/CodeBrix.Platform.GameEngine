@@ -333,6 +333,8 @@ public sealed partial class MovementController
     /// </summary>
     public void CancelScript()
     {
+        _path = null;
+
         if (!IsScripted)
         {
             _scriptCompleted = null;
@@ -350,8 +352,11 @@ public sealed partial class MovementController
     }
 
     private MovementController StartScript(
-        ScriptedMovement script)
+        ScriptedMovement script,
+        PathFollowMovementScript? path = null)
     {
+        _path = path;
+
         // A newly assigned script supersedes any completion callback associated
         // with the previously active script.
         _scriptCompleted = null;
@@ -379,6 +384,9 @@ public sealed partial class MovementController
 
             case MovementScriptType.Toward:
                 return AdvanceToward(dt);
+
+            case MovementScriptType.FollowPath when _path is not null:
+                return AdvancePath(_path, dt);
 
             default:
                 return false;
@@ -501,6 +509,8 @@ public sealed partial class MovementController
 
     private void CompleteScript()
     {
+        _path = null;
+
         var script = _state.Script;
         var completed = _scriptCompleted;
 

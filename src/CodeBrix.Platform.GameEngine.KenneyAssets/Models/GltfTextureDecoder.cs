@@ -1,5 +1,5 @@
 using System;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 
@@ -8,7 +8,7 @@ namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 /// contract carries: RGBA8888, row-major, top row first, not premultiplied.
 /// </summary>
 /// <remarks>
-/// Decoding goes through SkiaSharp, which the engine already carries, so the library needs no
+/// Decoding goes through CodeBrix.GraphicsCore, which the engine already carries, so the library needs no
 /// imaging dependency of its own. A format Skia cannot decode - a KTX2, WebP-in-DDS or otherwise
 /// exotic texture, which the glTF reader passes through as opaque bytes - is reported as a failure
 /// rather than thrown, so the caller can fall back to the material's base-colour factor instead of
@@ -38,10 +38,10 @@ internal static class GltfTextureDecoder
 
         if (imageBytes is null || imageBytes.Length == 0) { return false; }
 
-        SKImageInfo bounds;
+        GfxImageInfo bounds;
         try
         {
-            bounds = SKBitmap.DecodeBounds(imageBytes);
+            bounds = GfxBitmap.DecodeBounds(imageBytes);
         }
         catch (ArgumentException)
         {
@@ -53,9 +53,9 @@ internal static class GltfTextureDecoder
         //Decoding straight into the wanted info is what keeps the result unpremultiplied: Skia's
         //  own default for an image with alpha is premultiplied, which would bake the alpha into
         //  the colour channels and lose the original texel colours.
-        SKImageInfo info = new(bounds.Width, bounds.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        GfxImageInfo info = new(bounds.Width, bounds.Height, GfxColorType.Rgba8888, GfxAlphaType.Unpremul);
 
-        using SKBitmap? bitmap = SKBitmap.Decode(imageBytes, info);
+        using GfxBitmap? bitmap = GfxBitmap.Decode(imageBytes, info);
         if (bitmap is null || bitmap.IsEmpty) { return false; }
 
         width = bitmap.Width;

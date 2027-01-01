@@ -3,7 +3,7 @@ using System.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -21,7 +21,7 @@ public class DrawImageLibraryTests : IDisposable
     /// <summary>Registers a 16 x 8 sheet with two 8 x 8 frames, "left" and "right".</summary>
     public DrawImageLibraryTests()
     {
-        _sheet = TilesheetRegistry.Instance.LoadFromBitmap(SheetName, new SKBitmap(16, 8));
+        _sheet = TilesheetRegistry.Instance.LoadFromBitmap(SheetName, new GfxBitmap(16, 8));
         _sheet.DefaultRegion.TileSize = new Size(16, 8);
         _sheet.AddRegion("left", new Rectangle(0, 0, 8, 8), new Size(8, 8));
         _sheet.AddRegion("right", new Rectangle(8, 0, 8, 8), new Size(8, 8));
@@ -103,7 +103,7 @@ public class DrawImageLibraryTests : IDisposable
     public void a_frame_without_a_picture_is_reported_as_such()
     {
         //Arrange - a region with no tile size cuts no pictures
-        using var sheet = TilesheetFactory.FromBitmap("draw-image-library-no-tiles", new SKBitmap(4, 4));
+        using var sheet = TilesheetFactory.FromBitmap("draw-image-library-no-tiles", new GfxBitmap(4, 4));
         var library = new DrawImageLibrary();
         library.AddTilesheet("bare", sheet);
 
@@ -176,8 +176,8 @@ public class DrawImageLibraryTests : IDisposable
     {
         //Arrange
         var library = new DrawImageLibrary();
-        using var first = TilesheetFactory.FromBitmap("draw-image-library-own-1", new SKBitmap(4, 4));
-        using var second = TilesheetFactory.FromBitmap("draw-image-library-own-2", new SKBitmap(6, 6));
+        using var first = TilesheetFactory.FromBitmap("draw-image-library-own-1", new GfxBitmap(4, 4));
+        using var second = TilesheetFactory.FromBitmap("draw-image-library-own-2", new GfxBitmap(6, 6));
         first.DefaultRegion.TileSize = new Size(4, 4);
         second.DefaultRegion.TileSize = new Size(6, 6);
         library.AddTilesheet("promo", first);
@@ -197,8 +197,8 @@ public class DrawImageLibraryTests : IDisposable
     {
         //Arrange
         var library = new DrawImageLibrary();
-        using var bitmap = new SKBitmap(3, 3);
-        using var image = SKImage.FromBitmap(bitmap);
+        using var bitmap = new GfxBitmap(3, 3);
+        using var image = GfxImage.FromBitmap(bitmap);
 
         //Act
         library.AddImage("icons", "star", image);

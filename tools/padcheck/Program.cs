@@ -1,4 +1,4 @@
-// padcheck -- interactive hardware check for CodeBrix.Platform.GameEngine.Sdl2.
+// padcheck -- interactive hardware check for the gamepad support of CodeBrix.Platform.GameEngine.
 //
 // Drives the REAL SdlGamepadManager, so that what it reports is what a game would actually see.
 // It exists because the parts of gamepad support that matter most cannot be unit tested: whether
@@ -18,12 +18,22 @@
 // in Mode B while every hardware test passed. A check that only exercises the driver it supplies
 // itself cannot see a missing driver.
 //
-// See tools/README.md for the suggested test sequence and what to look for.
+// THE KEYBOARD FOCUS is checked with a third switch:
+//
+//   --window   opens a small window that also shows what the gamepad reports. While it does not have the keyboard focus a gamepad has to report
+//              nothing, unless EngineConfiguration.AllowGamepadInputWithoutFocus is set. The space bar
+//              switches that setting while the check runs; --without-focus starts with it on.
+//
+// See README.md beside this file for the suggested test sequence and what to look for.
 using CodeBrix.Platform.GameEngine;
 using CodeBrix.Platform.GameEngine.Input;
-using CodeBrix.Platform.GameEngine.Sdl2.Gamepad;
+using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+using CodeBrix.Sdl3;
+using static CodeBrix.Sdl3.SDL3;
 
 bool usePump = args.Any(a => string.Equals(a, "--pump", StringComparison.OrdinalIgnoreCase));
+bool useWindow = args.Any(a => string.Equals(a, "--window", StringComparison.OrdinalIgnoreCase));
+bool withoutFocus = args.Any(a => string.Equals(a, "--without-focus", StringComparison.OrdinalIgnoreCase));
 int seconds = 30;
 foreach (string arg in args)
 {
@@ -34,9 +44,17 @@ foreach (string arg in args)
     }
 }
 
-Console.WriteLine("=== CodeBrix.Platform.GameEngine.Sdl2 -- real controller check ===");
+Console.WriteLine("=== CodeBrix.Platform.GameEngine -- real controller check ===");
 Console.WriteLine($"Drive mode          : {(usePump ? "PUMP (InputPump.PollNow -- the Mode-B game path)" : "DIRECT (manager.Update)")}");
 Console.WriteLine();
+
+Engine.Instance.Configuration.AllowGamepadInputWithoutFocus = withoutFocus;
+
+if (useWindow && !FocusWindow.Open())
+{
+    Console.WriteLine($"The window could not be opened: {SDL_GetError()}");
+    return 1;
+}
 
 bool started = SdlGamepadManager.TryStart(out SdlGamepadManager manager);
 
@@ -69,18 +87,17 @@ if (usePump)
 }
 
 Console.WriteLine($"Polling for {seconds}s at ~60fps. Press buttons and move the sticks.");
-Console.WriteLine("(Only CHANGES are printed.)");
+Console.WriteLine("(Only CHANGES are printed: a stick when its direction changes.)");
 Console.WriteLine();
 
 var seenButtons = new SortedSet<string>(StringComparer.Ordinal);
 var pressedLastFrame = new HashSet<string>(StringComparer.Ordinal);
 
-// Frames each controller has been seen for, keyed by GamepadId. Used to police the adapter's
-// one-frame warm-up discard: the bogus full-deflection reading it exists to swallow happens
-// immediately after a controller appears, so only the first few frames are suspect. Checking for
-// it at any other time would flag a legitimate hard diagonal, which reads identically.
-var framesPerController = new Dictionary<string, int>(StringComparer.Ordinal);
-const int warmUpFramesToPolice = 5;
+// Controllers whose sticks have been seen near their centers, by GamepadId. Until then both sticks
+// at full deflection at once are not the player's doing: it is what a Bluetooth controller reads
+// before its first report, and the adapter has to hold it back. Checking for it at any other time
+// would flag a legitimate hard diagonal, which reads identically.
+var seenCentered = new HashSet<string>(StringComparer.Ordinal);
 
 float maxLeftMagnitude = 0f, maxRightMagnitude = 0f;
 float maxLeftTrigger = 0f, maxRightTrigger = 0f;
@@ -88,9 +105,40 @@ int frames = 0, hotplugEvents = 0;
 int previousPadCount = manager.ConnectedAdapters.Count;
 bool sawWarmUpGlitch = false;
 
+bool? hadFocus = null;
+var lastPrinted = new Dictionary<string, string>(StringComparer.Ordinal);
+
 var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 while (stopwatch.Elapsed.TotalSeconds < seconds)
 {
+    if (useWindow)
+    {
+        bool hasFocus = FocusWindow.HandleEvents(out bool switchSetting, out bool closed);
+        if (closed)
+        {
+            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] The window was closed.");
+            break;
+        }
+
+        if (switchSetting)
+        {
+            withoutFocus = !withoutFocus;
+            Engine.Instance.Configuration.AllowGamepadInputWithoutFocus = withoutFocus;
+            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] AllowGamepadInputWithoutFocus = {withoutFocus}");
+        }
+
+        if (hasFocus != hadFocus)
+        {
+            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] FOCUS: "
+                + (hasFocus ? "the window has it"
+                    : hadFocus is null ? "the window does not have it"
+                    : withoutFocus ? "LOST - input goes on"
+                    : "LOST - held buttons must be reported as released now")
+                + $" (AllowGamepadInputWithoutFocus = {withoutFocus})");
+            hadFocus = hasFocus;
+        }
+    }
+
     if (usePump)
     {
         InputPump.PollNow();
@@ -113,30 +161,36 @@ while (stopwatch.Elapsed.TotalSeconds < seconds)
 
     foreach (SdlGamepadAdapter pad in manager.ConnectedAdapters)
     {
-        framesPerController.TryGetValue(pad.GamepadId, out int padFrames);
-        framesPerController[pad.GamepadId] = ++padFrames;
-
         foreach (string button in pad.PressedButtons)
         {
             if (pressedLastFrame.Add(button))
             {
                 seenButtons.Add(button);
-                Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] BUTTON DOWN: {button}");
+                Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] BUTTON DOWN: {button}{Elsewhere()}");
             }
         }
 
-        pressedLastFrame.RemoveWhere(b => !pad.PressedButtons.Contains(b));
+        foreach (string button in pressedLastFrame.Where(b => !pad.PressedButtons.Contains(b)).ToArray())
+        {
+            pressedLastFrame.Remove(button);
+            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] BUTTON UP  : {button}{Elsewhere()}");
+        }
 
         var left = pad.LeftStick ?? default;
         var right = pad.RightStick ?? default;
 
-        if (padFrames <= warmUpFramesToPolice && IsFullDeflection(left) && IsFullDeflection(right))
+        if (!left.IsEngaged() && !right.IsEngaged())
         {
-            // BOTH sticks pegged in both axes at once, within a few frames of the controller
-            // appearing. No hand does that; it is the pre-first-HID-report reading leaking through.
+            if (seenCentered.Add(pad.GamepadId))
+            {
+                Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] STICKS CENTERED: L={left} R={right} ({pad.GamepadId})");
+            }
+        }
+        else if (!seenCentered.Contains(pad.GamepadId) && IsFullDeflection(left) && IsFullDeflection(right))
+        {
             sawWarmUpGlitch = true;
             Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] *** WARM-UP GLITCH LEAKED: "
-                + $"L={left} R={right} on frame {padFrames} of {pad.GamepadId} ***");
+                + $"L={left} R={right} of {pad.GamepadId} ***");
         }
 
         maxLeftMagnitude = Math.Max(maxLeftMagnitude, left.Magnitude);
@@ -144,23 +198,23 @@ while (stopwatch.Elapsed.TotalSeconds < seconds)
         maxLeftTrigger = Math.Max(maxLeftTrigger, pad.LeftTrigger);
         maxRightTrigger = Math.Max(maxRightTrigger, pad.RightTrigger);
 
-        if (left.IsEngaged())
-        {
-            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] LEFT STICK  {left} "
-                + $"dir={left.Direction()} mag={left.Magnitude:0.00}");
-        }
+        PrintWhenChanged($"{pad.GamepadId} left", $"LEFT STICK  dir={left.Direction()}", $" {left} mag={left.Magnitude:0.00}");
+        PrintWhenChanged($"{pad.GamepadId} right", $"RIGHT STICK dir={right.Direction()}", $" {right} mag={right.Magnitude:0.00}");
+        PrintWhenChanged($"{pad.GamepadId} triggers",
+            $"TRIGGERS    L {DescribeTrigger(pad.LeftTrigger)}, R {DescribeTrigger(pad.RightTrigger)}", "");
+    }
 
-        if (right.IsEngaged())
-        {
-            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] RIGHT STICK {right} "
-                + $"dir={right.Direction()} mag={right.Magnitude:0.00}");
-        }
-
-        if (pad.LeftTrigger > 0.05f || pad.RightTrigger > 0.05f)
-        {
-            Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] TRIGGERS "
-                + $"L={pad.LeftTrigger:0.00} R={pad.RightTrigger:0.00}");
-        }
+    if (useWindow)
+    {
+        FocusWindow.Show(
+            $"Keyboard focus        : {(hadFocus == true ? "this window has it" : "ELSEWHERE")}",
+            $"Input without focus   : {(withoutFocus ? "ALLOWED" : "not allowed")}   (space bar switches)",
+            $"Controllers           : {string.Join(", ", manager.ConnectedAdapters.Select(pad => pad.Name))}",
+            $"Buttons down          : {string.Join(" ", manager.ConnectedAdapters.SelectMany(pad => pad.PressedButtons))}",
+            $"Sticks                : {string.Join(" ", manager.ConnectedAdapters.Select(pad => $"L {pad.LeftStick} R {pad.RightStick}"))}",
+            $"Triggers              : {string.Join(" ", manager.ConnectedAdapters.Select(pad => $"L {pad.LeftTrigger:0.00} R {pad.RightTrigger:0.00}"))}",
+            $"Buttons not seen yet  : {DescribeMissingButtons(seenButtons)}",
+            $"Time left             : {Math.Max(0, seconds - (int)stopwatch.Elapsed.TotalSeconds)} s   (close the window to end)");
     }
 
     Thread.Sleep(16);
@@ -198,7 +252,24 @@ manager.Dispose();
 manager.Dispose(); // idempotent by contract
 Console.WriteLine();
 Console.WriteLine("Disposed twice, cleanly.");
+
+if (useWindow) { FocusWindow.Close(); }
+
 return 0;
+
+// Says so when a value arrives while another program has the keyboard focus.
+string Elsewhere() => hadFocus == false ? "   <- WITHOUT FOCUS" : "";
+
+void PrintWhenChanged(string what, string state, string details)
+{
+    if (lastPrinted.TryGetValue(what, out string? last) && last == state) { return; }
+
+    lastPrinted[what] = state;
+    Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] {state}{details}{Elsewhere()}");
+}
+
+static string DescribeTrigger(float value)
+    => value >= 1f ? "full" : value > 0.05f ? "partly" : "released";
 
 static bool IsFullDeflection(CodeBrix.Platform.GameEngine.Input.Gamepad.GamepadStickState stick)
     => Math.Abs(stick.X) >= 1f && Math.Abs(stick.Y) >= 1f;
@@ -219,5 +290,59 @@ static void PrintControllers(SdlGamepadManager manager)
         Console.WriteLine($"  IsConnected: {pad.IsConnected}");
         Console.WriteLine($"  Mapping    : {pad.GetMappingString()}");
         Console.WriteLine();
+    }
+}
+
+/// <summary>A window whose only purpose is to have, or not to have, the keyboard focus.</summary>
+internal static unsafe class FocusWindow
+{
+    private static SDL_Window* _window;
+    private static SDL_Renderer* _renderer;
+
+    public static bool Open()
+    {
+        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO)) { return false; }
+
+        _window = SDL_CreateWindow("padcheck", 1100, 260, 0);
+        if (_window == null) { return false; }
+
+        _renderer = SDL_CreateRenderer(_window, (Utf8String)null);
+        return _renderer != null;
+    }
+
+    /// <summary>Shows lines of text in the window.</summary>
+    public static void Show(params string[] lines)
+    {
+        SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
+        SDL_RenderClear(_renderer);
+        SDL_SetRenderDrawColor(_renderer, 255, 255, 255, 255);
+        SDL_SetRenderScale(_renderer, 1.5f, 1.5f);
+
+        for (int i = 0; i < lines.Length; i++) { SDL_RenderDebugText(_renderer, 10, 10 + (i * 19), lines[i]); }
+
+        SDL_RenderPresent(_renderer);
+    }
+
+    /// <summary>Takes the waiting events and tells whether the window has the keyboard focus.</summary>
+    public static bool HandleEvents(out bool switchSetting, out bool closed)
+    {
+        switchSetting = false;
+        closed = false;
+
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+        {
+            closed |= e.Type is SDL_EventType.SDL_EVENT_QUIT or SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+            switchSetting ^= e.Type == SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDL_Keycode.SDLK_SPACE;
+        }
+
+        return SDL_GetKeyboardFocus() != null;
+    }
+
+    public static void Close()
+    {
+        SDL_DestroyRenderer(_renderer);
+        SDL_DestroyWindow(_window);
+        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
     }
 }

@@ -5,7 +5,7 @@
   <Project Path="src/CoordinateTest.UI/CoordinateTest.UI.shproj" />
   <Project Path="src/libs/CoordinateTest.Game/CoordinateTest.Game.csproj" />
   <Project Path="src/CoordinateTest.Core/CoordinateTest.Core.csproj" />
-  <Project Path="src/CoordinateTest.LinuxX11/CoordinateTest.LinuxX11.csproj" />
+  <Project Path="src/CoordinateTest.Linux/CoordinateTest.Linux.csproj" />
   <Project Path="src/CoordinateTest.MacOS/CoordinateTest.MacOS.csproj" />
-  <Project Path="src/CoordinateTest.Win32Skia/CoordinateTest.Win32Skia.csproj" />
+  <Project Path="src/CoordinateTest.Windows/CoordinateTest.Windows.csproj" />
 </Solution>

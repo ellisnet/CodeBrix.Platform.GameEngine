@@ -51,7 +51,7 @@ public readonly struct InputBinding : IEquatable<InputBinding>
 
     /// <summary>Binds a gamepad button, held on ANY connected gamepad.</summary>
     /// <param name="button">The button name as the gamepad adapter reports it in
-    /// <see cref="IGamepadAdapter.PressedButtons"/> (with the SDL2 add-in, an <c>SdlGamepadButtons</c> constant).</param>
+    /// <see cref="IGamepadAdapter.PressedButtons"/> (an <c>SdlGamepadButtons</c> constant of the Host layer).</param>
     /// <returns>The binding.</returns>
     /// <exception cref="ArgumentException"><paramref name="button"/> is null or empty.</exception>
     public static InputBinding GamepadButton(string button)
@@ -62,7 +62,7 @@ public readonly struct InputBinding : IEquatable<InputBinding>
 
     /// <summary>
     /// Binds one D-pad direction: a <see cref="GamepadButton"/> binding named "DPadUp", "DPadDown", "DPadLeft" or
-    /// "DPadRight" - the names the SDL2 add-in's gamepad adapter reports.
+    /// "DPadRight" - the names the Host layer's gamepad adapter reports.
     /// </summary>
     /// <param name="direction">Exactly one of <see cref="StickDirection.Up"/>, <see cref="StickDirection.Down"/>,
     /// <see cref="StickDirection.Left"/> or <see cref="StickDirection.Right"/>.</param>

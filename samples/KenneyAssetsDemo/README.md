@@ -42,7 +42,7 @@ takes one of each kind:
   frame, named after the frame with its image extension stripped, so the gems are
   `sheet["element_blue_diamond_glossy", 0, 0]` and friends.
 * **A sound** — `LoadAudio` on an `.ogg` key, played when a gem is picked up.
-* **Fonts** — `LoadFont` gives an `SKTypeface` the heads-up display draws with. Two Kenney text fonts
+* **Fonts** — `LoadFont` gives an `GfxTypeface` the heads-up display draws with. Two Kenney text fonts
   are used, plus one of Kenney's input-prompt fonts, which is an ICON font: its glyphs live in the
   private use area and it carries no letters at all, so it draws a prompt and never a word.
 * **A rasterized SVG** — `LoadTilesheet` on an `.svg` key rasterizes the document into a bitmap
@@ -83,10 +83,10 @@ the exception goes on where it was going. `READY` is the last line of a good run
 ## Running it
 
 ```
-dotnet run --project samples/KenneyAssetsDemo/src/KenneyAssetsDemo.LinuxX11/KenneyAssetsDemo.LinuxX11.csproj
+dotnet run --project samples/KenneyAssetsDemo/src/KenneyAssetsDemo.Linux/KenneyAssetsDemo.Linux.csproj
 ```
 
-Swap the head project for `KenneyAssetsDemo.Win32Skia` or `KenneyAssetsDemo.MacOS` on the other
+Swap the head project for `KenneyAssetsDemo.Windows` or `KenneyAssetsDemo.MacOS` on the other
 platforms. The sample carries its own `KenneyAssetsDemo.slnx`; like every other sample it is not part
 of the repository's product solution.
 
@@ -111,7 +111,7 @@ KenneyAssetsDemo.slnx
 src/libs/KenneyAssetsDemo.Game/    the demo: the game host plus its asset keys, log and helpers
 src/KenneyAssetsDemo.Core/         view model, host-builder helper and the Kenney bundles
 src/KenneyAssetsDemo.UI/           shared App.xaml and Views/MainPage.xaml
-src/KenneyAssetsDemo.LinuxX11/     executable heads - one platform package each
+src/KenneyAssetsDemo.Linux/     executable heads - one platform package each
 src/KenneyAssetsDemo.MacOS/
-src/KenneyAssetsDemo.Win32Skia/
+src/KenneyAssetsDemo.Windows/
 ```

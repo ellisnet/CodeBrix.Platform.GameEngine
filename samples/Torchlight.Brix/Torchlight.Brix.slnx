@@ -1,0 +1,14 @@
+<Solution>
+  <!-- Torchlight.Brix.slnx
+       A CodeBrix.Platform application with everything that builds with the plain
+       .NET SDK on Linux, macOS and Windows. -->
+  <Project Path="src/Torchlight.Brix.UI/Torchlight.Brix.UI.shproj" />
+  <Project Path="src/libs/Torchlight.Brix.Game/Torchlight.Brix.Game.csproj" />
+  <Project Path="src/Torchlight.Brix.Core/Torchlight.Brix.Core.csproj" />
+  <Project Path="src/Torchlight.Brix.Linux/Torchlight.Brix.Linux.csproj" />
+  <Project Path="src/Torchlight.Brix.MacOS/Torchlight.Brix.MacOS.csproj" />
+  <Project Path="src/Torchlight.Brix.Windows/Torchlight.Brix.Windows.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="tests/libs/Torchlight.Brix.Game.Tests/Torchlight.Brix.Game.Tests.csproj" />
+  </Folder>
+</Solution>

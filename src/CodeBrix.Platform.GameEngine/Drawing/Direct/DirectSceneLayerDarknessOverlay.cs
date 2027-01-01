@@ -5,8 +5,8 @@ using System.Linq;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
-using SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwana.Drawing.Direct;
 
@@ -23,8 +23,8 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// The overlay darkens only its own <see cref="DirectDrawingBase.WorldBounds"/> and only participates
 /// in the render pass of its own <see cref="DirectDrawingBase.SceneLayer"/>. It can track
 /// <see cref="DirectRadialLight"/> instances from that same layer, but it intentionally refuses lights
-/// from other layers. That keeps this helper modular and avoids introducing cross-layer light spill,
-/// shadows, or bouncing.
+/// from other layers. That keeps this helper modular and avoids introducing cross-layer light spill
+/// or bouncing. Walls limit the cleared area when the light has <see cref="DirectRadialLight.Blockers"/>.
 /// </para>
 /// <para>
 /// This class is useful for world effects such as swamp fog, dust clouds, magical darkness regions,
@@ -38,11 +38,11 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
     private readonly List<TrackedLightReveal> _trackedLightReveals = [];
     private readonly List<TrackedLightLayerReveal> _trackedLightLayers = [];
 
-    private readonly SKPaint _darknessPaint = new()
+    private readonly GfxPaint _darknessPaint = new()
     {
         IsAntialias = true,
-        BlendMode = SKBlendMode.SrcOver,
-        Style = SKPaintStyle.Fill
+        BlendMode = GfxBlendMode.SrcOver,
+        Style = GfxPaintStyle.Fill
     };
 
     private Color _darknessColor = Color.Black;
@@ -340,7 +340,10 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
 
         bool removed = _revealSources.Remove(source);
         if (removed)
+        {
+            source.ReleaseLitArea();
             ForceRefresh();
+        }
 
         return removed;
     }
@@ -363,6 +366,9 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
 
         foreach (var tracked in _trackedLightReveals.ToArray())
             UntrackLight(tracked, removeRevealSource: false);
+
+        foreach (var source in _revealSources)
+            source.ReleaseLitArea();
 
         _revealSources.Clear();
         ForceRefresh();
@@ -441,7 +447,7 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
             return;
 
         var canvas = backbuffer.Canvas;
-        var destRect = destRectScreen.ToSKRect();
+        var destRect = destRectScreen.ToGfxRect();
 
         // Work in an isolated layer so DstOut reveal holes affect only this overlay,
         // not the already-rendered scene content beneath it.
@@ -461,16 +467,35 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
             if (radiusScreen <= 0.01f)
                 continue;
 
-            using var revealShader = BuildRevealShader(centerScreen, radiusScreen, source.Intensity);
-            using var revealPaint = new SKPaint
+            if (!RevealBounds.TryGet(centerScreen, radiusScreen, destRect, out var revealRect))
+                continue;
+
+            // The lit area is in world pixels around the center of the source, and so is its shader.
+            bool isLimited = source.UpdateLitArea();
+
+            using var revealShader = !isLimited
+                ? BuildRevealShader(centerScreen, radiusScreen, source.Intensity)
+                : BuildRevealShader(PointF.Empty, source.RadiusWorldPx, source.Intensity);
+            using var revealPaint = new GfxPaint
             {
                 IsAntialias = true,
-                BlendMode = SKBlendMode.DstOut,
+                BlendMode = GfxBlendMode.DstOut,
                 Shader = revealShader,
-                Style = SKPaintStyle.Fill
+                Style = GfxPaintStyle.Fill
             };
 
-            canvas.DrawRect(destRect, revealPaint);
+            if (!isLimited)
+            {
+                canvas.DrawRect(revealRect, revealPaint);
+                continue;
+            }
+
+            float scale = radiusScreen / source.RadiusWorldPx;
+            canvas.Save();
+            canvas.Translate(centerScreen.X, centerScreen.Y);
+            canvas.Scale(scale, scale);
+            source.DrawLitArea(backbuffer, revealPaint, GetRevealFalloff(source.RadiusWorldPx, source.Intensity));
+            canvas.Restore();
         }
 
         canvas.Restore();
@@ -517,7 +542,11 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
         tracked.Source.SyncFromTrackedLight(
             light.CenterWorldPx,
             light.RadiusWorldPx * tracked.RadiusScale,
-            intensity);
+            intensity,
+            light.Blockers,
+            light.SourceSizePx,
+            light.LitArea,
+            light.SceneLayer!);
     }
 
     private void UntrackLight(TrackedLightReveal tracked, bool removeRevealSource)
@@ -526,8 +555,8 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
         tracked.Light.Disposing -= OnTrackedLightDisposing;
         _trackedLightReveals.Remove(tracked);
 
-        if (removeRevealSource)
-            _revealSources.Remove(tracked.Source);
+        if (removeRevealSource && _revealSources.Remove(tracked.Source))
+            tracked.Source.ReleaseLitArea();
 
         ForceRefresh();
     }
@@ -558,30 +587,43 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
 
     private void RebuildDarknessPaint()
     {
-        _darknessPaint.Color = Color.FromArgb(_darknessOpacity, _darknessColor).ToSKColor();
+        _darknessPaint.Color = Color.FromArgb(_darknessOpacity, _darknessColor).ToGfxColor();
     }
 
-    private SKShader BuildRevealShader(PointF centerScreenPx, float radiusScreenPx, float intensity)
+    private GfxShader BuildRevealShader(PointF centerScreenPx, float radiusScreenPx, float intensity)
+    {
+        var falloff = GetRevealFalloff(radiusScreenPx, intensity);
+
+        return GfxShader.CreateRadialGradient(
+            new GfxPoint(centerScreenPx.X, centerScreenPx.Y),
+            radiusScreenPx,
+            [
+                falloff.Inner,
+                falloff.Inner,
+                falloff.Middle,
+                falloff.Outer
+            ],
+            [
+                0f,
+                falloff.Hotspot,
+                falloff.Midpoint,
+                1f
+            ],
+            GfxShaderTileMode.Clamp);
+    }
+
+    private RadialFalloff GetRevealFalloff(float radius, float intensity)
     {
         byte centerAlpha = (byte)Math.Clamp((int)Math.Round(255f * Math.Clamp(intensity, 0f, 1f)), 0, 255);
         byte midAlpha = (byte)Math.Clamp((int)Math.Round(255f * Math.Clamp(intensity, 0f, 1f) * _midpointStrength), 0, 255);
 
-        return SKShader.CreateRadialGradient(
-            new SKPoint(centerScreenPx.X, centerScreenPx.Y),
-            radiusScreenPx,
-            [
-                new SKColor(255, 255, 255, centerAlpha),
-                new SKColor(255, 255, 255, centerAlpha),
-                new SKColor(255, 255, 255, midAlpha),
-                new SKColor(255, 255, 255, 0)
-            ],
-            [
-                0f,
-                _innerClearRadiusRatio,
-                _midpointRadiusRatio,
-                1f
-            ],
-            SKShaderTileMode.Clamp);
+        return new RadialFalloff(
+            new GfxColor(255, 255, 255, centerAlpha),
+            new GfxColor(255, 255, 255, midAlpha),
+            new GfxColor(255, 255, 255, 0),
+            _innerClearRadiusRatio,
+            _midpointRadiusRatio,
+            radius);
     }
 
     /// <inheritdoc />
@@ -625,13 +667,15 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
     /// <summary>
     /// Represents a single world-space reveal source used by a <see cref="DirectSceneLayerDarknessOverlay"/>.
     /// </summary>
-    public sealed class RevealSource
+    public sealed class RevealSource : ILitAreaOwner
     {
         private readonly DirectSceneLayerDarknessOverlay _owner;
         private PointF _centerWorldPx;
         private float _radiusWorldPx;
         private float _intensity = 1f;
         private bool _enabled = true;
+        private LitArea? _litArea;      // null as long as no blockers were set
+        private float? _sourceSizePx;
 
         internal RevealSource(DirectSceneLayerDarknessOverlay owner, PointF centerWorldPx, float radiusWorldPx, string? nickname)
         {
@@ -718,6 +762,60 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
         }
 
         /// <summary>
+        /// Gets or sets what blocks the view from this reveal source.
+        /// </summary>
+        /// <value>
+        /// The blockers, or <see langword="null"/>, the default, when the source clears darkness behind walls too.
+        /// </value>
+        /// <remarks>
+        /// Set it for a source that belongs to no light, such as what a player sees. A source that tracks a light
+        /// follows <see cref="DirectRadialLight.Blockers"/> of that light.
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        /// The layer of the blockers has another <see cref="Scenes.SceneLayer.Parallax"/> than the layer of the overlay.
+        /// </exception>
+        public DirectLightBlockers? Blockers
+        {
+            get => _litArea?.Blockers;
+            set
+            {
+                var layer = _owner.SceneLayer!;
+                LitArea.EnsureUsable(value, layer);
+
+                if (SetBlockers(value, layer))
+                    _owner.RefreshFromSourceChange();
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the size of the source itself, which makes the edges of the cleared area soft behind blockers.
+        /// </summary>
+        /// <value>
+        /// The radius in world pixels, 0 for sharp edges, or <see langword="null"/>, the default, for the value of its
+        /// blockers (<see cref="DirectLightBlockers.SourceSizePx"/>).
+        /// </value>
+        /// <remarks>
+        /// A source that tracks a light follows <see cref="DirectRadialLight.SourceSizePx"/> of that light.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative, infinite or not a number.</exception>
+        public float? SourceSizePx
+        {
+            get => _sourceSizePx;
+            set
+            {
+                LitArea.CheckSourceSize(value);
+
+                if (_sourceSizePx == value)
+                    return;
+
+                _sourceSizePx = value;
+
+                if (Blockers is not null)
+                    _owner.RefreshFromSourceChange();
+            }
+        }
+
+        /// <summary>
         /// Moves the reveal source to a new world-space position.
         /// </summary>
         /// <param name="centerWorldPx">The new reveal center in world pixels.</param>
@@ -735,12 +833,44 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
             RadiusWorldPx = radiusWorldPx;
         }
 
-        internal void SyncFromTrackedLight(PointF centerWorldPx, float radiusWorldPx, float intensity)
+        void ILitAreaOwner.OnLitAreaChanged() => _owner.RefreshFromSourceChange();
+
+        internal bool UpdateLitArea() => _litArea?.Update() == true;
+
+        internal void DrawLitArea(BackbufferBase backbuffer, GfxPaint paint, in RadialFalloff falloff)
+            => _litArea!.Draw(backbuffer, paint, falloff);
+
+        internal void ReleaseLitArea()
         {
-            bool changed =
+            _litArea?.Dispose();
+            _litArea = null;
+        }
+
+        private bool SetBlockers(DirectLightBlockers? blockers, SceneLayer lightLayer)
+        {
+            if (blockers is null && _litArea is null)
+                return false;
+
+            _litArea ??= new LitArea(this);
+            return _litArea.SetBlockers(blockers, lightLayer);
+        }
+
+        internal void SyncFromTrackedLight(
+            PointF centerWorldPx,
+            float radiusWorldPx,
+            float intensity,
+            DirectLightBlockers? blockers,
+            float? sourceSizePx,
+            LitArea? litArea,
+            SceneLayer lightLayer)
+        {
+            bool changed = SetBlockers(blockers, lightLayer) |
+                (_sourceSizePx != sourceSizePx ||
                 _centerWorldPx != centerWorldPx ||
                 Math.Abs(_radiusWorldPx - radiusWorldPx) >= 0.0001f ||
-                Math.Abs(_intensity - intensity) >= 0.0001f;
+                Math.Abs(_intensity - intensity) >= 0.0001f);
+
+            _litArea?.Follow(litArea);
 
             if (!changed)
                 return;
@@ -748,6 +878,7 @@ public sealed class DirectSceneLayerDarknessOverlay : DirectDrawingBase
             _centerWorldPx = centerWorldPx;
             _radiusWorldPx = Math.Max(0f, radiusWorldPx);
             _intensity = Math.Clamp(intensity, 0f, 1f);
+            _sourceSizePx = sourceSizePx;
             _owner.RefreshFromSourceChange();
         }
     }

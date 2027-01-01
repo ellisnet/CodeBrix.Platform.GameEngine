@@ -1,7 +1,7 @@
 using System.Drawing;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +22,7 @@ internal sealed class RefreshQueue
     /// </summary>
     /// <param name="isEnabled">
     /// Callback answering whether the queue currently accepts dirty regions. A full-frame
-    /// (GL-thread-rendered) host never consumes them, so its scene reports <c>false</c> and
+    /// (GPU-rendered) host never consumes them, so its scene reports <c>false</c> and
     /// nothing accumulates; an unbound scene reports <c>true</c> so invalidations are retained
     /// for a future dirty-region host.
     /// </param>
@@ -52,13 +52,13 @@ internal sealed class RefreshQueue
     /// <remarks>
     /// Only safe to enumerate from the same thread that calls <see cref="AddWorldRect"/> and
     /// <see cref="ClearRefreshQueue"/>.  Call <see cref="SnapshotWorldRects"/> instead when
-    /// iterating from a thread other than the engine thread (e.g. the GL paint thread).
+    /// iterating from a thread other than the engine thread.
     /// </remarks>
     internal IReadOnlyList<Rectangle> WorldRects => _worldRects;
 
     /// <summary>
     /// Returns a thread-safe point-in-time copy of the current dirty rectangles.
-    /// Safe to call from any thread, including the GL paint thread.
+    /// Safe to call from any thread.
     /// </summary>
     internal Rectangle[] SnapshotWorldRects()
     {

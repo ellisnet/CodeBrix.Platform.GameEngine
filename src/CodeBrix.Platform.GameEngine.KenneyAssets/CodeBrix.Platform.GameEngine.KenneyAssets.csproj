@@ -5,7 +5,7 @@
     <AssemblyName>CodeBrix.Platform.GameEngine.KenneyAssets</AssemblyName>
     <RootNamespace>CodeBrix.Platform.GameEngine.KenneyAssets</RootNamespace>
     <!-- NRT enabled to match every other project in this repo (the engine core, the host and the
-         SDL2 package). See AGENT-README.txt. -->
+         other add-ons). See AGENT-README.txt. -->
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
@@ -93,15 +93,17 @@
     package. Every engine build restamps its version, so a local source could shadow nuget.org and
     this package would be built against an engine version that was never published.
 
-    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true), the same switch the SDL2 package
-    has: it swaps the PackageReference for a ProjectReference so a local build compiles this project
+    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true):
+    it swaps the PackageReference for a ProjectReference so a local build compiles this project
     against THIS repo's engine source, for developing the engine's asset-provider contract and this
     provider together. Local mode can never be packed (the guard below) and forces
     GeneratePackageOnBuild off, because a package built that way would carry no engine dependency
-    and no engine dll. The default is false: a normal build uses the published engine pinned below.
+    and no engine dll. The default is true for now, because no engine package
+    with the CodeBrix.GraphicsCore API is published yet. Once it is, set the default to false and the
+    version below to that package: this project cannot be packed before that.
   -->
   <PropertyGroup>
-    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">false</UseLocalEngineProject>
+    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">true</UseLocalEngineProject>
     <GeneratePackageOnBuild Condition="'$(UseLocalEngineProject)' == 'true'">false</GeneratePackageOnBuild>
   </PropertyGroup>
 
@@ -121,8 +123,8 @@
   <!--
     The only direct third-party dependency. glTF reading is transformation logic and belongs in a
     provider, not in the engine core, so the reader package is referenced here and nowhere else.
-    Everything else this library needs - SkiaSharp, CodeBrix.Compression (zip reading),
-    CodeBrix.SkiaSvg and CodeBrix.Audio - arrives transitively through the engine.
+    Everything else this library needs - CodeBrix.GraphicsCore (with its SVG part),
+    CodeBrix.Compression (zip reading) and CodeBrix.Audio - arrives transitively through the engine.
   -->
   <ItemGroup>
     <PackageReference Include="CodeBrix.Graphics3D.Gltf2.MitLicenseForever" Version="1.0.340.1047" />

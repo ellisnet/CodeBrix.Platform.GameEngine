@@ -4,7 +4,7 @@ using System.Reflection;
 using CodeBrix.Platform.GameEngine.Host.Input;
 using CodeBrix.Platform.GameEngine.Rendering;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Host.Tests;
@@ -145,7 +145,7 @@ public class PointerCoordinateMapperTests
 
         internal void Resize(int width, int height) => SetDestinationSize(width, height);
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
             => bufferImage.Dispose();
     }
 }

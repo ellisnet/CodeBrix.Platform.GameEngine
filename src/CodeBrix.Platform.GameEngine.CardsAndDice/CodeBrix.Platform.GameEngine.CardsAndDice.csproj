@@ -94,14 +94,17 @@
     package. Every engine build restamps its version, so a local source could shadow nuget.org and
     this package would be built against an engine version that was never published.
 
-    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true), the same switch the SDL2 package
-    has: it swaps the PackageReference for a ProjectReference so a local build compiles this project
-    against THIS repo's engine source, for developing an engine change and this add-on together. Local mode can never be packed (the guard below) and forces
+    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true):
+    it swaps the PackageReference for a ProjectReference so a local build compiles this project
+    against THIS repo's engine source, for developing an engine change and this
+    add-on together. Local mode can never be packed (the guard below) and forces
     GeneratePackageOnBuild off, because a package built that way would carry no engine dependency
-    and no engine dll. The default is false: a normal build uses the published engine pinned below.
+    and no engine dll. The default is true for now, because no engine package
+    with the CodeBrix.GraphicsCore API is published yet. Once it is, set the default to false and the
+    version below to that package: this project cannot be packed before that.
   -->
   <PropertyGroup>
-    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">false</UseLocalEngineProject>
+    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">true</UseLocalEngineProject>
     <GeneratePackageOnBuild Condition="'$(UseLocalEngineProject)' == 'true'">false</GeneratePackageOnBuild>
   </PropertyGroup>
 

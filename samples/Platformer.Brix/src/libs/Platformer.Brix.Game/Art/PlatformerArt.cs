@@ -1,4 +1,4 @@
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace Platformer.Brix.Game.Art;
 
@@ -56,16 +56,16 @@ internal static class PlatformerArt
     /// given by the frame-index constants on this class.
     /// </summary>
     /// <returns>A newly allocated bitmap owned by the caller.</returns>
-    internal static SKBitmap CreateTilesheetBitmap()
+    internal static GfxBitmap CreateTilesheetBitmap()
     {
-        var bitmap = new SKBitmap(
+        var bitmap = new GfxBitmap(
             TileSize * FrameCount,
             TileSize,
-            SKColorType.Rgba8888,
-            SKAlphaType.Premul);
+            GfxColorType.Rgba8888,
+            GfxAlphaType.Premul);
 
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(SKColors.Transparent);
+        using var canvas = new GfxCanvas(bitmap);
+        canvas.Clear(GfxColors.Transparent);
 
         DrawGrass(canvas, FrameLeft(GrassFrame));
         DrawStone(canvas, FrameLeft(StoneFrame));
@@ -84,13 +84,13 @@ internal static class PlatformerArt
             var left = FrameLeft(EnemyFlattenedFrame + i);
 
             canvas.Save();
-            canvas.ClipRect(new SKRect(left, 0, left + TileSize, TileSize));
+            canvas.ClipRect(new GfxRect(left, 0, left + TileSize, TileSize));
             canvas.Translate(left, 24);
             canvas.Scale(1f, 0.25f);
 
-            using var fade = new SKPaint
+            using var fade = new GfxPaint
             {
-                Color = SKColors.White.WithAlpha(
+                Color = GfxColors.White.WithAlpha(
                     (byte)(255 * (EnemyFadeFrames - 1 - i) / (EnemyFadeFrames - 1)))
             };
 
@@ -106,32 +106,32 @@ internal static class PlatformerArt
 
     private static int FrameLeft(int frame) => frame * TileSize;
 
-    private static void DrawGrass(SKCanvas canvas, int x)
+    private static void DrawGrass(GfxCanvas canvas, int x)
     {
-        using var paint = PixelPaint(new SKColor(126, 79, 43));
+        using var paint = PixelPaint(new GfxColor(126, 79, 43));
         canvas.DrawRect(x, 0, TileSize, TileSize, paint);
 
-        paint.Color = new SKColor(73, 143, 72);
+        paint.Color = new GfxColor(73, 143, 72);
         canvas.DrawRect(x, 0, TileSize, 8, paint);
 
-        paint.Color = new SKColor(111, 190, 92);
+        paint.Color = new GfxColor(111, 190, 92);
         canvas.DrawRect(x, 0, TileSize, 3, paint);
 
-        paint.Color = new SKColor(95, 58, 35);
+        paint.Color = new GfxColor(95, 58, 35);
         canvas.DrawRect(x + 5, 13, 5, 4, paint);
         canvas.DrawRect(x + 20, 21, 7, 4, paint);
         canvas.DrawRect(x + 12, 28, 4, 3, paint);
     }
 
-    private static void DrawStone(SKCanvas canvas, int x)
+    private static void DrawStone(GfxCanvas canvas, int x)
     {
-        using var paint = PixelPaint(new SKColor(89, 101, 115));
+        using var paint = PixelPaint(new GfxColor(89, 101, 115));
         canvas.DrawRect(x, 0, TileSize, TileSize, paint);
 
-        paint.Color = new SKColor(153, 167, 177);
+        paint.Color = new GfxColor(153, 167, 177);
         canvas.DrawRect(x, 0, TileSize, 4, paint);
 
-        paint.Color = new SKColor(62, 72, 84);
+        paint.Color = new GfxColor(62, 72, 84);
         canvas.DrawRect(x, 14, TileSize, 2, paint);
         canvas.DrawRect(x, 29, TileSize, 3, paint);
         canvas.DrawRect(x + 14, 4, 2, 10, paint);
@@ -139,15 +139,15 @@ internal static class PlatformerArt
         canvas.DrawRect(x + 25, 16, 2, 13, paint);
     }
 
-    private static void DrawSpikes(SKCanvas canvas, int x)
+    private static void DrawSpikes(GfxCanvas canvas, int x)
     {
-        using var fill = PixelPaint(new SKColor(224, 229, 233));
-        using var edge = PixelPaint(new SKColor(95, 109, 120));
+        using var fill = PixelPaint(new GfxColor(224, 229, 233));
+        using var edge = PixelPaint(new GfxColor(95, 109, 120));
 
         for (var i = 0; i < 4; i++)
         {
             var left = x + i * 8;
-            using var builder = new SKPathBuilder();
+            using var builder = new GfxPathBuilder();
             builder.MoveTo(left, 31);
             builder.LineTo(left + 4, 8);
             builder.LineTo(left + 8, 31);
@@ -160,13 +160,13 @@ internal static class PlatformerArt
         canvas.DrawRect(x, 29, TileSize, 3, edge);
     }
 
-    private static void DrawRelic(SKCanvas canvas, int x)
+    private static void DrawRelic(GfxCanvas canvas, int x)
     {
-        using var glow = PixelPaint(new SKColor(255, 238, 111, 100));
+        using var glow = PixelPaint(new GfxColor(255, 238, 111, 100));
         canvas.DrawCircle(x + 16, 16, 13, glow);
 
-        using var fill = PixelPaint(new SKColor(255, 200, 57));
-        using var builder = new SKPathBuilder();
+        using var fill = PixelPaint(new GfxColor(255, 200, 57));
+        using var builder = new GfxPathBuilder();
         builder.MoveTo(x + 16, 4);
         builder.LineTo(x + 26, 13);
         builder.LineTo(x + 21, 27);
@@ -176,74 +176,74 @@ internal static class PlatformerArt
         using var path = builder.Snapshot();
         canvas.DrawPath(path, fill);
 
-        fill.Color = new SKColor(255, 244, 164);
+        fill.Color = new GfxColor(255, 244, 164);
         canvas.DrawRect(x + 13, 8, 6, 13, fill);
     }
 
-    private static void DrawGoal(SKCanvas canvas, int x)
+    private static void DrawGoal(GfxCanvas canvas, int x)
     {
-        using var paint = PixelPaint(new SKColor(236, 223, 186));
+        using var paint = PixelPaint(new GfxColor(236, 223, 186));
         canvas.DrawRect(x + 6, 2, 3, 30, paint);
 
-        paint.Color = new SKColor(219, 66, 69);
+        paint.Color = new GfxColor(219, 66, 69);
         canvas.DrawRect(x + 9, 4, 19, 13, paint);
-        paint.Color = new SKColor(255, 245, 224);
+        paint.Color = new GfxColor(255, 245, 224);
         canvas.DrawRect(x + 9, 9, 19, 4, paint);
 
-        paint.Color = new SKColor(92, 61, 45);
+        paint.Color = new GfxColor(92, 61, 45);
         canvas.DrawRect(x + 2, 29, 12, 3, paint);
     }
 
-    private static void DrawPlayer(SKCanvas canvas, int x, bool facingLeft)
+    private static void DrawPlayer(GfxCanvas canvas, int x, bool facingLeft)
     {
-        using var paint = PixelPaint(new SKColor(51, 63, 72));
+        using var paint = PixelPaint(new GfxColor(51, 63, 72));
         canvas.DrawRect(x + 8, 25, 7, 6, paint);
         canvas.DrawRect(x + 19, 25, 7, 6, paint);
 
-        paint.Color = new SKColor(37, 102, 162);
+        paint.Color = new GfxColor(37, 102, 162);
         canvas.DrawRect(x + 8, 14, 18, 13, paint);
 
-        paint.Color = new SKColor(244, 190, 117);
+        paint.Color = new GfxColor(244, 190, 117);
         canvas.DrawRect(x + 9, 5, 16, 12, paint);
 
-        paint.Color = new SKColor(123, 70, 45);
+        paint.Color = new GfxColor(123, 70, 45);
         canvas.DrawRect(x + 7, 3, 19, 5, paint);
         canvas.DrawRect(x + (facingLeft ? 4 : 24), 7, 5, 3, paint);
 
-        paint.Color = SKColors.White;
+        paint.Color = GfxColors.White;
         canvas.DrawRect(x + (facingLeft ? 11 : 20), 9, 3, 3, paint);
-        paint.Color = new SKColor(35, 42, 49);
+        paint.Color = new GfxColor(35, 42, 49);
         canvas.DrawRect(x + (facingLeft ? 11 : 22), 10, 2, 2, paint);
 
-        paint.Color = new SKColor(247, 221, 88);
+        paint.Color = new GfxColor(247, 221, 88);
         canvas.DrawRect(x + 5, 16, 4, 9, paint);
         canvas.DrawRect(x + 25, 16, 4, 9, paint);
     }
 
-    private static void DrawEnemy(SKCanvas canvas, int x, bool alternateFeet)
+    private static void DrawEnemy(GfxCanvas canvas, int x, bool alternateFeet)
     {
-        using var paint = PixelPaint(new SKColor(62, 37, 28));
-        canvas.DrawOval(new SKRect(x + 2, alternateFeet ? 25 : 28, x + 14, alternateFeet ? 29 : 32), paint);
-        canvas.DrawOval(new SKRect(x + 18, alternateFeet ? 28 : 25, x + 30, alternateFeet ? 32 : 29), paint);
+        using var paint = PixelPaint(new GfxColor(62, 37, 28));
+        canvas.DrawOval(new GfxRect(x + 2, alternateFeet ? 25 : 28, x + 14, alternateFeet ? 29 : 32), paint);
+        canvas.DrawOval(new GfxRect(x + 18, alternateFeet ? 28 : 25, x + 30, alternateFeet ? 32 : 29), paint);
 
-        paint.Color = new SKColor(229, 196, 139);
-        canvas.DrawOval(new SKRect(x + 9, 17, x + 23, 29), paint);
+        paint.Color = new GfxColor(229, 196, 139);
+        canvas.DrawOval(new GfxRect(x + 9, 17, x + 23, 29), paint);
 
-        paint.Color = new SKColor(100, 48, 30);
-        canvas.DrawOval(new SKRect(x + 2, 3, x + 30, 24), paint);
+        paint.Color = new GfxColor(100, 48, 30);
+        canvas.DrawOval(new GfxRect(x + 2, 3, x + 30, 24), paint);
 
-        paint.Color = new SKColor(167, 85, 44);
-        canvas.DrawOval(new SKRect(x + 4, 4, x + 28, 21), paint);
+        paint.Color = new GfxColor(167, 85, 44);
+        canvas.DrawOval(new GfxRect(x + 4, 4, x + 28, 21), paint);
 
-        paint.Color = new SKColor(217, 152, 83);
+        paint.Color = new GfxColor(217, 152, 83);
         canvas.DrawRect(x + 8, 7, 5, 3, paint);
         canvas.DrawRect(x + 21, 8, 4, 3, paint);
 
-        paint.Color = SKColors.White;
+        paint.Color = GfxColors.White;
         canvas.DrawRect(x + 8, 12, 6, 8, paint);
         canvas.DrawRect(x + 18, 12, 6, 8, paint);
 
-        paint.Color = new SKColor(36, 24, 23);
+        paint.Color = new GfxColor(36, 24, 23);
         canvas.DrawRect(x + 11, 14, 3, 5, paint);
         canvas.DrawRect(x + 18, 14, 3, 5, paint);
 
@@ -253,20 +253,20 @@ internal static class PlatformerArt
         canvas.DrawRect(x + 12, 23, 8, 2, paint);
     }
 
-    private static void DrawCloud(SKCanvas canvas, int x)
+    private static void DrawCloud(GfxCanvas canvas, int x)
     {
-        using var paint = PixelPaint(new SKColor(255, 255, 255, 210));
+        using var paint = PixelPaint(new GfxColor(255, 255, 255, 210));
         canvas.DrawCircle(x + 10, 18, 7, paint);
         canvas.DrawCircle(x + 17, 13, 9, paint);
         canvas.DrawCircle(x + 24, 19, 6, paint);
         canvas.DrawRect(x + 7, 18, 21, 8, paint);
     }
 
-    private static SKPaint PixelPaint(SKColor color) => new()
+    private static GfxPaint PixelPaint(GfxColor color) => new()
     {
         Color = color,
         IsAntialias = false,
-        Style = SKPaintStyle.Fill,
+        Style = GfxPaintStyle.Fill,
         StrokeWidth = 1
     };
 }

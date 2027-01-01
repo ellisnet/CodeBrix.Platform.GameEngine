@@ -1,0 +1,208 @@
+<Page
+    x:Class="Campfire.Brix.Views.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Campfire.Brix.ViewModels"
+    xmlns:graphics="using:CodeBrix.Platform.UI.Graphics"
+    FontFamily="{StaticResource OpenSansFont}"
+    RequestedTheme="Dark"
+    Background="#FF05080F">
+
+    <Page.DataContext>
+        <vm:MainViewModel />
+    </Page.DataContext>
+
+    <Page.Resources>
+        <!-- The buttons under the pointer and pressed. -->
+        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFE07A2C" />
+        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FF9A4A12" />
+        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
+
+        <Style x:Key="TextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FFF4ECDD" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="HeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource TextStyle}">
+            <Setter Property="Foreground" Value="#FFFFB45A" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="PanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="#B00A101C" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14,10" />
+        </Style>
+        <Style x:Key="ScreenStyle" TargetType="Border">
+            <Setter Property="Background" Value="#E60A101C" />
+            <Setter Property="BorderBrush" Value="#60FFB45A" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="34,16" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- The buttons leave the keyboard to the game. -->
+        <Style x:Key="ButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="AllowFocusOnInteraction" Value="False" />
+            <Setter Property="Background" Value="#FFC2621C" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="Padding" Value="26,10" />
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <!-- PagePaced: a new picture for every frame of the page, at whatever rate the display has, and none drawn
+             for nothing. A view with a clock of its own would now and then put two pictures into one frame of the page. -->
+        <graphics:WebGpuRenderView x:Name="GameView"
+                                   FrameDriver="PagePaced"
+                                   TargetFrameRate="0"
+                                   Renderer="{Binding Renderer}"
+                                   IsPaused="{Binding IsPictureStill}" />
+
+        <!-- The display of the running game. It lets the pointer through. -->
+        <Grid Padding="16" IsHitTestVisible="False" Visibility="{Binding DisplayVisibility}">
+            <Border Style="{StaticResource PanelStyle}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding FireText}" Style="{StaticResource HeadingStyle}" />
+                    <Border Width="174" Height="14" CornerRadius="7" Background="#60000000" HorizontalAlignment="Left" Padding="2">
+                        <Border Width="{Binding FireLength}" CornerRadius="5" Background="{Binding FireBrush}" HorizontalAlignment="Left" />
+                    </Border>
+                    <TextBlock Text="{Binding WoodText}" Style="{StaticResource TextStyle}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PanelStyle}" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Grid Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <RotateTransform Angle="{Binding CampAngle}" />
+                        </Grid.RenderTransform>
+                        <Polygon Points="12,1 21,22 12,17 3,22" Fill="#FFFFB45A" />
+                    </Grid>
+                    <TextBlock Text="{Binding CampText}" Style="{StaticResource TextStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PanelStyle}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding HomeText}" Style="{StaticResource HeadingStyle}" />
+                    <ItemsControl ItemsSource="{Binding Friends}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,1">
+                                    <Ellipse Width="12" Height="12" Fill="{Binding Brush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" Width="54" Foreground="{Binding NameBrush}" FontSize="15" />
+                                    <TextBlock Text="{Binding Place}" Foreground="{Binding PlaceBrush}" FontWeight="SemiBold" FontSize="15" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Spacing="8" Margin="0,0,0,8">
+                <Border Style="{StaticResource PanelStyle}" HorizontalAlignment="Center" Visibility="{Binding MessageVisibility}">
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource TextStyle}" FontSize="19" />
+                </Border>
+                <Border Style="{StaticResource PanelStyle}" HorizontalAlignment="Center" Visibility="{Binding HintVisibility}">
+                    <TextBlock Text="{Binding Hint}" Style="{StaticResource HeadingStyle}" FontSize="19" />
+                </Border>
+                <TextBlock Text="Help and pause: Escape, or Menu on the controller" Style="{StaticResource TextStyle}" FontSize="13" Opacity="0.75" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <!-- The instructions: before the first game, and again whenever the player asks for them. -->
+        <Grid Visibility="{Binding InstructionsVisibility}" Padding="12">
+            <!-- In a small window the text scrolls; the buttons below it always stay in view. -->
+            <Border Style="{StaticResource ScreenStyle}" MaxWidth="820">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsTabStop="False">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Campfire" Style="{StaticResource HeadingStyle}" FontSize="34" HorizontalAlignment="Center" />
+                        <TextBlock Text="The game waits for you." Style="{StaticResource TextStyle}" FontSize="18" HorizontalAlignment="Center" Visibility="{Binding PauseVisibility}" />
+                        <TextBlock Style="{StaticResource TextStyle}" Visibility="{Binding StoryVisibility}" Text="It is night, and you are a little fox with a lantern. Your five friends are lost in the dark forest: the cat, the dog, the pig, the bunny and the panda. Find them and lead them back to the camp before the campfire burns out." />
+
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="How to play" Style="{StaticResource HeadingStyle}" FontSize="19" />
+                            <TextBlock Style="{StaticResource TextStyle}" Text="Friends: call, listen, and look for a pillar of light where a friend answers. Go there, and the friend follows you. Walk back to the campfire together." />
+                            <TextBlock Style="{StaticResource TextStyle}" Text="Wood: the fire always burns down, and only wood keeps it alive. Green fireflies show where wood lies. Pick it up, carry it to the campfire and put it on the fire. Without wood nobody can win." />
+                            <TextBlock Style="{StaticResource TextStyle}" Text="You win when all five friends are at the camp. You lose when the fire is out." />
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="18" RowSpacing="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.2*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Controls" Style="{StaticResource HeadingStyle}" FontSize="19" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="Controller" Style="{StaticResource HeadingStyle}" FontSize="19" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Keyboard" Style="{StaticResource HeadingStyle}" FontSize="19" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Walk" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Left stick" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="W, A, S and D" Style="{StaticResource TextStyle}" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Look around" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Right stick" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="Arrow keys" Style="{StaticResource TextStyle}" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Run" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Hold B" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="Hold Shift" Style="{StaticResource TextStyle}" />
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Pick up or put down wood" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="A" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="E" Style="{StaticResource TextStyle}" />
+
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Call your friends" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="X" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="Space bar" Style="{StaticResource TextStyle}" />
+
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="This page, and pause" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Menu" Style="{StaticResource TextStyle}" />
+                            <TextBlock Grid.Row="6" Grid.Column="2" Text="Escape" Style="{StaticResource TextStyle}" />
+                        </Grid>
+                    </StackPanel>
+                    </ScrollViewer>
+
+                    <StackPanel Grid.Row="1" Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center" Margin="0,4,0,0">
+                            <Button Content="{Binding StartText}" Command="{Binding ConfirmCommand}" Style="{StaticResource ButtonStyle}" />
+                            <Button Content="New game" Command="{Binding RestartCommand}" Style="{StaticResource ButtonStyle}" Background="#FF39465C" Visibility="{Binding PauseVisibility}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ButtonsText}" Style="{StaticResource TextStyle}" TextAlignment="Center" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- The end of a game. -->
+        <Grid Visibility="{Binding EndVisibility}" Padding="24">
+            <Border Style="{StaticResource ScreenStyle}" MaxWidth="640" VerticalAlignment="Bottom" Margin="0,0,0,8">
+                <StackPanel Spacing="9">
+                    <TextBlock Text="{Binding EndTitle}" Style="{StaticResource HeadingStyle}" FontSize="30" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding EndText}" Style="{StaticResource TextStyle}" FontSize="18" TextAlignment="Center" />
+                    <Button Content="Play again" Command="{Binding ConfirmCommand}" Style="{StaticResource ButtonStyle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Click the button, press A on the controller, or press Enter." Style="{StaticResource TextStyle}" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

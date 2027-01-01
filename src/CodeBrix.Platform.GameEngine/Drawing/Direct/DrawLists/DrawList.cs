@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not from Gondwana)
 
@@ -14,8 +14,8 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not
 /// <para>
 /// The frame loop is: <see cref="Clear"/>, add this frame's commands back to front, <see cref="Publish"/>. Publish
 /// copies the commands into an immutable <see cref="DrawListSnapshot"/> and swaps it into <see cref="Published"/>
-/// (latest wins). The render side only ever reads a published snapshot, never this builder, so building the next
-/// frame on the engine thread while the GPU tier draws on the UI thread is safe by construction.
+/// (latest wins). The render side only ever reads a published snapshot, never this builder, so a frame never shows
+/// a half-built list, whatever thread builds it.
 /// </para>
 /// <para>
 /// Threading: build (every method except <see cref="Published"/>) on ONE thread, normally the engine thread, for
@@ -25,7 +25,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not
 /// <para>
 /// Pictures and typefaces are resolved when a command is added, on the building thread: an asset key goes through
 /// <see cref="Images"/>, a typeface key through <see cref="FontManager"/>. The commands then hold the
-/// <see cref="SKImage"/> and <see cref="SKTypeface"/> themselves, which the caller keeps alive (do not dispose a
+/// <see cref="GfxImage"/> and <see cref="GfxTypeface"/> themselves, which the caller keeps alive (do not dispose a
 /// tilesheet or remove a font while a published list still uses it).
 /// </para>
 /// </remarks>
@@ -101,7 +101,7 @@ public sealed class DrawList
     /// <param name="alpha">Opacity, 0 to 1.</param>
     /// <param name="fit">How the picture fills the box.</param>
     /// <returns><see langword="true"/> when a command was added.</returns>
-    public bool Image(SKImage? image, double x, double y, double width, double height, double rotation = 0, double alpha = 1,
+    public bool Image(GfxImage? image, double x, double y, double width, double height, double rotation = 0, double alpha = 1,
         DrawImageFit fit = DrawImageFit.Contain)
     {
         if (image == null)
@@ -123,7 +123,7 @@ public sealed class DrawList
     /// <returns><see langword="true"/> when a command was added.</returns>
     public bool Image(Frame frame, double x, double y, double width, double height, double rotation = 0, double alpha = 1,
         DrawImageFit fit = DrawImageFit.Contain) =>
-        Image(frame.SkImage, x, y, width, height, rotation, alpha, fit);
+        Image(frame.GfxImage, x, y, width, height, rotation, alpha, fit);
 
     /// <summary>
     /// Adds a picture looked up by asset key and frame name through <see cref="Images"/>, fitted into a box centred on
@@ -156,7 +156,7 @@ public sealed class DrawList
     /// <param name="cornerRadius">The corner radius.</param>
     /// <param name="alpha">Opacity, 0 to 1.</param>
     /// <param name="rotation">Clockwise degrees about the centre.</param>
-    public void Rectangle(double x, double y, double width, double height, SKColor fill, SKColor stroke = default,
+    public void Rectangle(double x, double y, double width, double height, GfxColor fill, GfxColor stroke = default,
         double strokeWidth = 0, double cornerRadius = 0, double alpha = 1, double rotation = 0) =>
         _commands.Add(DrawCommand.ForRectangle(x, y, width, height, fill, stroke, strokeWidth, cornerRadius, alpha, rotation));
 
@@ -167,7 +167,7 @@ public sealed class DrawList
     /// <param name="strokeWidth">The outline width; 0 for no outline.</param>
     /// <param name="cornerRadius">The corner radius.</param>
     /// <param name="alpha">Opacity, 0 to 1.</param>
-    public void Rectangle(SKRect rect, SKColor fill, SKColor stroke = default, double strokeWidth = 0, double cornerRadius = 0,
+    public void Rectangle(GfxRect rect, GfxColor fill, GfxColor stroke = default, double strokeWidth = 0, double cornerRadius = 0,
         double alpha = 1) =>
         Rectangle(rect.MidX, rect.MidY, rect.Width, rect.Height, fill, stroke, strokeWidth, cornerRadius, alpha);
 
@@ -179,7 +179,7 @@ public sealed class DrawList
     /// <param name="stroke">The outline color; fully transparent (the default) for no outline.</param>
     /// <param name="strokeWidth">The outline width; 0 for no outline.</param>
     /// <param name="alpha">Opacity, 0 to 1.</param>
-    public void Circle(double x, double y, double radius, SKColor fill, SKColor stroke = default, double strokeWidth = 0,
+    public void Circle(double x, double y, double radius, GfxColor fill, GfxColor stroke = default, double strokeWidth = 0,
         double alpha = 1) =>
         _commands.Add(DrawCommand.ForCircle(x, y, radius, fill, stroke, strokeWidth, alpha));
 
@@ -195,8 +195,8 @@ public sealed class DrawList
     /// <param name="rotation">Clockwise degrees about the anchor point.</param>
     /// <exception cref="ArgumentException">Thrown when <paramref name="typefaceKey"/> is null or whitespace.</exception>
     /// <exception cref="KeyNotFoundException">Thrown when no font is registered under <paramref name="typefaceKey"/>.</exception>
-    public void Text(string? text, double x, double y, string typefaceKey, double size, SKColor color,
-        SKTextAlign align = SKTextAlign.Center, double alpha = 1, double rotation = 0) =>
+    public void Text(string? text, double x, double y, string typefaceKey, double size, GfxColor color,
+        GfxTextAlign align = GfxTextAlign.Center, double alpha = 1, double rotation = 0) =>
         Text(text, x, y, FontManager.Instance.Get(typefaceKey), size, color, align, alpha, rotation);
 
     /// <summary>Adds one line of text in a typeface the caller holds.</summary>
@@ -210,8 +210,8 @@ public sealed class DrawList
     /// <param name="alpha">Opacity, 0 to 1.</param>
     /// <param name="rotation">Clockwise degrees about the anchor point.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="typeface"/> is null.</exception>
-    public void Text(string? text, double x, double y, SKTypeface typeface, double size, SKColor color,
-        SKTextAlign align = SKTextAlign.Center, double alpha = 1, double rotation = 0) =>
+    public void Text(string? text, double x, double y, GfxTypeface typeface, double size, GfxColor color,
+        GfxTextAlign align = GfxTextAlign.Center, double alpha = 1, double rotation = 0) =>
         _commands.Add(DrawCommand.ForText(text, x, y, typeface, size, color, align, alpha, rotation));
 
     /// <summary>Adds a hit region (it draws nothing) centred on a point, for pointer tests against <see cref="Published"/>.</summary>

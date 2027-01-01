@@ -10,7 +10,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -95,20 +95,21 @@ public class ImageInstanceLayerTests : IDisposable
             coordinateSystem: CoordinateSystemTypes.Orthogonal);
     }
 
-    private static SKBitmap NewSolidBitmap(SKColor color)
+    private static GfxBitmap NewSolidBitmap(GfxColor color)
     {
-        var bitmap = new SKBitmap(new SKImageInfo(1, 1, SKColorType.Bgra8888, SKAlphaType.Premul));
+        var bitmap = new GfxBitmap(new GfxImageInfo(1, 1, GfxColorType.Bgra8888, GfxAlphaType.Premul));
         bitmap.Erase(color);
         return bitmap;
     }
 
-    private static SKBitmap DrawToBitmap(ImageInstanceLayer layer, int width, int height, RectangleF destRectScreen)
+    private static GfxBitmap DrawToBitmap(ImageInstanceLayer layer, int width, int height, RectangleF destRectScreen)
     {
         using var backbuffer = new BitmapBackbuffer(width, height);
         layer.Draw(backbuffer, destRectScreen);
+        backbuffer.EndFrame();
 
         using var snapshot = backbuffer.Snapshot();
-        return SKBitmap.FromImage(snapshot);
+        return GfxBitmap.FromImage(snapshot);
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public class ImageInstanceLayerTests : IDisposable
     {
         //Arrange
         var host = NewHost();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
+        using var bitmap = NewSolidBitmap(GfxColors.Red);
 
         var layer = new ImageInstanceLayer(
             host,
@@ -131,10 +132,10 @@ public class ImageInstanceLayerTests : IDisposable
         using var result = DrawToBitmap(layer, 8, 8, new RectangleF(0, 0, 8, 8));
 
         //Assert
-        result.GetPixel(2, 2).Should().Be(SKColors.Red);
-        result.GetPixel(5, 5).Should().Be(SKColors.Red);
-        result.GetPixel(1, 1).Should().NotBe(SKColors.Red);
-        result.GetPixel(6, 6).Should().NotBe(SKColors.Red);
+        result.GetPixel(2, 2).Should().Be(GfxColors.Red);
+        result.GetPixel(5, 5).Should().Be(GfxColors.Red);
+        result.GetPixel(1, 1).Should().NotBe(GfxColors.Red);
+        result.GetPixel(6, 6).Should().NotBe(GfxColors.Red);
     }
 
     [Fact]
@@ -142,7 +143,7 @@ public class ImageInstanceLayerTests : IDisposable
     {
         //Arrange
         var host = NewHost();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
+        using var bitmap = NewSolidBitmap(GfxColors.Red);
 
         var layer = new ImageInstanceLayer(
             host,
@@ -157,10 +158,10 @@ public class ImageInstanceLayerTests : IDisposable
         using var result = DrawToBitmap(layer, 32, 16, new RectangleF(8, 0, 16, 16));
 
         //Assert
-        result.GetPixel(12, 4).Should().Be(SKColors.Red);
-        result.GetPixel(19, 11).Should().Be(SKColors.Red);
-        result.GetPixel(11, 3).Should().NotBe(SKColors.Red);
-        result.GetPixel(20, 12).Should().NotBe(SKColors.Red);
+        result.GetPixel(12, 4).Should().Be(GfxColors.Red);
+        result.GetPixel(19, 11).Should().Be(GfxColors.Red);
+        result.GetPixel(11, 3).Should().NotBe(GfxColors.Red);
+        result.GetPixel(20, 12).Should().NotBe(GfxColors.Red);
     }
 
     [Fact]
@@ -169,7 +170,7 @@ public class ImageInstanceLayerTests : IDisposable
         //Arrange
         var host = NewHost();
         var sceneLayer = NewLayer();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
+        using var bitmap = NewSolidBitmap(GfxColors.Red);
 
         var layer = new ImageInstanceLayer(
             host,
@@ -184,9 +185,9 @@ public class ImageInstanceLayerTests : IDisposable
         using var result = DrawToBitmap(layer, 8, 8, new RectangleF(0, 0, 8, 8));
 
         //Assert
-        result.GetPixel(0, 0).Should().Be(SKColors.Red);
-        result.GetPixel(3, 3).Should().Be(SKColors.Red);
-        result.GetPixel(4, 4).Should().NotBe(SKColors.Red);
+        result.GetPixel(0, 0).Should().Be(GfxColors.Red);
+        result.GetPixel(3, 3).Should().Be(GfxColors.Red);
+        result.GetPixel(4, 4).Should().NotBe(GfxColors.Red);
     }
 
     [Fact]
@@ -252,7 +253,7 @@ public class ImageInstanceLayerTests : IDisposable
         //Arrange
         var host = NewHost();
         var sceneLayer = NewLayer();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
+        using var bitmap = NewSolidBitmap(GfxColors.Red);
 
         var layer = new ImageInstanceLayer(
             host,
@@ -282,125 +283,33 @@ public class ImageInstanceLayerTests : IDisposable
     }
 
     [Fact]
-    public void the_gpu_tier_draw_survives_updates_that_recycle_add_and_remove_instances_on_another_thread()
-    {
-        //Arrange - every instance is recycled (replaced in the list) on every update, and the list grows
-        //  and shrinks, while a second thread paints the layer the way the UI thread does on the GPU tier
-        var host = NewHost();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
-        var layer = new ImageInstanceLayer(
-            host,
-            host.ViewManager.Views[0],
-            new Rectangle(0, 0, 64, 64),
-            initializer: (_, _) => NewInstances(bitmap, 24),
-            shouldRecycle: (_, _) => true,
-            recycleInstance: (old, _, _) => new ImageInstance { Bitmap = old.Bitmap, Bounds = old.Bounds, Tint = old.Tint });
-        _created.Add(layer);
-
-        Exception? failure = null;
-        var stop = 0;
-        var painter = new Thread(() =>
-        {
-            using var gpu = new GpuBackbuffer(64, 64);
-            var until = DateTime.UtcNow.AddSeconds(2);
-
-            try
-            {
-                while (DateTime.UtcNow < until && failure is null)
-                    layer.Draw(gpu, new RectangleF(0, 0, 64, 64));
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-            finally
-            {
-                Volatile.Write(ref stop, 1);
-            }
-        });
-
-        //Act - this thread is the engine thread
-        var tick = HighResTimer.GetCurrentTick();
-        painter.Start();
-
-        while (Volatile.Read(ref stop) == 0)
-        {
-            tick += HighResTimer.TicksPerSecond / 60;
-            layer.Update(tick);
-
-            if (layer.Instances.Count < 40)
-                layer.Instances.Add(new ImageInstance { Bitmap = bitmap, Bounds = new RectangleF(1, 1, 4, 4) });
-            else
-                layer.Instances.RemoveRange(24, 16);
-        }
-
-        painter.Join();
-
-        //Assert - before the fix the painter hit "Collection was modified" within a few frames
-        failure.Should().BeNull();
-    }
-
-    [Fact]
-    public void the_gpu_tier_paints_the_instances_as_they_stood_at_the_last_update()
+    public void both_tiers_paint_the_live_instances()
     {
         //Arrange
         var host = NewHost();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
-        var layer = new ImageInstanceLayer(host, host.ViewManager.Views[0], new Rectangle(0, 0, 8, 8), "gpu-layer");
+        using var bitmap = NewSolidBitmap(GfxColors.Red);
+        var layer = new ImageInstanceLayer(host, host.ViewManager.Views[0], new Rectangle(0, 0, 8, 8), "layer");
         _created.Add(layer);
         layer.Instances.Add(new ImageInstance { Bitmap = bitmap, Bounds = new RectangleF(2, 2, 4, 4) });
         using var gpu = new GpuBackbuffer(8, 8);
 
-        //Act - no update yet: the GPU tier has nothing published; the CPU tier reads the live list as before
-        using var gpuBeforeUpdate = DrawToBitmap(layer, gpu, new RectangleF(0, 0, 8, 8));
-        using var cpuBeforeUpdate = DrawToBitmap(layer, 8, 8, new RectangleF(0, 0, 8, 8));
-        layer.Update(HighResTimer.GetCurrentTick() + HighResTimer.TicksPerSecond);
-        using var gpuAfterUpdate = DrawToBitmap(layer, gpu, new RectangleF(0, 0, 8, 8));
+        //Act - painting runs on the engine thread on both tiers, so no update is needed first
+        using var gpuFrame = DrawToBitmap(layer, gpu, new RectangleF(0, 0, 8, 8));
+        using var cpuFrame = DrawToBitmap(layer, 8, 8, new RectangleF(0, 0, 8, 8));
 
         //Assert
-        gpuBeforeUpdate.GetPixel(3, 3).Should().NotBe(SKColors.Red);
-        cpuBeforeUpdate.GetPixel(3, 3).Should().Be(SKColors.Red);
-        gpuAfterUpdate.GetPixel(3, 3).Should().Be(SKColors.Red);
+        gpuFrame.GetPixel(3, 3).Should().Be(GfxColors.Red);
+        cpuFrame.GetPixel(3, 3).Should().Be(GfxColors.Red);
     }
 
-    [Fact]
-    public void InitializeInstances_publishes_the_new_instances_to_the_gpu_tier()
+    private static GfxBitmap DrawToBitmap(ImageInstanceLayer layer, BackbufferBase backbuffer, RectangleF destRectScreen)
     {
-        //Arrange
-        var host = NewHost();
-        using var bitmap = NewSolidBitmap(SKColors.Red);
-        var layer = new ImageInstanceLayer(
-            host,
-            host.ViewManager.Views[0],
-            new Rectangle(0, 0, 8, 8),
-            initializer: (_, _) => new[] { new ImageInstance { Bitmap = bitmap, Bounds = new RectangleF(2, 2, 4, 4) } });
-        _created.Add(layer);
-        using var gpu = new GpuBackbuffer(8, 8);
-
-        //Act
-        using var result = DrawToBitmap(layer, gpu, new RectangleF(0, 0, 8, 8));
-
-        //Assert
-        result.GetPixel(3, 3).Should().Be(SKColors.Red);
-    }
-
-    private static List<ImageInstance> NewInstances(SKBitmap bitmap, int count)
-    {
-        var instances = new List<ImageInstance>();
-
-        for (var i = 0; i < count; i++)
-            instances.Add(new ImageInstance { Bitmap = bitmap, Bounds = new RectangleF(i % 60, i % 60, 4, 4), VelocityX = 1f });
-
-        return instances;
-    }
-
-    private static SKBitmap DrawToBitmap(ImageInstanceLayer layer, BackbufferBase backbuffer, RectangleF destRectScreen)
-    {
-        backbuffer.Canvas.Clear(SKColors.Transparent);
+        backbuffer.Canvas.Clear(GfxColors.Transparent);
         layer.Draw(backbuffer, destRectScreen);
+        backbuffer.EndFrame();
 
         using var snapshot = backbuffer.Snapshot();
-        return SKBitmap.FromImage(snapshot);
+        return GfxBitmap.FromImage(snapshot);
     }
 
     /// <summary>A render-surface adapter that presents nowhere.</summary>
@@ -408,7 +317,7 @@ public class ImageInstanceLayerTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(64, 64) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

@@ -20,6 +20,8 @@ namespace CodeBrix.Platform.GameEngine.Rendering.Views; //was previously: Gondwa
 /// </summary>
 public sealed class View
 {
+    private volatile int _zOrder;
+
     private SceneLayer? _zoomAnchorLayer;
     private PointF _zoomAnchorScreenPoint;
     private PointF _zoomAnchorWorldPoint;
@@ -31,6 +33,11 @@ public sealed class View
     /// A GUID that uniquely identifies this view throughout its lifetime.
     /// </value>
     public Guid Id { get; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Gets the place of this view in the order of creation; see <see cref="Drawing.DrawOrder"/>.
+    /// </summary>
+    internal long CreationNumber { get; } = Drawing.DrawOrder.NextCreationNumber();
 
     /// <summary>
     /// Gets the camera that controls the world-space position and following behavior
@@ -54,8 +61,27 @@ public sealed class View
     /// <summary>
     /// Controls the draw order of this view relative to other views.
     /// Lower values are drawn first (behind); higher values are drawn later (in front).
+    /// Views with the same value are drawn in the order in which they were added.
     /// </summary>
-    public int ZOrder { get; set; } = 0;
+    /// <remarks>
+    /// A new value takes effect with the next frame: <see cref="ViewManager.Views"/> is sorted again at
+    /// once, and the whole surface is redrawn. The value may be set from every thread.
+    /// </remarks>
+    public int ZOrder
+    {
+        get => _zOrder;
+        set
+        {
+            if (_zOrder == value)
+                return;
+
+            _zOrder = value;
+            ZOrderChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Raised on the calling thread after <see cref="ZOrder"/> got another value.</summary>
+    internal event Action? ZOrderChanged;
 
     /// <summary>
     /// Gets or sets the minimum zoom level allowed for this View.
@@ -317,6 +343,15 @@ public sealed class View
     /// <param name="worldRect">World-space rectangle (in pixels).</param>
     /// <returns>Screen-space rectangle on the render surface.</returns>
     public RectangleF WorldRectToScreenRect(SceneLayer layer, RectangleF worldRect)
+        => GetScreenMap(layer).Rect(worldRect);
+
+    /// <summary>
+    /// Gets the world-to-screen transform of a layer in this view. During a render pass it holds the values the
+    /// pass started with. It includes the translation of a repeated instance that is being drawn.
+    /// </summary>
+    /// <param name="layer">Scene layer whose parallax should be applied.</param>
+    /// <returns>The transform.</returns>
+    internal LayerScreenMap GetScreenMap(SceneLayer layer)
     {
         if (layer is null)
             throw new ArgumentNullException(nameof(layer));
@@ -338,18 +373,7 @@ public sealed class View
         float parallax = layer.Parallax;
 
         // screen = offset + (world - camera * p) * zoom
-        float localLeft = worldRect.Left - cameraPosition.X * parallax;
-        float localTop = worldRect.Top - cameraPosition.Y * parallax;
-
-        float scaledLeft = localLeft * zoom;
-        float scaledTop = localTop * zoom;
-        float scaledWidth = worldRect.Width * zoom;
-        float scaledHeight = worldRect.Height * zoom;
-
-        float screenLeft = offsetX + scaledLeft;
-        float screenTop = offsetY + scaledTop;
-
-        return new RectangleF(screenLeft, screenTop, scaledWidth, scaledHeight);
+        return new LayerScreenMap(offsetX, offsetY, cameraPosition.X * parallax, cameraPosition.Y * parallax, zoom);
     }
 
     /// <summary>

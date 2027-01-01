@@ -1,0 +1,14 @@
+<Solution>
+  <!-- Campfire.Brix.slnx
+       A CodeBrix.Platform application with everything that builds with the plain
+       .NET SDK on Linux, macOS and Windows. -->
+  <Project Path="src/Campfire.Brix.UI/Campfire.Brix.UI.shproj" />
+  <Project Path="src/libs/Campfire.Brix.Game/Campfire.Brix.Game.csproj" />
+  <Project Path="src/Campfire.Brix.Core/Campfire.Brix.Core.csproj" />
+  <Project Path="src/Campfire.Brix.Linux/Campfire.Brix.Linux.csproj" />
+  <Project Path="src/Campfire.Brix.MacOS/Campfire.Brix.MacOS.csproj" />
+  <Project Path="src/Campfire.Brix.Windows/Campfire.Brix.Windows.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="tests/libs/Campfire.Brix.Game.Tests/Campfire.Brix.Game.Tests.csproj" />
+  </Folder>
+</Solution>

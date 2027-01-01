@@ -20,9 +20,9 @@ The game surface takes keyboard focus as soon as it loads, and again whenever it
 ## Run it
 
 ```
-dotnet run --project src/SpaceDuel.Brix.LinuxX11 -c Debug     # Linux (X11)
-dotnet run --project src/SpaceDuel.Brix.MacOS    -c Debug     # macOS
-dotnet run --project src/SpaceDuel.Brix.Win32Skia -c Debug    # Windows (Win32/Skia)
+dotnet run --project src/SpaceDuel.Brix.Linux   -c Debug     # Linux
+dotnet run --project src/SpaceDuel.Brix.MacOS   -c Debug     # macOS
+dotnet run --project src/SpaceDuel.Brix.Windows -c Debug     # Windows
 ```
 
 Set `SPACEDUEL_USE_CPU=1` to run the identical game on the CPU render tier instead, for a
@@ -58,7 +58,7 @@ constructs and initializes `SpaceDuelGameHost`. The render resolution tracks the
 no `SetRenderResolution` call and the sample resizes freely.
 
 `SpaceDuelGameHost` subscribes to `Engine.InitializationComplete` from `OnInitializing`, and there
-sets `TargetFPS = 0` (unthrottled), `VSync = false` and `MsaaSampleCount = 4`. The splash is created
+sets `TargetFPS = 0` (unthrottled) and `VSync = false`. The splash is created
 in `OnInitialized`, and its completion callback starts the duel.
 
 ## Layout
@@ -68,9 +68,9 @@ SpaceDuel.Brix.slnx
 src/libs/SpaceDuel.Brix.Game/    the game: host, procedural art, ship/projectile state
 src/SpaceDuel.Brix.Core/         app services and the view model that owns the game host
 src/SpaceDuel.Brix.UI/           shared App.xaml and Views/MainPage.xaml
-src/SpaceDuel.Brix.LinuxX11/     platform heads - exactly one head package each
+src/SpaceDuel.Brix.Linux/     platform heads - exactly one head package each
 src/SpaceDuel.Brix.MacOS/
-src/SpaceDuel.Brix.Win32Skia/
+src/SpaceDuel.Brix.Windows/
 ```
 
 ## Provenance

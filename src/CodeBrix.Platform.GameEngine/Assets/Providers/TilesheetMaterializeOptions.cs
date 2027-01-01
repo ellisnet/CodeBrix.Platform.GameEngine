@@ -36,6 +36,10 @@ public sealed record TilesheetMaterializeOptions
     /// Gets the collision adjustment every frame of the produced region inherits, or
     /// <see langword="null"/> for no adjustment.
     /// </summary>
+    /// <remarks>
+    /// The values are pixels of the picture, not of the screen: a tile drawn larger or smaller than the
+    /// frame uses insets that are larger or smaller in the same proportion.
+    /// </remarks>
     public CollisionAdjust? CollisionAdjust { get; init; }
 
     /// <summary>

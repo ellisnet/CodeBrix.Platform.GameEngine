@@ -7,14 +7,14 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
 
 /// <summary>
 /// Rendering behaviour on periodic layers: layer-bound content repeats across the view on both
-/// the dirty-rectangle bitmap path and the full-frame GL path, hiding the canonical drawing clears
+/// the dirty-rectangle bitmap path and the full-frame GPU path, hiding the canonical drawing clears
 /// every copy, view-bound content never repeats, and tile fog and collision outlines follow each
 /// translated tile instance.
 /// </summary>
@@ -62,8 +62,8 @@ public class WrappedRenderingTests : IDisposable
     [Fact]
     public void RenderToBackbuffer_repeats_layer_drawings_and_keeps_view_content_fixed_on_the_full_frame_path()
     {
-        // GpuBackbuffer uses its CPU fallback surface until a GRContext is attached,
-        // while still exercising the GL-thread/full-frame host path.
+        // GpuBackbuffer uses its CPU fallback surface until a graphics context is attached,
+        // while still exercising the GPU full-frame host path.
         AssertLayerDrawingRepeats<GpuBackbuffer>(horizontal: true, vertical: true);
     }
 
@@ -83,7 +83,7 @@ public class WrappedRenderingTests : IDisposable
         var view = new View(camera, new Viewport { TargetRectPx = new Rectangle(0, 0, 64, 64) });
 
         using var buffer = new BitmapBackbuffer(64, 64);
-        buffer.FogPaint.Color = SKColors.Red;
+        buffer.FogPaint.Color = GfxColors.Red;
 
         //Act
         buffer.DrawDrawables(
@@ -93,10 +93,10 @@ public class WrappedRenderingTests : IDisposable
 
         //Assert - fog covers the canonical cell AND its repeats, and the collision outline follows.
         using var image = buffer.Snapshot();
-        using var bitmap = SKBitmap.FromImage(image);
+        using var bitmap = GfxBitmap.FromImage(image);
 
-        bitmap.GetPixel(40, 40).Should().Be(SKColors.Red);
-        bitmap.GetPixel(8, 8).Should().Be(SKColors.Red);
+        bitmap.GetPixel(40, 40).Should().Be(GfxColors.Red);
+        bitmap.GetPixel(8, 8).Should().Be(GfxColors.Red);
         (bitmap.GetPixel(32, 40).Green > 0).Should().BeTrue();
     }
 
@@ -125,20 +125,20 @@ public class WrappedRenderingTests : IDisposable
 
         //Assert - the layer drawing repeats on enabled axes only; the view overlay stays put.
         using (var image = host.Backbuffer.Snapshot())
-        using (var bitmap = SKBitmap.FromImage(image))
+        using (var bitmap = GfxBitmap.FromImage(image))
         {
-            bitmap.GetPixel(1, 1).Should().Be(SKColors.Blue);
+            bitmap.GetPixel(1, 1).Should().Be(GfxColors.Blue);
 
             for (int x = 0; x < 4; x++)
             {
                 for (int y = 0; y < 4; y++)
                 {
                     bitmap.GetPixel(x * 32 + 5, y * 32 + 5).Should().Be(
-                        (horizontal || x == 1) && (vertical || y == 1) ? SKColors.Red : SKColors.Black);
+                        (horizontal || x == 1) && (vertical || y == 1) ? GfxColors.Red : GfxColors.Black);
                 }
             }
 
-            bitmap.GetPixel(33, 33).Should().Be(SKColors.Black);
+            bitmap.GetPixel(33, 33).Should().Be(GfxColors.Black);
         }
 
         //Act - hiding the canonical drawing must clear every repeated copy.
@@ -149,14 +149,14 @@ public class WrappedRenderingTests : IDisposable
 
         //Assert
         using (var image = host.Backbuffer.Snapshot())
-        using (var bitmap = SKBitmap.FromImage(image))
+        using (var bitmap = GfxBitmap.FromImage(image))
         {
-            bitmap.GetPixel(1, 1).Should().Be(SKColors.Blue);
+            bitmap.GetPixel(1, 1).Should().Be(GfxColors.Blue);
 
             for (int x = 0; x < 4; x++)
             {
                 for (int y = 0; y < 4; y++)
-                    bitmap.GetPixel(x * 32 + 5, y * 32 + 5).Should().Be(SKColors.Black);
+                    bitmap.GetPixel(x * 32 + 5, y * 32 + 5).Should().Be(GfxColors.Black);
             }
         }
 
@@ -169,7 +169,7 @@ public class WrappedRenderingTests : IDisposable
         {
         }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

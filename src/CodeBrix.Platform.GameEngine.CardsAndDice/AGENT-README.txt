@@ -32,10 +32,9 @@ OTHER PACKAGES FROM THE SAME REPOSITORY
   lifecycle. THIS file covers cards and dice only.
 
   CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever (Kenney asset
-  bundles), CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever
-  (generated music) and CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever
-  (gamepads) are optional add-ons unrelated to this one; each carries its own
-  AGENT-README.txt.
+  bundles) and CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever
+  (generated music) are optional add-ons unrelated to this one; each carries its
+  own AGENT-README.txt.
 
 INSTALLATION
 ============
@@ -77,7 +76,7 @@ KEY NAMESPACES / USINGS
     using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;   // AssetCatalog, AssetEntry
     using System.Drawing;                                      // Rectangle (table bounds)
     using System.Numerics;                                     // Vector2 (positions)
-    using SkiaSharp;                                           // SKRect (area bounds)
+    using CodeBrix.GraphicsCore.Skia;                          // GfxRect (area bounds)
 
 Which type lives where:
     .CardsAndDice          EngineCardsAndDiceExtensions (UseCardsAndDice)
@@ -100,8 +99,8 @@ After the engine, scene, host and mouse adapter are initialized:
     var table = engine.UseCardsAndDice(host, view, new Rectangle(0, 0, 1280, 800));
     var deck = BuiltInDecks.PlayingCards();
     var hand = new CardPile("Hand");
-    table.AddArea(deck.DrawPile, new SKRect(30, 200, 230, 530), CardLayout.Stack);
-    table.AddArea(hand, new SKRect(270, 200, 1100, 530), CardLayout.Fan);
+    table.AddArea(deck.DrawPile, new GfxRect(30, 200, 230, 530), CardLayout.Stack);
+    table.AddArea(hand, new GfxRect(270, 200, 1100, 530), CardLayout.Fan);
     table.AddDie(new Die(20), new Vector2(650, 650));
     deck.Shuffle();
     table.Deal(deck, hand, 5);
@@ -112,7 +111,7 @@ UseCardsAndDice automatically hooks pause-safe engine time, drawing and mouse
 input. There is also a scene-layer overload which transforms picking through
 the selected view. Mutate the table on the engine thread, or before starting.
 Dispose after rendering stops; engine.Disposing automatically does this.
-The table owns cached SKImages returned by Image(key): do not dispose them.
+The table owns cached GfxImages returned by Image(key): do not dispose them.
 
 CUSTOM CARDS AND MULTIPLE DECKS
 ===============================
@@ -124,7 +123,8 @@ There is no fixed deck size. An empty deck is valid; copies creates repeated
 packs. Multiple decks can share a table and mix into a pile. Deck.Reset gathers
 only that deck's instances, even from mixed hands/discards, and resets state.
 
-    var svg = CardComposer.Compose("Fire", "symbols/original/fire.svg", 6,
+    // font: a GfxTypeface the game loaded from its own font file
+    var svg = CardComposer.Compose(font, "Fire", "symbols/original/fire.svg", 6,
         "An elemental token", accent: "#e69a70");
     table.RegisterSvg("my/fire", svg);
     var custom = new Deck(new[] {
@@ -141,11 +141,19 @@ For custom definitions, pass back: "my/back" to CardDefinition. Omit back to use
 royal (custom/playing cards) or celestial (tarot). The bundled backs share a
 public-domain Star of Ishtar medallion, recorded in THIRD-PARTY-NOTICES.txt.
 
-RegisterSvg accepts text or a caller-owned stream and prepares its image
-immediately, reusing the parsed SVG. Supply trusted local artwork. CardComposer
-uses bundled symbols and escaped title/description text; dynamic text uses the
-rendering host's sans-serif font. Bundled faces and symbols are self-contained
-vector art, and the simple cards' lettering is vector paths.
+RegisterSvg accepts text or a caller-owned stream and draws its image into the
+cache before it returns, so BeginPrepareCards and PrepareCards have nothing left
+to do for registered artwork, and progress shown from BeginPrepareCards does not
+cover it. A game that registers many faces should call RegisterSvg for a few of
+them per frame and show its own progress. Supply trusted local artwork. CardComposer
+uses bundled symbols. Give Compose a GfxTypeface: the texts then become outlines
+of that typeface, no font is searched, and the card looks the same on every
+computer. Compose without a typeface writes escaped text elements in the
+sans-serif font of the computer, and finding that font costs time for every
+card where many fonts are installed. The labels of the dice take their typeface
+from table.LabelTypeface (without one, the default typeface of the computer);
+keep it alive until the table is disposed. Bundled faces and symbols are
+self-contained vector art, and the simple cards' lettering is vector paths.
 
 PILE AND DECK RULES
 ===================
@@ -176,6 +184,9 @@ Shuffle, Deal, Flip, Rotate and Roll animate; ReducedMotion completes motion
 without changing results, AnimationSpeed changes presentation only. SoundEnabled
 is opt-in and loads embedded streams through the engine's existing audio system.
 A sound failure disables sound and logs the failure; gameplay continues.
+PlaySound(key, volume) plays a bundled sound for the game's own interface, for
+example table.PlaySound("sounds/card-slide-1.ogg"). It follows SoundEnabled too;
+list the keys with AssetCatalog.All where Category is "sounds".
 
 Pointer supports press/move/release and inspect in table coordinates. Engine
 wiring handles mouse; a custom touch/controller adapter can call Pointer.
@@ -183,6 +194,12 @@ Click raises CardClicked; right-click raises InspectRequested. Games supply thei
 own inspection UI. Dice clicks toggle IsHeld and raise DieClicked. Drag preserves
 the grab offset; CancelDrag returns the visual without transferring ownership.
 InputEnabled disables interactions for modal UI; DragEnabled leaves clicks active.
+TableArea.ShowFrame = false leaves out the faint box around an area; the cards are
+still drawn, and the highlighted box still appears while a card can be dropped
+there. TableArea.Visible = false hides the box and the cards and ignores the
+pointer there; the pile stays in play and can still be dealt from and to.
+RemoveArea takes an area off the table: the pile keeps its cards and can be added
+again, and deal sequences that still need the area are canceled.
 TableArea.AcceptsDrops and CanDrop control acceptance. For SingleCard areas,
 OccupiedRule chooses Reject, Stack, Swap, or Displace into DisplacementPile.
 CardDropped fires after successful transfer. AnimationsCompleted fires when the
@@ -211,8 +228,8 @@ SEQUENTIAL DEALS AND FREE PLACEMENT
 ===================================
 Register the draw pile and each receiving pile as areas, then:
 
-    var p1 = table.AddArea(new CardPile("Player 1"), new SKRect(50, 200, 400, 500));
-    var p2 = table.AddArea(new CardPile("Player 2"), new SKRect(850, 200, 1200, 500));
+    var p1 = table.AddArea(new CardPile("Player 1"), new GfxRect(50, 200, 400, 500));
+    var p2 = table.AddArea(new CardPile("Player 2"), new GfxRect(850, 200, 1200, 500));
     table.Shuffle(deck.DrawPile);
     var sequence = table.DealRoundRobin(deck, new[] { p1, p2 }, cardsPerPlayer: 5);
 
@@ -229,9 +246,18 @@ shuffle audio duration.
 To land at an arbitrary board position and angle:
 
     var board = table.AddArea(new CardPile("Board"),
-        new SKRect(20, 170, 1260, 650), CardLayout.Manual);
+        new GfxRect(20, 170, 1260, 650), CardLayout.Manual);
     table.DealTo(deck, board, new CardPose(new Vector2(700, 350), 25),
         animation: new DealAnimation { Style = DealStyle.Toss, Duration = .65 });
+
+To deal one particular card instead of the top one, for a scripted hand or a
+rigged demonstration:
+
+    table.DealCard(deck.DrawPile.Cards.First(c => c.Definition.Key == key), p1);
+
+DealCard takes the same options as DealTo and waits its turn in the same queue.
+The card can lie in any displayed pile. If it has left that pile when its turn
+comes, it is not dealt: its DealSequence completes with no cards.
 
 DealAnimation offers Slide, Arc (default), and Toss, plus Duration, Interval and
 ArcHeight. DealTo queues one card; DealRoundRobin snapshots player order and
@@ -313,7 +339,7 @@ card reveal. Prepare every deck in advance when several decks animate together.
 WORKING EXAMPLE
 ===============
 samples/CardsAndDiceDemo in the repository is a complete game and asset gallery
-with Linux X11, Windows Win32Skia and macOS heads; its README.md describes the
+with Linux, Windows and macOS heads; its README.md describes the
 tables and controls. The test project
 tests/CodeBrix.Platform.GameEngine.CardsAndDice.Tests covers ownership, seeded
 rules, layout, input and animation, dealing, every embedded asset's hash, and

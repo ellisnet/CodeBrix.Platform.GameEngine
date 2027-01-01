@@ -1,5 +1,5 @@
 using System.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;

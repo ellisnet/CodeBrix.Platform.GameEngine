@@ -9,7 +9,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -404,7 +404,7 @@ public class EffectsManagerTests
     {
         public FakeRenderSurfaceAdapter() : base(200, 100) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

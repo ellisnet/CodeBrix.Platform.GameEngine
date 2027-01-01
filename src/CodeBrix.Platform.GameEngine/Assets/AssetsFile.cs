@@ -278,6 +278,8 @@ public sealed class AssetsFile : IDisposable
                 testStream.ReadByte();
             }
 
+            var formerCursors = new List<(AssetsFileEntry Key, byte[] Data)>();
+
             foreach (ZipEntry entry in _zipFile)
             {
                 if (!entry.IsFile)
@@ -294,7 +296,17 @@ public sealed class AssetsFile : IDisposable
                 using var ms = new MemoryStream();
                 entryStream.CopyTo(ms);
 
-                _zipEntries[key] = ms.ToArray();
+                if (AssetsFileEntry.IsFormerCursorEntry(entry.Name))
+                    formerCursors.Add((key, ms.ToArray()));
+                else
+                    _zipEntries[key] = ms.ToArray();
+            }
+
+            // They share the names of the Misc entries now, so one that is taken gets a longer name.
+            foreach (var (key, data) in formerCursors)
+            {
+                if (!_zipEntries.TryAdd(key, data))
+                    _zipEntries[new AssetsFileEntry { AssetType = key.AssetType, AssetName = "Cursor_" + key.AssetName }] = data;
             }
 
             _isLoaded = true;
@@ -487,13 +499,15 @@ public sealed class AssetsFile : IDisposable
 
         EnsureLoaded();
 
+        // The entries are in memory from here on, so the bundle does not need its file any more, and a
+        // failed save loses none of them.
         _zipFile?.Close();
         _zipFile = null;
-        _isLoaded = false;
 
-        using (var fs = File.Create(FilePath))
-        using (var zipStream = new ZipOutputStream(fs) { IsStreamOwner = true })
+        Serialization.AtomicFile.Write(FilePath, fs =>
         {
+            using var zipStream = new ZipOutputStream(fs) { IsStreamOwner = false };
+
             if (!string.IsNullOrEmpty(Password))
                 zipStream.Password = Password;
 
@@ -515,14 +529,11 @@ public sealed class AssetsFile : IDisposable
             }
 
             zipStream.Finish();
-        }
+        });
 
         Engine.Logger.LogInformation(
             "Assets file saved (Encrypted: {Encrypted}).",
             UseEncryption);
-
-        // Keep the in-memory copy as the source of truth.
-        _isLoaded = true;
     }
 
     /// <summary>

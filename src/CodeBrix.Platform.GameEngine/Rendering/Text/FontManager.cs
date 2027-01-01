@@ -1,5 +1,5 @@
 using System.Reflection;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,14 +16,14 @@ namespace CodeBrix.Platform.GameEngine.Rendering.Text; //was previously: Gondwan
 /// <remarks>
 /// Every registered font also carries a platform-neutral family name, read from the font file itself
 /// (<see cref="GetFamilyName(string)"/>). Use that name, or the key, to identify a font in game code -
-/// never <see cref="SKTypeface.FamilyName"/>, which is whatever the platform's native font back end
+/// never <see cref="GfxTypeface.FamilyName"/>, which is whatever the platform's native font back end
 /// reports and differs between Windows, Linux and macOS for the same font file.
 /// </remarks>
 public sealed class FontManager : IDisposable
 {
     private static readonly Lazy<FontManager> _instance = new(() => new FontManager());
 
-    private readonly Dictionary<string, SKTypeface> _fonts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, GfxTypeface> _fonts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _familyNames = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
@@ -46,7 +46,7 @@ public sealed class FontManager : IDisposable
     /// <returns>The loaded font.</returns>
     /// <exception cref="ArgumentException">Thrown when key or filePath is invalid.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the font could not be loaded.</exception>
-    public SKTypeface LoadFromFile(string key, string filePath)
+    public GfxTypeface LoadFromFile(string key, string filePath)
     {
         ThrowIfDisposed();
 
@@ -56,7 +56,7 @@ public sealed class FontManager : IDisposable
         if (string.IsNullOrWhiteSpace(filePath))
             throw new ArgumentException("Font file path cannot be null or whitespace.", nameof(filePath));
 
-        var typeface = SKTypeface.FromFile(filePath);
+        var typeface = GfxTypeface.FromFile(filePath);
         if (typeface == null)
             throw new InvalidOperationException($"Failed to load font from file: {filePath}");
 
@@ -79,7 +79,7 @@ public sealed class FontManager : IDisposable
     /// <exception cref="ArgumentException">Thrown when the key is null or whitespace.</exception>
     /// <exception cref="ArgumentNullException">Thrown when the stream is null.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the font could not be loaded.</exception>
-    public SKTypeface LoadFromStream(string key, Stream stream)
+    public GfxTypeface LoadFromStream(string key, Stream stream)
     {
         ThrowIfDisposed();
 
@@ -104,7 +104,7 @@ public sealed class FontManager : IDisposable
     /// <exception cref="ArgumentException">Thrown when the key is null or whitespace, or the data is empty.</exception>
     /// <exception cref="ArgumentNullException">Thrown when the data is null.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the font could not be loaded.</exception>
-    public SKTypeface LoadFromBytes(string key, byte[] fontData)
+    public GfxTypeface LoadFromBytes(string key, byte[] fontData)
     {
         ThrowIfDisposed();
 
@@ -116,7 +116,7 @@ public sealed class FontManager : IDisposable
         if (fontData.Length == 0)
             throw new ArgumentException("Font data cannot be empty.", nameof(fontData));
 
-        var typeface = SKTypeface.FromData(SKData.CreateCopy(fontData));
+        var typeface = GfxTypeface.FromData(GfxData.CreateCopy(fontData));
         if (typeface == null)
             throw new InvalidOperationException($"Failed to load font from data for key: {key}");
 
@@ -134,7 +134,7 @@ public sealed class FontManager : IDisposable
     /// <returns>The loaded font.</returns>
     /// <exception cref="ArgumentException">Thrown when arguments are invalid.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the resource is missing or the font could not be loaded.</exception>
-    public SKTypeface LoadFromResource(string key, Assembly assembly, string resourceName)
+    public GfxTypeface LoadFromResource(string key, Assembly assembly, string resourceName)
     {
         ThrowIfDisposed();
 
@@ -152,7 +152,7 @@ public sealed class FontManager : IDisposable
             throw new InvalidOperationException(
                 $"Embedded font resource not found: '{resourceName}' in assembly '{assembly.FullName}'.");
 
-        var typeface = SKTypeface.FromStream(stream);
+        var typeface = GfxTypeface.FromStream(stream);
         if (typeface == null)
             throw new InvalidOperationException($"Failed to load font from embedded resource: {resourceName}");
 
@@ -164,7 +164,7 @@ public sealed class FontManager : IDisposable
     /// Loads a font from an embedded resource in the calling assembly and stores it under the given key.
     /// If the key already exists, the old font is disposed and replaced.
     /// </summary>
-    public SKTypeface LoadFromResource(string key, string resourceName)
+    public GfxTypeface LoadFromResource(string key, string resourceName)
     {
         return LoadFromResource(key, Assembly.GetCallingAssembly(), resourceName);
     }
@@ -175,7 +175,7 @@ public sealed class FontManager : IDisposable
     /// <param name="key">Logical name of the font.</param>
     /// <returns>The matching font.</returns>
     /// <exception cref="KeyNotFoundException">Thrown when the key does not exist.</exception>
-    public SKTypeface Get(string key)
+    public GfxTypeface Get(string key)
     {
         ThrowIfDisposed();
 
@@ -191,7 +191,7 @@ public sealed class FontManager : IDisposable
     /// <summary>
     /// Tries to get a font by key.
     /// </summary>
-    public bool TryGet(string key, out SKTypeface? typeface)
+    public bool TryGet(string key, out GfxTypeface? typeface)
     {
         ThrowIfDisposed();
 
@@ -212,16 +212,16 @@ public sealed class FontManager : IDisposable
     /// typeface is returned.</param>
     /// <returns>The typeface associated with the specified key, or the default typeface if the key is not found or the key is
     /// null or whitespace.</returns>
-    public SKTypeface GetOrDefault(string key)
+    public GfxTypeface GetOrDefault(string key)
     {
         ThrowIfDisposed();
 
         if (string.IsNullOrWhiteSpace(key))
-            return SKTypeface.Default;
+            return GfxTypeface.Default;
 
         return _fonts.TryGetValue(key, out var typeface)
             ? typeface
-            : SKTypeface.Default;
+            : GfxTypeface.Default;
     }
 
     /// <summary>
@@ -231,7 +231,7 @@ public sealed class FontManager : IDisposable
     /// <returns>
     /// The family name read from the font file: its typographic family name (OpenType name ID 16) when it
     /// declares one, otherwise its family name (name ID 1). The same font file gives the same name on
-    /// every platform, unlike <see cref="SKTypeface.FamilyName"/>.
+    /// every platform, unlike <see cref="GfxTypeface.FamilyName"/>.
     /// </returns>
     /// <exception cref="ArgumentException">Thrown when the key is null or whitespace.</exception>
     /// <exception cref="KeyNotFoundException">Thrown when the key does not exist.</exception>
@@ -296,7 +296,7 @@ public sealed class FontManager : IDisposable
     /// the keys to pick a specific face.
     /// </param>
     /// <returns>True if a registered font has the family name; otherwise false.</returns>
-    public bool TryGetByFamilyName(string familyName, out SKTypeface? typeface)
+    public bool TryGetByFamilyName(string familyName, out GfxTypeface? typeface)
     {
         var keys = GetKeysByFamilyName(familyName);
 
@@ -370,7 +370,7 @@ public sealed class FontManager : IDisposable
         }
     }
 
-    private void ReplaceInternal(string key, SKTypeface newTypeface)
+    private void ReplaceInternal(string key, GfxTypeface newTypeface)
     {
         _familyNames[key] = FontFamilyNameReader.GetFamilyName(newTypeface);
 

@@ -9,7 +9,7 @@
     <Project Path="../../src/CodeBrix.Platform.GameEngine/CodeBrix.Platform.GameEngine.csproj" />
   </Folder>
   <Project Path="src/GpuRender.Core/GpuRender.Core.csproj" />
-  <Project Path="src/GpuRender.LinuxX11/GpuRender.LinuxX11.csproj" />
+  <Project Path="src/GpuRender.Linux/GpuRender.Linux.csproj" />
   <Project Path="src/GpuRender.MacOS/GpuRender.MacOS.csproj" />
-  <Project Path="src/GpuRender.Win32Skia/GpuRender.Win32Skia.csproj" />
+  <Project Path="src/GpuRender.Windows/GpuRender.Windows.csproj" />
 </Solution>

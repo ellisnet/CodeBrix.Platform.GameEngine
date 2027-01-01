@@ -1,4 +1,6 @@
+using System;
 using System.Drawing;
+using System.Linq;
 using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
@@ -93,4 +95,56 @@ public class HexAxialCoordinatesTests
         //Assert
         quarterColumn.Should().Be(new PointF(16f, 0f));
     }
+
+    [Theory]
+    [InlineData(CoordinateSystemTypes.HexAxialFlatTop, 1, 1)]
+    [InlineData(CoordinateSystemTypes.HexAxialFlatTop, 2, 1)]
+    [InlineData(CoordinateSystemTypes.HexAxialFlatTop, 2, 2)]
+    [InlineData(CoordinateSystemTypes.HexAxialPointedTop, 1, 1)]
+    [InlineData(CoordinateSystemTypes.HexAxialPointedTop, 1, 2)]
+    [InlineData(CoordinateSystemTypes.HexAxialPointedTop, 2, 2)]
+    public void GetAdjacentTile_gives_the_six_tiles_that_share_an_edge(
+        CoordinateSystemTypes coordinateSystem, int column, int row)
+    {
+        //Arrange - two hexagons are neighbours when their outlines have two points in common.
+        using var layer = CreateLayer(coordinateSystem);
+        var tile = layer[column, row]!;
+        var outline = tile.OutlinePointsWorld.Distinct().ToArray();
+        var touching = layer.OfType<SceneLayerTile>()
+            .Where(other => !ReferenceEquals(other, tile) && SharedPoints(outline, other.OutlinePointsWorld) == 2)
+            .Select(other => other.GridCoordinatesAbs);
+
+        //Act
+        var neighbors = Enum.GetValues<CardinalDirections>()
+            .Select(direction => layer.GetAdjacentTile(tile, direction))
+            .Where(neighbor => neighbor is not null)
+            .Select(neighbor => neighbor!.GridCoordinatesAbs)
+            .ToArray();
+
+        //Assert
+        neighbors.Should().HaveCount(6);
+        neighbors.Should().BeEquivalentTo(touching);
+    }
+
+    [Theory]
+    [InlineData(CoordinateSystemTypes.HexAxialFlatTop, CardinalDirections.N, CardinalDirections.S)]
+    [InlineData(CoordinateSystemTypes.HexAxialPointedTop, CardinalDirections.W, CardinalDirections.E)]
+    public void GetAdjacentTile_of_a_neighbor_leads_back(
+        CoordinateSystemTypes coordinateSystem, CardinalDirections there, CardinalDirections back)
+    {
+        //Arrange
+        using var layer = CreateLayer(coordinateSystem);
+        var tile = layer[1, 1]!;
+
+        //Act
+        var neighbor = layer.GetAdjacentTile(tile, there);
+
+        //Assert
+        neighbor.Should().NotBeNull();
+        layer.GetAdjacentTile(neighbor!, back).Should().BeSameAs(tile);
+    }
+
+    // The outlines are rounded to whole pixels, so a shared corner may be one pixel off.
+    private static int SharedPoints(Point[] outline, Point[] other) =>
+        outline.Count(point => other.Any(o => Math.Abs(o.X - point.X) <= 1 && Math.Abs(o.Y - point.Y) <= 1));
 }

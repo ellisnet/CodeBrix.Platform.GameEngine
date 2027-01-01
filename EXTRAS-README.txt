@@ -16,12 +16,12 @@ SAMPLES
 samples/ holds complete CodeBrix.Platform applications. Each has the same
 shape: a shared .UI shared-project (App.xaml, Views/MainPage.xaml), a .Core
 library holding the view models and the engine reference, a .Game library
-holding the game itself, and three executable heads — LinuxX11, Win32Skia and
+holding the game itself, and three executable heads — Linux, Windows and
 MacOS. Each sample carries its OWN .slnx, so it is built and run on its own:
 
-    dotnet run --project samples/<Name>/src/<Name>.LinuxX11/<Name>.LinuxX11.csproj
+    dotnet run --project samples/<Name>/src/<Name>.Linux/<Name>.Linux.csproj
 
-Swap the head project for <Name>.Win32Skia or <Name>.MacOS on the other
+Swap the head project for <Name>.Windows or <Name>.MacOS on the other
 platforms. Each sample is the reference consumer for the subsystems it
 exercises.
 
@@ -35,14 +35,26 @@ game host looks like.
 
 It is also the reference for a finished game's start-up and settings shape: a
 SplashOverlay title card whose completion callback starts the music and the
-opening screen; a CodeBrix.Platform XAML ContentDialog for New Game (2-4
+opening screen; two CodeBrix.Platform XAML ContentDialogs: New Game (2-4
 players, per-player name / human-or-computer / colour with automatic
 de-duplication, board 3x3 to 12x12) reached from the toolbar button or from the
 first left click on the opening screen, driving the engine from the UI thread
-through Engine.EngineDispatcher.Post; option persistence (music, sound effects,
-jiggle, clouds, GPU) in the "spot" section of a gameengine.json pinned to
-AppContext.BaseDirectory; and EngineState.SaveToFile("savegame.json") when a
-game ends. The GPU option takes effect on the next start.
+through Engine.EngineDispatcher.Post, and How to Play (the rules), also on the
+toolbar. The game and its music pause while a dialog is open and go on when it
+closes, unless something else had paused the game before
+(src/libs/Spot.Brix.Game/GameDialogGate.cs, with tests in the sample's tests/
+folder); a new game that the dialog starts is posted while the engine is still
+paused and runs first when it goes on. Also here: option persistence (music,
+sound effects, jiggle, clouds, GPU) in the "spot" section of a gameengine.json
+pinned to AppContext.BaseDirectory; and EngineState.SaveToFile("savegame.json")
+when a game ends. The GPU option takes effect on the next start.
+
+The game is laid out for a picture of one fixed size (SetRenderResolution), which
+the canvas fits into the window. src/libs/Spot.Brix.Game/Game/SpotBoardLayout.cs
+puts the board in the middle of that picture and makes its squares as large as
+the height allows, so every board size fills the picture and the scores have
+their own room in the corners. The tests check, for every board size, that a
+click hits the square that is drawn there.
 
 samples/Platformer.Brix
 -----------------------
@@ -69,12 +81,56 @@ Mode A via CodeBrixGameHost on the GPU tier. Sprite.Rotation on ships and
 lasers, MovementController.WrapX/WrapY for a wrap-around world, two parallax
 star layers, ParticleSurface explosion bursts, AI raiders, a per-ship HealthBar,
 a SplashOverlay title card, explicit Actor and Projectile collision profiles
-with CollisionAdjust insets, TargetFPS 0 / VSync off / MSAA 4 set from
+with CollisionAdjust insets, TargetFPS 0 / VSync off set from
 Engine.InitializationComplete, and a view-space HUD fed by CPSCalculated
 (GpuFps ?? NetCPS). Set SPACEDUEL_USE_CPU=1 to run the identical game on the CPU
 path. All of its art — ships, effects and the title card — is generated in code,
 so the sample ships no image assets; samples/SpaceDuel.Brix/README.md explains
 how to drop in licensed ship art if you have some.
+
+samples/Campfire.Brix
+---------------------
+A 3D game beside the engine: a fox with a lantern leads its lost friends home
+before the campfire burns out. The engine has no render surface here (no canvas,
+no game host); it gives the game its fixed steps (Engine.FixedUpdate), an
+InputActionMap for controller and keyboard, sound with volume and pan, and the
+pause while the window is minimized. The picture is a GraphicsSceneRenderer on a
+WebGpuRenderView (package CodeBrix.Platform.Graphics.ApacheLicenseForever, which
+only this sample references): moon and lantern with shadows, point lights, glows,
+particles, bloom and tone mapping, with XAML over it. The rules are plain classes
+in src/libs/Campfire.Brix.Game with unit tests that play whole games; each step
+gives the renderer a snapshot that never changes, and the renderer draws between
+the last two. Models and some sounds are Kenney's (CC0), the other sounds are
+made in code. samples/Campfire.Brix/README.md explains the controls and how the
+parts work together.
+
+samples/StarSiege.Brix
+----------------------
+Mode A via CodeBrixGameHost on the GPU tier: a space shooter with five waves of
+enemies and a boss that is made of parts. It is the reference for game rules at a
+fixed rate (OnFixedUpdate, OnAfterFixedUpdates, FixedUpdateRate and
+MaxFixedUpdateSteps), and shows a CompositeSprite, a ParticleSurface with
+continuous star fields and with bursts, a pinned render resolution, and a HUD in
+a font loaded from a file. The rules (waves, enemies, boss parts) are plain
+classes with unit tests in the sample's tests/ folder. All of its art is
+generated in code. WASD or the arrow keys move, Space starts and fires, P pauses,
+R restarts, Esc quits. Set STARSIEGE_USE_CPU=1 to run the identical game on the
+CPU path. samples/StarSiege.Brix/README.md explains how it is put together.
+
+samples/Torchlight.Brix
+-----------------------
+Mode A via CodeBrixGameHost on the GPU tier: a walk through a dark dungeon with a
+torch in hand. It is the reference for light and darkness: a DirectLightLayer
+with flickering torches, DirectLightBlockers with one tile rule for the walls, a
+torch on a wall that lights one room only, and both darkness overlays
+(DirectDarknessOverlay and DirectSceneLayerDarknessOverlay) tracking the same
+light layer. It also shows a following camera with zoom and a HUD above the
+darkness. The plan of the dungeon is a plain class with unit tests in the
+sample's tests/ folder. All of its art is generated in code. WASD or the arrow
+keys move, the wheel or Z and X zoom, Esc quits; the HUD names the keys for the
+lights and the darkness. Set TORCHLIGHT_USE_CPU=1 to run the identical game on
+the CPU path, at a lower frame rate. samples/Torchlight.Brix/README.md explains
+how it is put together.
 
 samples/KenneyAssetsDemo
 ------------------------
@@ -120,9 +176,39 @@ controls and the walkthrough.
 
 samples/Slider
 --------------
-Mode A driving Engine directly, with no host base class. Sprites built on the
-engine thread via EngineDispatcher.Post, engine mouse events, and rebuilding the
-board while the engine keeps running.
+A sliding picture puzzle; Mode A driving Engine directly, with no host base
+class. What to look at:
+
+  * The rules know nothing about the screen. SlidingPuzzle is the board and
+    SliderRound is one puzzle from the shuffle to the solution (when a piece may
+    slide, the clock, the win); the sprites of PuzzleBoardView only show what
+    these say. So the rules have ordinary unit tests, in the sample's tests/
+    folder.
+  * Every change of the game happens on the engine thread. SliderGame posts the
+    calls of the view model with EngineDispatcher.Post, reports back through
+    UiDispatcher, and rebuilds the board while the engine keeps running. Reading
+    and scaling a picture runs on a worker thread first, so the engine thread
+    only swaps the finished board in, and a file that cannot be read leaves the
+    present puzzle as it was.
+  * The game pauses while a file picker or the best times are open, so the clock
+    and a shuffle stop, and goes on when they close, unless something else had
+    paused it before (src/libs/Slider.Game/GameDialogGate.cs). A puzzle is saved
+    or loaded after the game goes on, because a save waits for an answer from
+    the engine thread, which a paused engine does not give.
+  * An animated shuffle: each slide starts when the last one has ended
+    (Movement.MoveTo with OnComplete). A shuffle that is asked for while a piece
+    slides waits for that piece.
+  * Engine mouse and keyboard events: a click on a piece or an arrow key slides
+    it, and holding Shift shows the home square of every piece by swapping the
+    sprites' tilesheet.
+  * Pictures made in code: the sample paints its own picture and cuts it with
+    TilesheetRegistry.LoadFromBitmap. The player can open another one with the
+    platform's file picker; it is fitted without distortion.
+  * A win with a ParticleSurface burst and a sound, best times for each board
+    size (best-times.json beside the program), and saved puzzles (.slider, JSON)
+    that carry their picture along.
+
+    dotnet build samples/Slider/Slider.slnx
 
 samples/CoordinateTest
 ----------------------
@@ -178,13 +264,13 @@ TOOLS
 
 tools/padcheck
 --------------
-An interactive HARDWARE check for the SDL2 gamepad add-on. It drives the real
+An interactive HARDWARE check for the gamepad support of the Host layer. It drives the real
 SdlGamepadManager — it is not a reimplementation — so what it prints is what a
 game would actually see. It is deliberately not in the repository .slnx.
 
 It exists because the unit tests cover everything that can be asserted without
-hardware (the loader shim, the availability and reason logic, the button-name
-table ordering, the axis conversions) but cannot cover what is most likely to be
+hardware (the availability and reason logic, the button-name table ordering, the
+axis conversions, a gamepad that SDL simulates) but cannot cover what is most likely to be
 wrong in practice: whether each PHYSICAL button reports under the CORRECT NAME,
 whether pushing a stick UP actually reports Up, whether the LEFT trigger is the
 one reporting as left, and whether a controller that SLEEPS AND WAKES is picked
@@ -193,6 +279,7 @@ back up.
     cd tools/padcheck
     dotnet run -- 45                  # direct mode; seconds to poll (default 30)
     dotnet run -- 45 --pump           # the InputPump (Mode-B) path
+    dotnet run -- 90 --window         # with a window, for the keyboard focus rule
 
 RUN BOTH MODES, EVERY TIME. Direct mode refreshes the manager itself, which is
 exactly why it once could not detect that NOTHING refreshed the manager on the
@@ -200,11 +287,7 @@ InputPump path — gamepads were completely dead in Mode B (frozen state, no
 events, no hotplug) while every hardware check passed. A check that supplies its
 own driver cannot see a missing driver.
 
-To test engine changes that are not published yet (padcheck sits downstream of
-the Sdl2 project, which compiles against the PUBLISHED engine package):
-
-    dotnet build tools/padcheck/padcheck.csproj -p:UseLocalEngineProject=true
-    tools/padcheck/bin/Debug/net10.0/padcheck 10 --pump
+padcheck compiles against the engine source in this repository.
 
 Suggested physical sequence, with the controller ON: press A, B, X, Y slowly in
 that order; push the left stick straight up, hold, then straight down; click both
@@ -217,7 +300,9 @@ dir=Up with a POSITIVE Y and stick down gives dir=Down with a negative Y; both
 triggers reach 1.00, rest at 0.00, and L is L; "Buttons NOT seen" ends up
 "(none - all 15 confirmed)"; hotplug shows a 1 -> 0 line then a 0 -> 1 line;
 after reconnect the buttons still work and the GamepadId has CHANGED; and
-"Resting-glitch seen" is False.
+"Resting-glitch seen" is False. With --window: a held button is released the
+moment another window gets the keyboard focus, and nothing is reported without
+the focus unless the space bar has switched AllowGamepadInputWithoutFocus on.
 
 The face-button ORDER check is the important one. Controller mappings are not
 sequential — an Xbox pad over Bluetooth reports A, B, X, Y as b0, b1, b3, b4,
@@ -238,67 +323,8 @@ from the asset catalog). No build, test, pack or consumer runs them; the files
 they produce are committed. MAINTAINER-README.txt (CARDS AND DICE ASSETS) has
 the commands, the prerequisites and the licensing rules for any new source.
 
-tools/sdl2_library_building
----------------------------
-build-sdl2-windows-arm64.ps1 builds the Windows-on-ARM64 SDL2.dll that ships
-inside the gamepad package. It is a one-time, run-by-hand utility that reaches
-the network; the library build never does. Everything it produces is committed
-to native_libraries/ and the packaging build then reads those committed files
-straight off disk.
-
-It exists to cover the one gap in what upstream publishes: official prebuilt
-SDL2 binaries exist for Windows x64, Windows x86 and macOS (a universal dylib
-covering both architectures), but not for Windows ARM64. Linux is not shipped at
-all — the system libSDL2 is used there.
-
-It CROSS-COMPILES, so an ARM64 machine is not needed: run it on an ordinary
-Windows x64 host with Visual Studio 2022 or newer and two individual components,
-"MSVC v143 - VS 2022 C++ ARM64/ARM64EC build tools" and "C++ CMake tools for
-Windows". The ARM64 build tools usually have to be ticked separately under
-Modify -> Individual components; the script names the missing component rather
-than failing deep inside CMake.
-
-    cd tools\sdl2_library_building
-    .\build-sdl2-windows-arm64.ps1
-    .\build-sdl2-windows-arm64.ps1 -SdlVersion <ver> -ExpectedSha256 <sha256>
-    Get-Help .\build-sdl2-windows-arm64.ps1 -Full
-
-It locates Visual Studio through vswhere (REQUIRING the ARM64 component),
-downloads the official source tarball and verifies it against a SHA-256 pinned
-in the script (a mismatch aborts; upstream's GPG signature is checked too when
-gpg is installed), configures for ARM64 as a shared library with no tests and
-SDL_FORCE_STATIC_VCRT=ON, builds Release, verifies the artifact, then copies
-SDL2.dll into native_libraries/win-arm64/ and writes SDL2.dll.provenance.txt
-beside it. Useful switches: -OutputPath, -WorkPath, -KeepWorkDir.
-
-SDL_FORCE_STATIC_VCRT=ON MATTERS. The official x64 and x86 SDL2.dll binaries
-import no C runtime at all — only OS libraries such as KERNEL32, USER32 and
-SETUPAPI — which is why they need no Visual C++ Redistributable on an end user's
-machine. The ARM64 build has to match, or it becomes the one native in the
-package that demands the ARM64 redistributable, producing a load failure on
-clean machines that is thoroughly unpleasant to diagnose. The script checks for
-CRT imports after building and warns about any it finds.
-
-The script also reads the PE header and confirms machine type 0xAA64. A
-misconfigured cross-compile that silently emits an x64 image is the classic
-failure here, and it would otherwise go unnoticed until the DLL failed to load
-on an actual ARM64 device — so TEST ON A REAL ARM64 DEVICE before shipping, and
-commit the produced SDL2.dll together with its .provenance.txt.
-
-Re-run it only when bumping the SDL2 version, and refresh the downloaded natives
-for the other platforms in the same pass so every shipped binary is the same
-version. Add the new source tarball's SHA-256 to the $PinnedHashes table in the
-script rather than passing -ExpectedSha256 each time, so the pin stays under
-version control alongside the binary it produced.
-tools/sdl2_library_building/README.md carries the full detail.
-
 OTHER NON-PACKAGE CONTENT
 =========================
-  native_libraries/    The committed SDL2 native binaries and their
-                       .provenance.txt files. Not a tool and not a sample: these
-                       ARE packed into the gamepad NuGet package, but they are
-                       maintained by hand from the tools above. See
-                       MAINTAINER-README.txt.
   tests/               The test projects. Not shipped in any package; see
                        MAINTAINER-README.txt for how to run them, for the
                        serial-execution and shared-audio-output rules, and for

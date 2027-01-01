@@ -1,0 +1,14 @@
+<Solution>
+  <!-- StarSiege.Brix.slnx
+       A CodeBrix.Platform application with everything that builds with the plain
+       .NET SDK on Linux, macOS and Windows. -->
+  <Project Path="src/StarSiege.Brix.UI/StarSiege.Brix.UI.shproj" />
+  <Project Path="src/libs/StarSiege.Brix.Game/StarSiege.Brix.Game.csproj" />
+  <Project Path="src/StarSiege.Brix.Core/StarSiege.Brix.Core.csproj" />
+  <Project Path="src/StarSiege.Brix.Linux/StarSiege.Brix.Linux.csproj" />
+  <Project Path="src/StarSiege.Brix.MacOS/StarSiege.Brix.MacOS.csproj" />
+  <Project Path="src/StarSiege.Brix.Windows/StarSiege.Brix.Windows.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="tests/libs/StarSiege.Brix.Game.Tests/StarSiege.Brix.Game.Tests.csproj" />
+  </Folder>
+</Solution>

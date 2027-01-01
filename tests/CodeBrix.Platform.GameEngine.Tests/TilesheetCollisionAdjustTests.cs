@@ -10,7 +10,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -65,7 +65,7 @@ public class TilesheetCollisionAdjustTests : IDisposable
 
     private Tilesheet CreateRuntimeTilesheet()
     {
-        var bitmap = new SKBitmap(32, 16);
+        var bitmap = new GfxBitmap(32, 16);
         var tilesheet = TilesheetFactory.FromBitmap("CollisionSheet", bitmap);
         tilesheet.DefaultRegion.TileSize = new Size(16, 16);
         _tilesheets.Add(tilesheet);
@@ -77,9 +77,9 @@ public class TilesheetCollisionAdjustTests : IDisposable
     {
         var path = Path.Combine(_workDirectory, fileName);
 
-        using var bitmap = new SKBitmap(width, height);
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var bitmap = new GfxBitmap(width, height);
+        using var image = GfxImage.FromBitmap(bitmap);
+        using var data = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         File.WriteAllBytes(path, data.ToArray());
 

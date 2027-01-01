@@ -1,5 +1,5 @@
 using Spot.Brix.Game;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System.Linq;
 
 namespace Spot.Brix;
@@ -12,11 +12,11 @@ public static class GameConfig
     /// <summary>The selectable player colors, in display order.</summary>
     public static readonly ColorItem[] AvailableColors =
     [
-        new ColorItem("Red",    SKColors.Red,    SKColors.White),
-        new ColorItem("Blue",   SKColors.Blue,   SKColors.White),
-        new ColorItem("Yellow", SKColors.Yellow, SKColors.Blue),
-        new ColorItem("Violet", SKColors.Violet, SKColors.White),
-        new ColorItem("Green",  SKColors.Green,  SKColors.Black),
+        new ColorItem("Red",    GfxColors.Red,    GfxColors.White),
+        new ColorItem("Blue",   GfxColors.Blue,   GfxColors.White),
+        new ColorItem("Yellow", GfxColors.Yellow, GfxColors.Blue),
+        new ColorItem("Violet", GfxColors.Violet, GfxColors.White),
+        new ColorItem("Green",  GfxColors.Green,  GfxColors.Black),
     ];
 
     /// <summary>The selectable board dimension values (3 to 12 inclusive).</summary>

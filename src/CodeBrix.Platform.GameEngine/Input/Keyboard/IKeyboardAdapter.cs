@@ -27,6 +27,19 @@ public interface IKeyboardAdapter
     bool IsDown(int keyCode);
 
     /// <summary>
+    /// Gets how often the key went down since the adapter was made, repeats of a held key not counted. With it
+    /// a key pressed and released between two polls still reaches the game.
+    /// </summary>
+    /// <param name="keyCode">The key code.</param>
+    /// <returns>A number that grows by one with every press.</returns>
+    /// <remarks>
+    /// The same rules as for <see cref="IsDown"/> apply. An implementation counts a press before
+    /// <see cref="IsDown"/> shows it. The default is always 0: such an adapter keeps working, and a press that
+    /// begins and ends between two polls is lost.
+    /// </remarks>
+    int GetPressCount(int keyCode) => 0;
+
+    /// <summary>
     /// Gets the current state of modifier keys, such as Shift, Ctrl, and Alt.
     /// Must be safe to read from the Engine thread at high frequency.
     /// </summary>

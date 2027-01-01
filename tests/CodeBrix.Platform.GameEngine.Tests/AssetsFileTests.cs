@@ -340,9 +340,28 @@ public class AssetsFileTests : IDisposable
     }
 
     [Fact]
+    public void an_entry_of_the_former_cursor_type_loads_as_an_ordinary_file()
+    {
+        //Arrange - "Cursor" was a type the engine never read; bundles made with it lose nothing.
+        var path = CreateRawZip("old-cursor.gaf", "Cursor_arrow.cur", "Misc_arrow.cur", "Cursor_hand.cur");
+
+        //Act
+        using var bundle = AssetsFile.LoadOrCreate(path);
+
+        //Assert
+        bundle.GetAllEntries().Should().OnlyContain(entry => entry.AssetType == AssetTypes.Misc);
+        bundle.GetAllEntries().Select(entry => entry.AssetName).Should()
+            .BeEquivalentTo("arrow.cur", "Cursor_arrow.cur", "hand.cur");
+        ReadAll(bundle.Get(AssetTypes.Misc, "hand.cur")).Should().NotBeEmpty();
+    }
+
+    [Fact]
     public void the_definition_asset_types_keep_their_numbers()
     {
         //Assert - the numbers are part of the bundle format and must not move.
+        ((int)AssetTypes.Font).Should().Be(4);
+        ((int)AssetTypes.Misc).Should().Be(5);
+        ((int)AssetTypes.Svg).Should().Be(6);
         ((int)AssetTypes.TilesheetDefinition).Should().Be(7);
         ((int)AssetTypes.SceneDefinition).Should().Be(8);
         ((int)AssetTypes.AnimationDefinition).Should().Be(9);

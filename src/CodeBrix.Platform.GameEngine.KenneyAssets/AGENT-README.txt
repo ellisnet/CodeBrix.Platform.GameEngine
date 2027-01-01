@@ -27,7 +27,7 @@ this package fills it with a provider for Kenney bundles. One call attaches it:
 
 From then on every asset in those bundles has a KEY, and the engine's own
 registry turns a key into an engine object: a Tilesheet, an AudioResource, an
-SKTypeface, scene layers imported from a tile map, or model data.
+GfxTypeface, scene layers imported from a tile map, or model data.
 
     Tilesheet sheet = Engine.Instance.Managers.AssetProviders.LoadTilesheet(
         "kenney:pixel-platformer/Tiles/tile_0001");
@@ -51,10 +51,6 @@ OTHER PACKAGES FROM THE SAME REPOSITORY
   everything about scenes, sprites, tilesheets, animation, rendering, audio and
   the engine lifecycle, and for the ASSET PROVIDERS section that documents the
   seam this package plugs into. THIS file covers Kenney bundles only.
-
-  CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever — gamepads (optional
-  add-on, unrelated to assets); see
-  src/CodeBrix.Platform.GameEngine.Sdl2/AGENT-README.txt.
 
   CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever — generated
   in-game music on the engine's music bus (optional add-on); see
@@ -355,7 +351,7 @@ KenneyGameAssetProvider (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
             TilesheetMaterializeOptions? options = null);
         public AudioResource MaterializeAudio(GameAssetDescriptor descriptor,
             float volume = 1.0f, float pan = 0.0f);
-        public SKTypeface MaterializeFont(GameAssetDescriptor descriptor);
+        public GfxTypeface MaterializeFont(GameAssetDescriptor descriptor);
         public TiledMapImport MaterializeTiledMap(GameAssetDescriptor descriptor,
             Scene scene, TiledMapImportOptions? options = null);
         public GameModel MaterializeModel(GameAssetDescriptor descriptor,
@@ -573,7 +569,7 @@ are how a game reaches a Kenney asset.
     Engine.Managers.AssetProviders          // GameAssetProviderRegistry
         Tilesheet LoadTilesheet(string key, TilesheetMaterializeOptions? options = null)
         AudioResource LoadAudio(string key, float volume = 1.0f, float pan = 0.0f)
-        SKTypeface LoadFont(string key)
+        GfxTypeface LoadFont(string key)
         TiledMapImport ImportTiledMap(string key, Scene scene,
                                      TiledMapImportOptions? options = null)
         GameModel LoadModel(string key, ModelMaterializeOptions? options = null)
@@ -596,7 +592,7 @@ TilesheetMaterializeOptions — the picture and model-sprite knobs:
     Spacing Padding                // per-tile padding of that grid (Spacing.None)
     Spacing Margin                 // margin removed before the grid (Spacing.None)
     TileCollisionType CollisionType // applied to every region built (None)
-    CollisionAdjust? CollisionAdjust // ditto
+    CollisionAdjust? CollisionAdjust // ditto, in pixels of the picture
     bool StripFrameExtension       // true: atlas frame "ballBlue.png" -> "ballBlue"
     Size? VectorRasterSize         // SVG raster size
     float? VectorScale             // SVG scale of the intrinsic size
@@ -699,14 +695,14 @@ under the asset's key.
 
 FONTS (.ttf, .otf)
 ------------------
-One SKTypeface per asset, registered in the engine's FontManager under the
+One GfxTypeface per asset, registered in the engine's FontManager under the
 asset's key, and returned so it can be handed straight to a text element.
 
-    SKTypeface font = providers.LoadFont("kenney:simulated-bundle/Fonts/Kenney Space");
+    GfxTypeface font = providers.LoadFont("kenney:simulated-bundle/Fonts/Kenney Space");
     hud.SetFont(font, 28f);
 
   * IDENTIFY A FONT BY ITS KEY OR BY FontManager.GetFamilyName(key) — NEVER BY
-    SKTypeface.FamilyName. FamilyName is whatever the platform's native font
+    GfxTypeface.FamilyName. FamilyName is whatever the platform's native font
     back end reports, and it differs for the same file: Kenney Future Narrow
     is "Kenney Future Narrow" on Linux but "Kenney Future" on Windows
     (DirectWrite moves the width word "Narrow" out of the family name). The
@@ -1067,7 +1063,7 @@ AN ATLAS SPRITE, A SOUND AND A HUD IN A KENNEY FONT
     AudioResource pickUp = providers.LoadAudio(
         "kenney:sci-fi-sounds/Audio/laserSmall_000", volume: 0.7f);
 
-    SKTypeface face = providers.LoadFont("kenney:simulated-bundle/Fonts/Kenney Space");
+    GfxTypeface face = providers.LoadFont("kenney:simulated-bundle/Fonts/Kenney Space");
     TextBlock score = new TextBlock(host, view, new Rectangle(8, 8, 240, 32), "score")
         .SetFont(face, 24f);
 
@@ -1412,7 +1408,7 @@ COMMON PITFALLS TO AVOID
   * NEVER DRAW TEXT WITH A KENNEY INPUT-PROMPT FONT. Those faces are icon fonts
     with no basic Latin at all, so the text comes out blank with no error
     anywhere. Use Kenney Space or Kenney Future Narrow for words.
-  * NEVER BRANCH ON SKTypeface.FamilyName. It is platform-specific (Windows
+  * NEVER BRANCH ON GfxTypeface.FamilyName. It is platform-specific (Windows
     reports Kenney Future Narrow as "Kenney Future"); code that works on one
     OS breaks on another. Use the key or FontManager.GetFamilyName(key).
   * A PACK SLUG COMES FROM THE LICENCE TITLE, NOT THE FILE NAME. The bundle
@@ -1594,7 +1590,7 @@ KEYS   <providerId>:<pack-slug>/<path>   case-insensitive; extension DROPPED for
 LOAD (Engine.Instance.Managers.AssetProviders)
     Tilesheet LoadTilesheet(key, TilesheetMaterializeOptions?)
     AudioResource LoadAudio(key, volume, pan)
-    SKTypeface LoadFont(key)
+    GfxTypeface LoadFont(key)
     TiledMapImport ImportTiledMap(key, Scene, TiledMapImportOptions?)
     GameModel LoadModel(key, ModelMaterializeOptions?)
     GameModelAnimationClip LoadModelAnimation(key, animationName, framesPerSecond)

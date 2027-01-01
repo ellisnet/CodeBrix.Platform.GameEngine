@@ -5,7 +5,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -30,17 +30,17 @@ public class DirectDarknessOverlayTests
         overlay.AddRevealSource(centerWorldPx: new PointF(16f, 16f), radiusWorldPx: 8f);
 
         //Act
-        backbuffer.Canvas.Clear(SKColors.White);
+        backbuffer.Canvas.Clear(GfxColors.White);
         overlay.Draw(backbuffer, new RectangleF(0f, 0f, 32f, 32f));
 
         //Assert - the reveal fully removes the darkness at its center, and the untouched corner
         //stays darkened
         using var snapshot = backbuffer.Snapshot();
-        using var result = SKBitmap.FromImage(snapshot);
+        using var result = GfxBitmap.FromImage(snapshot);
         var center = result.GetPixel(16, 16);
         var corner = result.GetPixel(0, 0);
 
-        center.Should().Be(SKColors.White);
+        center.Should().Be(GfxColors.White);
         (center.Red > corner.Red).Should().BeTrue();
     }
 

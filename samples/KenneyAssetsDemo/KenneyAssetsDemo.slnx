@@ -5,7 +5,7 @@
   <Project Path="src/KenneyAssetsDemo.UI/KenneyAssetsDemo.UI.shproj" />
   <Project Path="src/libs/KenneyAssetsDemo.Game/KenneyAssetsDemo.Game.csproj" />
   <Project Path="src/KenneyAssetsDemo.Core/KenneyAssetsDemo.Core.csproj" />
-  <Project Path="src/KenneyAssetsDemo.LinuxX11/KenneyAssetsDemo.LinuxX11.csproj" />
+  <Project Path="src/KenneyAssetsDemo.Linux/KenneyAssetsDemo.Linux.csproj" />
   <Project Path="src/KenneyAssetsDemo.MacOS/KenneyAssetsDemo.MacOS.csproj" />
-  <Project Path="src/KenneyAssetsDemo.Win32Skia/KenneyAssetsDemo.Win32Skia.csproj" />
+  <Project Path="src/KenneyAssetsDemo.Windows/KenneyAssetsDemo.Windows.csproj" />
 </Solution>

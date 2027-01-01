@@ -5,9 +5,9 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using CodeBrix.Platform.GameEngine.Timers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,9 +38,9 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// // Centered, wrapped headline with shadow and outline
 /// var headline = new TextBlock(surface, new Rectangle(0, 0, 640, 140))
 ///     .SetText("The engine welcomes you\n— render boldly.")
-///     .SetFont(SKTypeface.Default, 28f, minSize: 16f)
-///     .SetColors(SKColors.White, SKColors.Transparent)
-///     .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+///     .SetFont(GfxTypeface.Default, 28f, minSize: 16f)
+///     .SetColors(GfxColors.White, GfxColors.Transparent)
+///     .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
 ///     .EnableWrapping(true)
 ///     .SetMaxLines(3)
 ///     .UseShadow(true)
@@ -79,16 +79,23 @@ public class TextBlock : DirectDrawingMovableBase
     #endregion events
 
     private string _text = string.Empty;
+    // A game may measure the text on one thread while the engine draws it on another.
+    private readonly object _layoutLock = new();
     private readonly List<string> _lines = new();
+    private readonly List<int> _lineSourceStarts = new();   // where each line begins in _text
     private float _lineHeight;
     private bool _layoutDirty = true;
 
-    private SKColor _foreColor = SKColors.White;
-    private SKColor _backColor = SKColors.Transparent;
+    // The text size of the finished layout, and everything it was made for.
+    private float _layoutTextSize;
+    private (float FontSize, float? MinFontSize, float Width, float Height, float Spacing, int? MaxLines)? _layoutInputs;
+
+    private GfxColor _foreColor = GfxColors.White;
+    private GfxColor _backColor = GfxColors.Transparent;
 
     private float _fontSize = 16f;
     private float? _minFontSize = null;
-    private SKTypeface? _typeface = null;
+    private GfxTypeface? _typeface = null;
 
     private bool _useOutline = false;
     private bool _wrapText = true;
@@ -99,12 +106,15 @@ public class TextBlock : DirectDrawingMovableBase
     private byte _shadowAlpha = 128;
     private float _shadowBlurSigma = 1.5f; // 0 = no blur
 
-    private SKTextAlign _hAlign = SKTextAlign.Left;
+    private GfxTextAlign _hAlign = GfxTextAlign.Left;
     private VerticalAlign _vAlign = VerticalAlign.Top;
+
+    // null until the property is set: only then a text that is too tall starts at its first line.
+    private float? _verticalScrollOffsetPx;
 
     // --- Pulse (text color) ---
     private bool _pulseTextEnabled;
-    private SKColor _pulseFrom, _pulseTo;
+    private GfxColor _pulseFrom, _pulseTo;
     private float _pulsePeriodSec = 1f;
     private PulseWave _pulseWave = PulseWave.Sine;
 
@@ -130,7 +140,7 @@ public class TextBlock : DirectDrawingMovableBase
     private float _pauseShortSec = 0.10f;
 
     // current resolved color used for drawing (defaults to _foreColor)
-    private SKColor _resolvedForeColor;
+    private GfxColor _resolvedForeColor;
 
     /// <summary>
     /// Creates a new <see cref="TextBlock"/> bound to a render surface and rectangle.
@@ -189,6 +199,61 @@ public class TextBlock : DirectDrawingMovableBase
     public float VerticalPadding { get; set; } = 0f;
 
     /// <summary>
+    /// Gets or sets how far a text that is taller than its bounds is scrolled: the height, in pixels, of the
+    /// part that has moved out at the top. The default is 0.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The offset has an effect only while the text is too tall. A value beyond the end of the text shows
+    /// the end, so a very large value keeps the last lines in view while text is added or revealed. See
+    /// <see cref="MeasureMaximumVerticalScrollOffsetPx"/>. On a scene layer the pixels are world pixels.
+    /// </para>
+    /// <para>
+    /// Once this property has been set, also to 0, a text that is too tall starts with its first line
+    /// whatever its vertical alignment is. Before that, <see cref="VerticalAlign.Bottom"/> shows the end.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is negative or not finite.</exception>
+    public float VerticalScrollOffsetPx
+    {
+        get => _verticalScrollOffsetPx ?? 0f;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(nameof(value));
+
+            if (_verticalScrollOffsetPx == value)
+                return;
+
+            _verticalScrollOffsetPx = value;
+            ForceRefresh();
+        }
+    }
+
+    /// <summary>
+    /// Measures how far the whole text can be scrolled, with the present text, font, bounds and padding. A
+    /// reveal does not change the result.
+    /// </summary>
+    /// <returns>
+    /// The largest <see cref="VerticalScrollOffsetPx"/> that has an effect, or 0 when the text fits its bounds.
+    /// </returns>
+    public float MeasureMaximumVerticalScrollOffsetPx()
+    {
+        Rectangle bounds = Mode == DirectDrawingMode.View ? ScreenBounds : WorldBounds;
+        float innerW = Math.Max(0f, bounds.Width - HorizontalPadding * 2f);
+        float innerH = Math.Max(0f, bounds.Height - VerticalPadding * 2f);
+        using var font = new GfxFont { Typeface = _typeface ?? GfxTypeface.Default };
+
+        lock (_layoutLock)
+        {
+            UpdateLayout(font, 1f, innerW, innerH);
+            int lines = _maxLines.HasValue ? Math.Min(_lines.Count, _maxLines.Value) : _lines.Count;
+
+            return Math.Max(0f, lines * _lineHeight - innerH);
+        }
+    }
+
+    /// <summary>
     /// Sets symmetric horizontal and vertical padding and invalidates the cached line layout.
     /// </summary>
     /// <param name="horizontal">Horizontal padding in pixels applied to both the left and right sides.</param>
@@ -243,6 +308,10 @@ public class TextBlock : DirectDrawingMovableBase
     /// If no reveal animation is active, the text is shown fully.
     /// If a reveal animation is active, the target length is synced to the new text.
     /// </summary>
+    /// <remarks>
+    /// An active reveal keeps the number of visible characters, or shows the whole text when the new one is
+    /// shorter. A word reveal goes on with the first word of the new text that is not fully visible.
+    /// </remarks>
     /// <param name="text">The new text to display (null is treated as an empty string).</param>
     /// <returns>The current <see cref="TextBlock"/> for chaining.</returns>
     public TextBlock SetText(string text)
@@ -264,6 +333,9 @@ public class TextBlock : DirectDrawingMovableBase
             if (_revealCharCount > _revealTargetCharCount)
                 _revealCharCount = _revealTargetCharCount;
 
+            if (_textRevealMode == TextRevealMode.WordsPerSecond)
+                RebuildWordBoundaries();
+
             // optional: smooth start after text swap
             _revealAccum = 0f;
             // if you added a dedicated reveal timer, warm it so first frame doesn't "time-warp"
@@ -277,11 +349,11 @@ public class TextBlock : DirectDrawingMovableBase
     /// <summary>
     /// Sets the font face and size (and optional minimum size for auto-shrink).
     /// </summary>
-    /// <param name="typeface">Typeface to use; defaults to <see cref="SKTypeface.Default"/> if null.</param>
+    /// <param name="typeface">Typeface to use; defaults to <see cref="GfxTypeface.Default"/> if null.</param>
     /// <param name="size">Requested font size in pixels.</param>
-    /// <param name="minSize">Optional minimum size for auto-shrink; if set, layout will step down to fit height.</param>
+    /// <param name="minSize">Optional minimum size for auto-shrink; if set, the text gets smaller, down to this size, until it fits its bounds.</param>
     /// <returns>The current <see cref="TextBlock"/> for chaining.</returns>
-    public TextBlock SetFont(SKTypeface typeface, float size, float? minSize = null)
+    public TextBlock SetFont(GfxTypeface typeface, float size, float? minSize = null)
     {
         _typeface = typeface;
         _fontSize = size;
@@ -297,7 +369,7 @@ public class TextBlock : DirectDrawingMovableBase
     /// <param name="fg">Text color.</param>
     /// <param name="bg">Background color (drawn as a solid rect if alpha &gt; 0).</param>
     /// <returns>The current <see cref="TextBlock"/> for chaining.</returns>
-    public TextBlock SetColors(SKColor fg, SKColor bg)
+    public TextBlock SetColors(GfxColor fg, GfxColor bg)
     {
         _foreColor = fg;
         _backColor = bg;
@@ -312,7 +384,7 @@ public class TextBlock : DirectDrawingMovableBase
     /// <param name="fg">Text color.</param>
     /// <param name="bg">Background color (drawn as a solid rect if alpha &gt; 0).</param>
     /// <returns>The current <see cref="TextBlock"/> for chaining.</returns>
-    public TextBlock SetColors(Color fg, Color bg) => SetColors(fg.ToSKColor(), bg.ToSKColor());
+    public TextBlock SetColors(Color fg, Color bg) => SetColors(fg.ToGfxColor(), bg.ToGfxColor());
 
     /// <summary>
     /// Sets the horizontal and vertical alignment used when drawing the laid-out lines within the bounds.
@@ -320,7 +392,7 @@ public class TextBlock : DirectDrawingMovableBase
     /// <param name="h">Horizontal alignment (Left, Center, Right).</param>
     /// <param name="v">Vertical alignment (Top, Center, Bottom).</param>
     /// <returns>The current <see cref="TextBlock"/> for chaining.</returns>
-    public TextBlock SetAlignment(SKTextAlign h, VerticalAlign v)
+    public TextBlock SetAlignment(GfxTextAlign h, VerticalAlign v)
     {
         _hAlign = h;
         _vAlign = v;
@@ -422,8 +494,8 @@ public class TextBlock : DirectDrawingMovableBase
     public TextBlock PulseColor(Color from, Color to, float periodSec, bool enabled = true, bool triangle = false)
     {
         _pulseTextEnabled = enabled;
-        _pulseFrom = from.ToSKColor();
-        _pulseTo = to.ToSKColor();
+        _pulseFrom = from.ToGfxColor();
+        _pulseTo = to.ToGfxColor();
         _pulsePeriodSec = MathF.Max(0.0001f, periodSec);
         _pulseWave = triangle ? PulseWave.Triangle : PulseWave.Sine;
 
@@ -496,13 +568,7 @@ public class TextBlock : DirectDrawingMovableBase
         _revealCharCount = 0;
         _revealTargetCharCount = _text.Length;
         _revealAccum = 0f;
-        _wordIndex = 0;
-
-        // split words once; keep trailing punctuation with the word so it reveals naturally
-        // You can refine this regex to match your localization needs.
-        _wordEndCharIndexes = Regex.Matches(_text, @"\S+\s*")
-                                   .Select(m => m.Index + m.Length)
-                                   .ToArray();
+        RebuildWordBoundaries();
 
         _revealLastTick = 0;
 
@@ -532,7 +598,9 @@ public class TextBlock : DirectDrawingMovableBase
     /// <summary>
     /// Sets the currently revealed character count directly (manual mode).
     /// </summary>
-    /// <param name="charCount">The number of characters (from the start of the text) to show.</param>
+    /// <param name="charCount">
+    /// The number of characters (from the start of the text) to show. Spaces and line ends count too.
+    /// </param>
     /// <returns>The current <see cref="TextBlock"/> for chaining.</returns>
     public TextBlock RevealSetCount(int charCount)
     {
@@ -558,6 +626,21 @@ public class TextBlock : DirectDrawingMovableBase
 
         ForceRefresh();
         return this;
+    }
+
+    private void RebuildWordBoundaries()
+    {
+        // split words once; keep trailing punctuation with the word so it reveals naturally
+        // You can refine this regex to match your localization needs.
+        _wordEndCharIndexes = Regex.Matches(_text, @"\S+\s*")
+                                   .Select(m => m.Index + m.Length)
+                                   .ToArray();
+
+        // The first word that is not fully visible yet.
+        _wordIndex = 0;
+
+        while (_wordIndex < _wordEndCharIndexes.Length && _wordEndCharIndexes[_wordIndex] <= _revealCharCount)
+            _wordIndex++;
     }
 
     private float PauseFor(char c)
@@ -657,7 +740,8 @@ public class TextBlock : DirectDrawingMovableBase
                     }
 
                     // If we've reached the target, fire completion (TextRevealed already sent above)
-                    if (_revealCharCount >= _revealTargetCharCount)
+                    // unless the handler has ended the reveal or started another one.
+                    if (_textRevealMode == TextRevealMode.CharactersPerSecond && _revealCharCount >= _revealTargetCharCount)
                     {
                         _textRevealMode = TextRevealMode.None;
                         // Ensure ordering: revealed then complete
@@ -668,6 +752,7 @@ public class TextBlock : DirectDrawingMovableBase
         }
         else if (_textRevealMode == TextRevealMode.WordsPerSecond && _wordEndCharIndexes is not null)
         {
+            var wordEndCharIndexes = _wordEndCharIndexes;
             _revealAccum += dtReveal;
             if (_revealRate > 0f)
             {
@@ -678,8 +763,8 @@ public class TextBlock : DirectDrawingMovableBase
 
                     int oldCount = _revealCharCount;
 
-                    _wordIndex = Math.Min(_wordIndex + step, _wordEndCharIndexes.Length);
-                    _revealCharCount = _wordIndex == 0 ? 0 : _wordEndCharIndexes[_wordIndex - 1];
+                    _wordIndex = Math.Min(_wordIndex + step, wordEndCharIndexes.Length);
+                    _revealCharCount = _wordIndex == 0 ? 0 : wordEndCharIndexes[_wordIndex - 1];
 
                     // Simple frontier pause (cheap). Loop oldCount.._revealCharCount-1 if you want per-char.
                     if (_revealCharCount > 0)
@@ -694,7 +779,10 @@ public class TextBlock : DirectDrawingMovableBase
                         TextRevealed?.Invoke(revealed);
                     }
 
-                    if (_wordIndex >= _wordEndCharIndexes.Length)
+                    // The handler may have set another text, ended the reveal or started another one.
+                    if (_textRevealMode == TextRevealMode.WordsPerSecond &&
+                        ReferenceEquals(_wordEndCharIndexes, wordEndCharIndexes) &&
+                        _wordIndex >= wordEndCharIndexes.Length)
                     {
                         _textRevealMode = TextRevealMode.None;
                         // Ensure ordering: revealed then complete
@@ -711,7 +799,7 @@ public class TextBlock : DirectDrawingMovableBase
     protected override void OnDraw(BackbufferBase backbuffer, RectangleF destRectScreen)
     {
         var canvas = backbuffer.Canvas;
-        var rect = destRectScreen.ToSKRect();
+        var rect = destRectScreen.ToGfxRect();
 
         // SceneLayer-mode has View == null by design; use the ambient render context.
         float zoom = ResolveTextScale(Mode, RenderContext.Current?.ViewportZoom ?? 1f);
@@ -727,98 +815,63 @@ public class TextBlock : DirectDrawingMovableBase
         // Background
         if (_backColor.Alpha != 0)
         {
-            using var bg = new SKPaint { Color = _backColor };
+            using var bg = new GfxPaint { Color = _backColor };
             canvas.DrawRect(rect, bg);
         }
 
-        _typeface ??= SKTypeface.Default;
+        _typeface ??= GfxTypeface.Default;
 
         // Build a paint + font we can reuse for layout + draw (TEXT SIZE IS IN SCREEN PIXELS).
-        // SkiaSharp 4 moved typeface/size/alignment/measurement off SKPaint onto SKFont;
-        // horizontal alignment is now passed to canvas.DrawText(..., SKTextAlign, ...).
-        using var paint = new SKPaint
+        // Typeface, size, alignment and measurement belong to GfxFont, not to GfxPaint;
+        // horizontal alignment is now passed to canvas.DrawText(..., GfxTextAlign, ...).
+        using var paint = new GfxPaint
         {
             Color = _resolvedForeColor,
             IsAntialias = true,
             IsStroke = false,
         };
 
-        using var font = new SKFont
+        using var font = new GfxFont
         {
-            Typeface = _typeface ?? SKTypeface.Default,
+            Typeface = _typeface ?? GfxTypeface.Default,
             Size = _fontSize * zoom,
         };
-
-        // Auto-shrink: reflow until it fits height (if min size provided)
-        float fontSize = _fontSize * zoom;
-        float minFontSize = _minFontSize.HasValue ? _minFontSize.Value * zoom : 0f;
 
         float innerW = Math.Max(0, rect.Width - hPad * 2f);
         float innerH = Math.Max(0, rect.Height - vPad * 2f);
 
-        while (true)
+        List<string> drawLines;
+        float lineHeight;
+
+        lock (_layoutLock)
         {
-            font.Size = fontSize;
+            UpdateLayout(font, zoom, innerW, innerH);
+            lineHeight = _lineHeight;
 
-            // Rebuild when flagged, and also whenever zoom is in play so wrap/line-height stay correct.
-            if (_layoutDirty || zoom != 1f)
-                RebuildLayout(font, innerW);
+            // Determine how many characters are currently visible (content-driven reveal)
+            int visibleChars = _textRevealMode != TextRevealMode.None
+                ? Math.Clamp(_revealCharCount, 0, _text.Length)
+                : _text.Length;
 
-            int drawableLines = _maxLines.HasValue ? Math.Min(_lines.Count, _maxLines.Value) : _lines.Count;
-            float totalH = drawableLines * _lineHeight;
-
-            bool exceedsHeight = totalH > innerH;
-            bool exceedsWidth = _lines.Any(line => font.MeasureText(line) > innerW);
-
-            if (_minFontSize.HasValue &&
-                (exceedsHeight || exceedsWidth) &&
-                fontSize > minFontSize)
+            // Build the set of lines to draw from the already-laid-out _lines,
+            // truncating at 'visibleChars' so wrapping and alignment still work.
+            drawLines = new(_lines.Count);
+            if (visibleChars <= 0)
             {
-                fontSize = Math.Max(minFontSize, fontSize - 1f);
-                _layoutDirty = true;
-
-                if (fontSize <= minFontSize)
-                    break;
-
-                continue;
+                // nothing to show
             }
-
-            break;
-        }
-
-        // Determine how many characters are currently visible (content-driven reveal)
-        int visibleChars = _textRevealMode != TextRevealMode.None
-            ? Math.Clamp(_revealCharCount, 0, _text.Length)
-            : _text.Length;
-
-        // Build the set of lines to draw from the already-laid-out _lines,
-        // truncating at 'visibleChars' so wrapping and alignment still work.
-        List<string> drawLines = new(_lines.Count);
-        if (visibleChars <= 0)
-        {
-            // nothing to show
-        }
-        else if (visibleChars >= _text.Length)
-        {
-            drawLines.AddRange(_lines);
-        }
-        else
-        {
-            int remaining = visibleChars;
-            foreach (var ln in _lines)
+            else if (visibleChars >= _text.Length)
             {
-                if (remaining <= 0)
-                    break;
-
-                if (ln.Length <= remaining)
+                drawLines.AddRange(_lines);
+            }
+            else
+            {
+                // Wrapping leaves out spaces and line ends, which count as characters of the text.
+                for (int i = 0; i < _lines.Count && _lineSourceStarts[i] < visibleChars; i++)
                 {
-                    drawLines.Add(ln);
-                    remaining -= ln.Length;
-                }
-                else
-                {
-                    drawLines.Add(ln.Substring(0, remaining));
-                    remaining = 0;
+                    var line = _lines[i];
+                    int visibleLength = Math.Min(line.Length, visibleChars - _lineSourceStarts[i]);
+                    drawLines.Add(line.Substring(0, visibleLength));
                 }
             }
         }
@@ -837,13 +890,16 @@ public class TextBlock : DirectDrawingMovableBase
         var fm = font.Metrics;
         float baselineShift = -fm.Ascent;
 
-        float contentH = linesToDraw * _lineHeight;
+        float contentH = linesToDraw * lineHeight;
         float yStart = _vAlign switch
         {
             VerticalAlign.Center => rect.Top + vPad + Math.Max(0, (innerH - contentH) * 0.5f),
             VerticalAlign.Bottom => rect.Bottom - vPad - contentH,
             _ => rect.Top + vPad
         };
+
+        if (_verticalScrollOffsetPx is { } scrollOffset && contentH > innerH)
+            yStart = rect.Top + vPad - Math.Min(scrollOffset * zoom, contentH - innerH);
 
         // Horizontal anchor per line
         float xAnchorLeft = rect.Left + hPad;
@@ -859,8 +915,8 @@ public class TextBlock : DirectDrawingMovableBase
             var line = drawLines[i];
             float x = _hAlign switch
             {
-                SKTextAlign.Center => xAnchorCenter,
-                SKTextAlign.Right => xAnchorRight,
+                GfxTextAlign.Center => xAnchorCenter,
+                GfxTextAlign.Right => xAnchorRight,
                 _ => xAnchorLeft
             };
 
@@ -869,9 +925,9 @@ public class TextBlock : DirectDrawingMovableBase
                 using var shadow = paint.Clone();
                 shadow.IsStroke = false;
                 shadow.MaskFilter = shadowBlur > 0f
-                    ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, shadowBlur)
+                    ? GfxMaskFilter.CreateBlur(GfxBlurStyle.Normal, shadowBlur)
                     : null;
-                shadow.Color = new SKColor(0, 0, 0, _shadowAlpha);
+                shadow.Color = new GfxColor(0, 0, 0, _shadowAlpha);
 
                 // manually offset
                 canvas.DrawText(line, x + shadowDx, y + baselineShift + shadowDy, _hAlign, font, shadow);
@@ -882,12 +938,12 @@ public class TextBlock : DirectDrawingMovableBase
                 using var outline = paint.Clone();
                 outline.IsStroke = true;
                 outline.StrokeWidth = outlineWidth;
-                outline.Color = SKColors.Black;
+                outline.Color = GfxColors.Black;
                 canvas.DrawText(line, x, y + baselineShift, _hAlign, font, outline);
             }
 
             canvas.DrawText(line, x, y + baselineShift, _hAlign, font, paint);
-            y += _lineHeight;
+            y += lineHeight;
 
             // safety clip
             if (y > rect.Bottom)
@@ -914,39 +970,95 @@ public class TextBlock : DirectDrawingMovableBase
         return viewportZoom > 0f ? viewportZoom : 1f;
     }
 
-    private void RebuildLayout(SKFont font, float maxWidth)
+    // To be called under _layoutLock. Lays the text out for the given area and sets the size of the font to the one that was used. The
+    // finished layout is kept until the text or anything else it was made for changes.
+    private void UpdateLayout(GfxFont font, float zoom, float innerW, float innerH)
     {
+        // Auto-shrink: reflow until it fits (if min size provided)
+        float fontSize = _fontSize * zoom;
+        float minFontSize = _minFontSize.HasValue ? _minFontSize.Value * zoom : 0f;
+        (float, float?, float, float, float, int?) inputs = (fontSize, _minFontSize.HasValue ? minFontSize : null,
+            innerW, innerH, LineSpacingMultiplier, _maxLines);
+        bool layoutIsCurrent = !_layoutDirty && _layoutInputs == inputs;
+
+        if (layoutIsCurrent)
+            font.Size = _layoutTextSize;
+
+        while (!layoutIsCurrent)
+        {
+            font.Size = fontSize;
+            RebuildLayout(font, innerW);
+
+            int drawableLines = _maxLines.HasValue ? Math.Min(_lines.Count, _maxLines.Value) : _lines.Count;
+            float totalH = drawableLines * _lineHeight;
+
+            bool exceedsHeight = totalH > innerH;
+            bool exceedsWidth = _lines.Any(line => font.MeasureText(line) > innerW);
+
+            if (_minFontSize.HasValue &&
+                (exceedsHeight || exceedsWidth) &&
+                fontSize > minFontSize)
+            {
+                fontSize = Math.Max(minFontSize, fontSize - 1f);
+                continue;
+            }
+
+            _layoutTextSize = fontSize;
+            _layoutInputs = inputs;
+            layoutIsCurrent = true;
+        }
+    }
+
+    private void RebuildLayout(GfxFont font, float maxWidth)
+    {
+        // Another thread may set a new text meanwhile: work with one text, and let its flag stand.
+        _layoutDirty = false;
+        string text = _text;
+
         _lines.Clear();
+        _lineSourceStarts.Clear();
 
         var fm = font.Metrics;
         _lineHeight = ((fm.Descent - fm.Ascent) + fm.Leading) * LineSpacingMultiplier;
 
-        var paragraphs = _text.Replace("\r\n", "\n").Split('\n');
+        var paragraphs = text.Replace("\r\n", "\n").Split('\n');
+
+        int nextParagraphStart = 0;
 
         foreach (var para in paragraphs)
         {
+            int paragraphStart = nextParagraphStart;
+            nextParagraphStart = text.IndexOf('\n', paragraphStart) + 1;
+
             if (string.IsNullOrEmpty(para))
             {
-                _lines.Add(string.Empty);
+                AddLine(string.Empty, paragraphStart);
                 continue;
             }
 
             if (!_wrapText)
             {
-                _lines.Add(para);
+                AddLine(para, paragraphStart);
                 continue;
             }
 
             var words = para.Split(' ', StringSplitOptions.None);
             var current = string.Empty;
+            int currentStart = paragraphStart;
+            int nextWordStart = paragraphStart;
 
             foreach (var word in words)
             {
+                int wordStart = nextWordStart;
+                nextWordStart += word.Length + 1;
                 string candidate = string.IsNullOrEmpty(current) ? word : current + " " + word;
                 float candidateWidth = font.MeasureText(candidate);
 
                 if (candidateWidth <= maxWidth)
                 {
+                    if (string.IsNullOrEmpty(current))
+                        currentStart = wordStart;
+
                     current = candidate;
                     continue;
                 }
@@ -954,7 +1066,7 @@ public class TextBlock : DirectDrawingMovableBase
                 // If current already has content, commit it first and retry this word on a new line.
                 if (!string.IsNullOrEmpty(current))
                 {
-                    _lines.Add(current);
+                    AddLine(current, currentStart);
                     current = string.Empty;
                 }
 
@@ -962,11 +1074,13 @@ public class TextBlock : DirectDrawingMovableBase
                 if (font.MeasureText(word) <= maxWidth)
                 {
                     current = word;
+                    currentStart = wordStart;
                     continue;
                 }
 
                 // Fallback: hard-break an overlong word by character.
                 var chunk = string.Empty;
+                int chunkStart = wordStart;
                 foreach (char ch in word)
                 {
                     string next = chunk + ch;
@@ -976,20 +1090,28 @@ public class TextBlock : DirectDrawingMovableBase
                     }
                     else
                     {
-                        _lines.Add(chunk);
+                        AddLine(chunk, chunkStart);
+                        chunkStart += chunk.Length;
                         chunk = ch.ToString();
                     }
                 }
 
                 if (!string.IsNullOrEmpty(chunk))
+                {
                     current = chunk;
+                    currentStart = chunkStart;
+                }
             }
 
             if (!string.IsNullOrEmpty(current))
-                _lines.Add(current);
+                AddLine(current, currentStart);
         }
+    }
 
-        _layoutDirty = false;
+    private void AddLine(string line, int sourceStart)
+    {
+        _lines.Add(line);
+        _lineSourceStarts.Add(sourceStart);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1002,17 +1124,17 @@ public class TextBlock : DirectDrawingMovableBase
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static SKColor LerpColor(SKColor a, SKColor b, float t01)
+    private static GfxColor LerpColor(GfxColor a, GfxColor b, float t01)
     {
         t01 = Math.Clamp(t01, 0f, 1f);
         byte r = (byte)(a.Red + (b.Red - a.Red) * t01);
         byte g = (byte)(a.Green + (b.Green - a.Green) * t01);
         byte bl = (byte)(a.Blue + (b.Blue - a.Blue) * t01);
         byte al = (byte)(a.Alpha + (b.Alpha - a.Alpha) * t01);
-        return new SKColor(r, g, bl, al);
+        return new GfxColor(r, g, bl, al);
     }
 
-    private static string FitLineWithEllipsis(SKFont font, string text, float maxWidth)
+    private static string FitLineWithEllipsis(GfxFont font, string text, float maxWidth)
     {
         const string ellipsis = "...";
 
@@ -1051,10 +1173,10 @@ public class TextBlock : DirectDrawingMovableBase
     public float LineHeight => _lineHeight;
 
     /// <summary>Gets the configured foreground (text) color.</summary>
-    public SKColor ForeColor => _foreColor;
+    public GfxColor ForeColor => _foreColor;
 
     /// <summary>Gets the configured background color.</summary>
-    public SKColor BackColor => _backColor;
+    public GfxColor BackColor => _backColor;
 
     /// <summary>Gets the requested font size (before any auto-shrink adjustments).</summary>
     public float FontSize => _fontSize;
@@ -1062,8 +1184,8 @@ public class TextBlock : DirectDrawingMovableBase
     /// <summary>Gets the optional minimum font size used by auto-shrink (or null if disabled).</summary>
     public float? MinFontSize => _minFontSize;
 
-    /// <summary>Gets the configured typeface (or null to use <see cref="SKTypeface.Default"/>).</summary>
-    public SKTypeface? TypeFace => _typeface;
+    /// <summary>Gets the configured typeface (or null to use <see cref="GfxTypeface.Default"/>).</summary>
+    public GfxTypeface? TypeFace => _typeface;
 
     /// <summary>Gets a value indicating whether an outline stroke is enabled.</summary>
     public bool OutlineEnabled => _useOutline;
@@ -1090,7 +1212,7 @@ public class TextBlock : DirectDrawingMovableBase
     public float ShadowBlurSigma => _shadowBlurSigma;
 
     /// <summary>Gets the horizontal alignment used when drawing lines.</summary>
-    public SKTextAlign AlignHoriz => _hAlign;
+    public GfxTextAlign AlignHoriz => _hAlign;
 
     /// <summary>Gets the vertical alignment used when drawing lines.</summary>
     public VerticalAlign AlignVert => _vAlign;
@@ -1099,10 +1221,10 @@ public class TextBlock : DirectDrawingMovableBase
     public bool PulseTextEnabled => _pulseTextEnabled;
 
     /// <summary>Gets the starting color for the pulse effect.</summary>
-    public SKColor PulseFrom => _pulseFrom;
+    public GfxColor PulseFrom => _pulseFrom;
 
     /// <summary>Gets the ending color for the pulse effect.</summary>
-    public SKColor PulseTo => _pulseTo;
+    public GfxColor PulseTo => _pulseTo;
 
     /// <summary>Gets the pulse period in seconds.</summary>
     public float PulsePeriodSec => _pulsePeriodSec;
@@ -1126,7 +1248,7 @@ public class TextBlock : DirectDrawingMovableBase
     public float PunctuationPauseShortSec => _pauseShortSec;
 
     /// <summary>Gets the currently resolved (effective) foreground color used for drawing.</summary>
-    public SKColor ResolvedForeColor => _resolvedForeColor;
+    public GfxColor ResolvedForeColor => _resolvedForeColor;
 
     #endregion public readonly properties
 

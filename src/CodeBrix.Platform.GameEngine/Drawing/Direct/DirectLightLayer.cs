@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Linq;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Scenes;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwana.Drawing.Direct;
 
@@ -25,6 +25,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 public sealed class DirectLightLayer : IDisposable
 {
     private readonly List<DirectRadialLight> _lights = [];
+    private DirectLightBlockers? _blockers;
 
     /// <summary>
     /// Occurs after a light has been added to this owner.
@@ -75,6 +76,30 @@ public sealed class DirectLightLayer : IDisposable
     public int DefaultZOrder { get; set; } = 10_000;
 
     /// <summary>
+    /// Gets or sets what blocks the light of every light in this owner.
+    /// </summary>
+    /// <value>The blockers, or <see langword="null"/>, the default, when light passes through everything.</value>
+    /// <remarks>
+    /// Setting it sets <see cref="DirectRadialLight.Blockers"/> of every owned light, and lights created later
+    /// begin with it. A single light can be given other blockers, or none, afterwards.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The layer of the blockers has another <see cref="SceneLayer.Parallax"/> than <see cref="SceneLayer"/>.
+    /// </exception>
+    public DirectLightBlockers? Blockers
+    {
+        get => _blockers;
+        set
+        {
+            LitArea.EnsureUsable(value, SceneLayer);
+            _blockers = value;
+
+            foreach (var light in _lights)
+                light.Blockers = value;
+        }
+    }
+
+    /// <summary>
     /// Creates a warm, screen-blended torch-style light.
     /// </summary>
     /// <param name="centerWorldPx">The center of the light in world pixels.</param>
@@ -97,10 +122,11 @@ public sealed class DirectLightLayer : IDisposable
             nickname)
         {
             ZOrder = DefaultZOrder,
-            BlendMode = SKBlendMode.Screen,
+            BlendMode = GfxBlendMode.Screen,
             HotspotRadiusRatio = 0.06f,
             MidpointRadiusRatio = 0.55f,
-            MidpointIntensityRatio = 0.35f
+            MidpointIntensityRatio = 0.35f,
+            Blockers = _blockers
         };
 
         _lights.Add(light);

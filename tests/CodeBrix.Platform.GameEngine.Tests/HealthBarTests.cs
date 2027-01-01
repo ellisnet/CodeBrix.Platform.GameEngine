@@ -9,7 +9,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -225,12 +225,12 @@ public class HealthBarTests : IDisposable
             Color.FromArgb(255, 235, 70, 60));
 
         //Act - a full bar keeps the normal (green) fill
-        SKColor full = DrawFillAndSampleCenter(bar, backbuffer);
+        GfxColor full = DrawFillAndSampleCenter(bar, backbuffer);
 
         bar.SetValue(10f);
 
         //Act - a nearly empty bar switches to the critical (red) fill
-        SKColor critical = DrawFillAndSampleCenter(bar, backbuffer);
+        GfxColor critical = DrawFillAndSampleCenter(bar, backbuffer);
 
         //Assert
         full.Green.Should().BeGreaterThan(full.Red);
@@ -478,15 +478,15 @@ public class HealthBarTests : IDisposable
         reads.Should().Be(1);
     }
 
-    private static SKColor DrawFillAndSampleCenter(HealthBar bar, BitmapBackbuffer backbuffer)
+    private static GfxColor DrawFillAndSampleCenter(HealthBar bar, BitmapBackbuffer backbuffer)
     {
         Rectangle fill = bar.FillBoundsWorld;
 
-        backbuffer.Canvas.Clear(SKColors.White);
+        backbuffer.Canvas.Clear(GfxColors.White);
         bar.Children[1].Draw(backbuffer, new RectangleF(0f, 0f, fill.Width, fill.Height));
 
-        using SKImage snapshot = backbuffer.Snapshot();
-        using SKBitmap result = SKBitmap.FromImage(snapshot);
+        using GfxImage snapshot = backbuffer.Snapshot();
+        using GfxBitmap result = GfxBitmap.FromImage(snapshot);
 
         return result.GetPixel(fill.Width / 2, fill.Height / 2);
     }

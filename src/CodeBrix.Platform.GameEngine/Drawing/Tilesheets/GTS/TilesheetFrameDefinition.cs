@@ -1,8 +1,9 @@
+using CodeBrix.Platform.GameEngine.Navigation;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS; //was previously: Gondwana.Drawing.Tilesheets.GTS;
 /// <summary>
-/// Defines collision metadata for one frame within a tilesheet region.
+/// Defines collision and navigation metadata for one frame within a tilesheet region.
 /// </summary>
 /// <remarks>
 /// A frame record is written for every frame coordinate in a region, but only frames carrying an
@@ -23,7 +24,7 @@ public sealed class TilesheetFrameDefinition
     public int YTile { get; set; }
 
     /// <summary>
-    /// Gets or sets the frame-specific collision adjustment.
+    /// Gets or sets the frame-specific collision adjustment, in pixels of the picture.
     /// A missing value inherits the region adjustment for backward compatibility.
     /// </summary>
     public CollisionAdjust? CollisionAdjust { get; set; }
@@ -34,4 +35,10 @@ public sealed class TilesheetFrameDefinition
     /// <see cref="TileCollisionType.None"/> disables collision for this frame.
     /// </summary>
     public TileCollisionType? CollisionType { get; set; }
+
+    /// <summary>
+    /// Gets or sets the frame-specific navigation settings.
+    /// A missing value, or a missing part of it, inherits the settings of the region.
+    /// </summary>
+    public NavigationSettings? Navigation { get; set; }
 }

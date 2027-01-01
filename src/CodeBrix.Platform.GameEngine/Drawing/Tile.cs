@@ -60,6 +60,7 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     private bool _collisionTypeByFrame;
     private bool _collisionTypeExplicitlySet;
     private string? _collisionProfileName;
+    private bool _pauseAnimation;
     private long _sortKeyRenderPassId;
     private TileSortKey _sortKey;
 
@@ -100,6 +101,11 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     public Guid Id { get; private set; } = Guid.NewGuid();
 
     /// <summary>
+    /// Gets the place of this tile in the order of creation; see <see cref="DrawOrder"/>. It is not saved.
+    /// </summary>
+    internal long CreationNumber { get; } = DrawOrder.NextCreationNumber();
+
+    /// <summary>
     /// Gets or sets an optional friendly name for the tile, useful for debugging and identification.
     /// </summary>
     [JsonInclude]
@@ -107,7 +113,7 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
 
     /// <summary>
     /// Gets or sets a value indicating whether the tile is visible and should be rendered.
-    /// Setting this property triggers a refresh of the tile's screen area.
+    /// Changing this property triggers a refresh of the tile's screen area.
     /// </summary>
     [JsonInclude]
     public virtual bool Visible
@@ -115,6 +121,9 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
         get { return visible; }
         set
         {
+            if (visible == value)
+                return;
+
             visible = value;
             SceneLayer?.RefreshQueue?.AddWorldRect(DrawLocationWorld);
         }
@@ -123,7 +132,7 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     /// <summary>
     /// Gets or sets the Z-order (depth) of the tile for rendering priority.
     /// Higher values are drawn later (on top of lower values).
-    /// Setting this property triggers a refresh of the tile's screen area.
+    /// Changing this property triggers a refresh of the tile's screen area.
     /// </summary>
     [JsonInclude]
     public virtual int ZOrder
@@ -131,7 +140,15 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
         get { return zOrder; }
         set
         {
+            if (zOrder == value)
+                return;
+
+            int before = zOrder;
             zOrder = value;
+
+            if (this is SceneLayerTile tile)
+                tile.parentSceneLayer?.TileZOrderChanged(before, value);
+
             SceneLayer?.RefreshQueue?.AddWorldRect(DrawLocationWorld);
         }
     }
@@ -191,7 +208,18 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
             // animation might change Tile size, so add before and after
             SceneLayer?.RefreshQueue?.AddWorldRect(DrawLocationWorld);
 
+            // Frames of one region have the same size and overhang; the insets of a frame are handled below.
+            bool boundsMayChange = !ReferenceEquals(frame.Tilesheet, value.Tilesheet) || frame.RegionName != value.RegionName;
+
             frame = value;
+
+            if (boundsMayChange)
+            {
+                InvalidateStaticBounds();
+
+                if (this is SceneLayerTile tile)
+                    tile.parentSceneLayer?.TilesRearranged();
+            }
 
             bool hasFrame = value.Tilesheet is not null;
 
@@ -223,9 +251,21 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
 
     /// <summary>
     /// Gets or sets a value indicating whether the tile's animation is currently paused.
+    /// The time an animation is paused does not count: the frame it shows gets its full time again
+    /// when the pause ends.
     /// </summary>
     [JsonIgnore]
-    public virtual bool PauseAnimation { get; set; }
+    public virtual bool PauseAnimation
+    {
+        get => _pauseAnimation;
+        set
+        {
+            if (_pauseAnimation && !value)
+                animator?.ResumeClock();
+
+            _pauseAnimation = value;
+        }
+    }
 
     /// <summary>
     /// Gets the collider used for collision detection with this tile.
@@ -239,11 +279,22 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     /// incorporating any adjustments specified by <see cref="AdjustCollisionArea"/>.
     /// </summary>
     [JsonIgnore]
-    public virtual Rectangle CollisionArea => AdjustCollisionArea.ApplyTo(DrawLocationWorld);
+    public virtual Rectangle CollisionArea
+    {
+        get
+        {
+            Rectangle bounds = DrawLocationWorld;
+            CollisionAdjust insets = AdjustCollisionArea;
+
+            return insets == CollisionAdjust.None
+                ? bounds
+                : insets.Scale(CurrentFrame.TileSize, bounds.Size).ApplyTo(bounds);
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether fog of war rendering is enabled for this tile.
-    /// Setting this property triggers a refresh of the tile's screen area.
+    /// Changing this property triggers a refresh of the tile's screen area.
     /// </summary>
     [JsonInclude]
     public virtual bool EnableFog
@@ -251,6 +302,9 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
         get { return enableFog; }
         set
         {
+            if (enableFog == value)
+                return;
+
             enableFog = value;
             SceneLayer?.RefreshQueue?.AddWorldRect(DrawLocationWorld);
         }
@@ -268,8 +322,8 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     /// adjustment with the newly selected frame's adjustment.
     /// </summary>
     /// <remarks>
-    /// The default is <see langword="false"/>, which keeps the collision area static across
-    /// animation frames after the first frame has supplied its default value.
+    /// The default is <see langword="false"/>, which keeps the adjustment of the first frame across
+    /// animation frames. The collision area then stays the same as long as the frames have the same size.
     /// </remarks>
     [JsonInclude]
     public virtual bool AdjustCollisionAreaByFrame
@@ -290,8 +344,17 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     /// a positive value on any edge insets that edge, a negative value expands it.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The values are pixels of the picture (the current frame), not of the screen. When the tile is drawn
+    /// larger or smaller than its frame, <see cref="CollisionArea"/> uses insets that are larger or smaller
+    /// in the same proportion, so a game must not work the scale into the values itself. An inset of 10 on
+    /// a frame 50 pixels wide is 20 for a sprite drawn 100 pixels wide. The values of this property do not
+    /// change with the drawn size.
+    /// </para>
+    /// <para>
     /// Assigning this property marks the adjustment as explicitly set, so the tile's first frame
     /// no longer overwrites it.
+    /// </para>
     /// </remarks>
     [JsonInclude]
     public virtual CollisionAdjust AdjustCollisionArea
@@ -299,7 +362,7 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
         get => _adjustCollisionArea;
         set
         {
-            _adjustCollisionArea = value;
+            SetCollisionInsets(value);
             _collisionAdjustExplicitlySet = true;
         }
     }
@@ -507,7 +570,22 @@ public abstract class Tile : IDrawable, ICollisionEntity, IComparable<Tile>, IDi
     {
         // Deliberately bypass the public setter: following a frame must not mark the
         // adjustment as an explicit tile-level override.
-        _adjustCollisionArea = value.CollisionAdjust;
+        SetCollisionInsets(value.CollisionAdjust);
+    }
+
+    private void SetCollisionInsets(CollisionAdjust value)
+    {
+        if (_adjustCollisionArea.Equals(value))
+            return;
+
+        _adjustCollisionArea = value;
+        InvalidateStaticBounds();
+    }
+
+    private void InvalidateStaticBounds()
+    {
+        if (this is SceneLayerTile tile)
+            tile.SceneLayer?.ColliderRegistry?.InvalidateStaticBounds(tile);
     }
 
     private void SetCollisionTypeFromFrame(Frame value)

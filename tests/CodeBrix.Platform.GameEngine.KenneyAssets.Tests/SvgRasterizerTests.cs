@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -128,13 +128,13 @@ public class SvgRasterizerTests
             "<rect x=\"-50\" y=\"-40\" width=\"50\" height=\"40\" fill=\"#FF0000\"/></svg>");
 
         //Act
-        using SKBitmap bitmap = SvgRasterizer.Rasterize(stream, new Size(20, 20));
+        using GfxBitmap bitmap = SvgRasterizer.Rasterize(stream, new Size(20, 20));
 
         //Assert
         bitmap.Width.Should().Be(20);
         bitmap.Height.Should().Be(20);
 
-        SKColor middle = bitmap.GetPixel(10, 10);
+        GfxColor middle = bitmap.GetPixel(10, 10);
         ((int)middle.Alpha).Should().BeGreaterThan(0);
         ((int)middle.Red).Should().BeGreaterThan(middle.Blue);
         ((int)middle.Red).Should().BeGreaterThan(middle.Green);
@@ -150,7 +150,7 @@ public class SvgRasterizerTests
             "fill=\"#00FF00\"/></svg>");
 
         //Act
-        using SKBitmap bitmap = SvgRasterizer.Rasterize(stream);
+        using GfxBitmap bitmap = SvgRasterizer.Rasterize(stream);
 
         //Assert
         bitmap.Width.Should().Be(64);

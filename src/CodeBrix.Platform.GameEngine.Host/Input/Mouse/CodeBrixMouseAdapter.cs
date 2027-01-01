@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -34,6 +35,10 @@ namespace CodeBrix.Platform.GameEngine.Host.Input.Mouse;
 /// (<see cref="UIElement.PointerCaptureLost"/>) or the pointer is cancelled, every pressed button is
 /// cleared, so a button is never reported held after the adapter stops seeing the pointer.
 /// </para>
+/// <para>
+/// Every press and release is kept with its position until the engine reads it
+/// (<see cref="ConsumeButtonChanges"/>), so a click shorter than the time between two polls is not lost.
+/// </para>
 /// </remarks>
 public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 {
@@ -45,7 +50,11 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
     private readonly PointerEventHandler _wheelChangedHandler;
     private readonly PointerEventHandler _canceledHandler;
     private readonly PointerEventHandler _captureLostHandler;
-    private readonly HashSet<MouseButton> _pressed = new();
+    private const int MaximumChanges = 256;
+
+    private readonly HashSet<MouseButton> _pressed = new(); // UI thread only
+    private readonly ConcurrentQueue<MouseButtonChange> _changes = new();
+    private volatile HashSet<MouseButton> _shownPressed = new();
     private Point _currentPosition;
     private KeyboardModifierState _modifiers;
     private int _scrollDelta;
@@ -64,9 +73,24 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
     public Point CurrentPosition => _currentPosition;
 
     /// <summary>
-    /// Gets the set of currently pressed mouse buttons.
+    /// Gets the set of currently pressed mouse buttons. The adapter never changes a set it has handed out;
+    /// every change of a button gives a new one.
     /// </summary>
-    public HashSet<MouseButton> PressedButtons => _pressed;
+    public HashSet<MouseButton> PressedButtons => _shownPressed;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<MouseButtonChange> ConsumeButtonChanges()
+    {
+        if (_changes.IsEmpty) return [];
+
+        var changes = new List<MouseButtonChange>();
+        while (_changes.TryDequeue(out var change))
+        {
+            changes.Add(change);
+        }
+
+        return changes;
+    }
 
     /// <summary>
     /// Gets the current state of keyboard modifiers (Shift, Ctrl, Alt).
@@ -110,8 +134,8 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 
         var point = e.GetCurrentPoint(_element);
         var props = point.Properties;
-        SyncButtons(props.IsLeftButtonPressed, props.IsRightButtonPressed, props.IsMiddleButtonPressed);
         UpdatePosition(point.Position, e.KeyModifiers);
+        SyncButtons(props.IsLeftButtonPressed, props.IsRightButtonPressed, props.IsMiddleButtonPressed);
         SurfacePointerEvents.Consume(e);
 
         // Keep the pointer until the button comes up, so the release reaches this adapter even when
@@ -126,9 +150,9 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 
         var point = e.GetCurrentPoint(_element);
         var props = point.Properties;
+        UpdatePosition(point.Position, e.KeyModifiers);
         // Re-sync from the live button state so the button that was just released is cleared.
         SyncButtons(props.IsLeftButtonPressed, props.IsRightButtonPressed, props.IsMiddleButtonPressed);
-        UpdatePosition(point.Position, e.KeyModifiers);
         SurfacePointerEvents.Consume(e);
 
         if (_pressed.Count == 0) ReleaseCapture();
@@ -139,8 +163,8 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
         if (!SurfacePointerEvents.IsAvailable(e)) return;
 
         // The system took the pointer away: nothing is held any more.
-        _pressed.Clear();
         UpdatePosition(e.GetCurrentPoint(_element).Position, e.KeyModifiers);
+        CancelButtons();
         SurfacePointerEvents.Consume(e);
         ReleaseCapture();
     }
@@ -157,8 +181,8 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
         // The release of a pointer whose capture is gone may never reach this adapter, so every pressed
         // button counts as released - whatever buttons the event itself reports.
         _capturedPointer = null;
-        _pressed.Clear();
         UpdatePosition(e.GetCurrentPoint(_element).Position, e.KeyModifiers);
+        CancelButtons();
         SurfacePointerEvents.Consume(e);
     }
 
@@ -196,9 +220,41 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 
     private void SyncButtons(bool left, bool right, bool middle)
     {
-        if (left) _pressed.Add(MouseButton.Left); else _pressed.Remove(MouseButton.Left);
-        if (right) _pressed.Add(MouseButton.Right); else _pressed.Remove(MouseButton.Right);
-        if (middle) _pressed.Add(MouseButton.Middle); else _pressed.Remove(MouseButton.Middle);
+        SyncButton(MouseButton.Left, left);
+        SyncButton(MouseButton.Right, right);
+        SyncButton(MouseButton.Middle, middle);
+        ShowPressed();
+    }
+
+    private void SyncButton(MouseButton button, bool isDown)
+    {
+        if (isDown ? _pressed.Add(button) : _pressed.Remove(button))
+            Note(button, isDown ? MouseButtonChangeKind.Pressed : MouseButtonChangeKind.Released);
+    }
+
+    private void CancelButtons()
+    {
+        foreach (var button in _pressed)
+            Note(button, MouseButtonChangeKind.Canceled);
+
+        _pressed.Clear();
+        ShowPressed();
+    }
+
+    private void Note(MouseButton button, MouseButtonChangeKind kind)
+    {
+        _changes.Enqueue(new MouseButtonChange(button, kind, _currentPosition, _modifiers));
+
+        // Nothing reads them while the engine stands still; what is that old is dropped anyway.
+        while (_changes.Count > MaximumChanges)
+            _changes.TryDequeue(out _);
+    }
+
+    // After the changes were noted: a button the engine sees pressed has its press among them.
+    private void ShowPressed()
+    {
+        if (!_shownPressed.SetEquals(_pressed))
+            _shownPressed = new HashSet<MouseButton>(_pressed);
     }
 
     private void UpdatePosition(global::Windows.Foundation.Point position, VirtualKeyModifiers keyModifiers)
@@ -230,5 +286,7 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
         // Handlers are gone, so a capture the adapter still holds is simply handed back.
         ReleaseCapture();
         _pressed.Clear();
+        ShowPressed();
+        _changes.Clear();
     }
 }

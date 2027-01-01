@@ -137,7 +137,7 @@ public partial class EngineConfigurationFile : IDisposable
     public void Save(string jsonPath)
     {
         var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(jsonPath, json);
+        Serialization.AtomicFile.WriteAllText(jsonPath, json);
         FileName = jsonPath;
     }
 

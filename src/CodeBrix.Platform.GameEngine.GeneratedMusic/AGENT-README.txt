@@ -51,9 +51,6 @@ OTHER PACKAGES FROM THE SAME REPOSITORY
   bundles, including their sound effects (optional add-on); see
   src/CodeBrix.Platform.GameEngine.KenneyAssets/AGENT-README.txt.
 
-  CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever — gamepads (optional
-  add-on); see src/CodeBrix.Platform.GameEngine.Sdl2/AGENT-README.txt.
-
   CodeBrix.Platform.GameEngine.CardsAndDice.MitLicenseForever — cards, decks,
   piles and dice (optional add-on); see
   src/CodeBrix.Platform.GameEngine.CardsAndDice/AGENT-README.txt.

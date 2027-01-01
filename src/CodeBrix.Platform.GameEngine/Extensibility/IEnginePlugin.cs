@@ -1,5 +1,5 @@
 using CodeBrix.Platform.GameEngine.Rendering;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -86,7 +86,7 @@ public interface IEnginePlugin
     /// backbuffer properties.
     /// </param>
     /// <param name="canvas">
-    /// The <see cref="SKCanvas"/> for the backbuffer, ready to receive post-scene drawing
+    /// The <see cref="GfxCanvas"/> for the backbuffer, ready to receive post-scene drawing
     /// (overlay effects, color grading, debug annotations, etc.).
     /// The canvas matrix is reset to identity and the clip covers the full surface.
     /// Callers must save and restore canvas state around any operations that change the
@@ -94,25 +94,20 @@ public interface IEnginePlugin
     /// </param>
     /// <remarks>
     /// <para>
-    /// This hook fires on the thread that owns the canvas:
-    /// <list type="bullet">
-    /// <item><description>
-    ///   <strong>CPU/bitmap surfaces</strong> — called on the engine thread. In the normal desktop
-    ///   loop this is the engine background thread; in timer-driven mode it is the thread driving
-    ///   <see cref="Engine.Tick"/>.
-    /// </description></item>
-    /// <item><description>
-    ///   <strong>GPU/GL surfaces</strong> — called from the GL paint callback while the
-    ///   <c>GRContext</c> is current. Do not marshal GPU operations to a different thread.
-    /// </description></item>
-    /// </list>
+    /// This hook fires on the engine thread, for CPU and GPU surfaces alike. In the normal desktop loop this
+    /// is the engine background thread; in timer-driven mode it is the thread driving <see cref="Engine.Tick"/>.
+    /// </para>
+    /// <para>
+    /// On a GPU surface the canvas records the frame, which is drawn later on another thread: it has no
+    /// <see cref="GfxCanvas.Surface"/>, no pixels can be read from it, and an image that exists on the GPU only
+    /// cannot be drawn on it. Do not keep the canvas.
     /// </para>
     /// <para>
     /// This hook is not called when a frame is skipped (scene not dirty) or when the
     /// surface has no configured views.
     /// </para>
     /// </remarks>
-    void OnPostRenderCanvas(Engine engine, RenderSurfaceHostBase host, SKCanvas canvas)
+    void OnPostRenderCanvas(Engine engine, RenderSurfaceHostBase host, GfxCanvas canvas)
     {
     }
 

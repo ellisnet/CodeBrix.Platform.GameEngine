@@ -49,6 +49,11 @@ public sealed class KeyboardEventPoller
     private readonly Dictionary<int, KeyEventConfiguration> _keyConfigs = new();
     private readonly Dictionary<int, bool> _previousPressed = new();
 
+    // How many presses of a key the events have reported, in the adapter's count.
+    private readonly Dictionary<int, int> _reportedPresses = new();
+    private readonly MissedInput _missed = new();
+    private bool _dropMissed;
+
     // Apply monitoring changes on the engine thread to avoid ToList() allocations.
     private readonly ConcurrentQueue<Action> _pendingOps = new();
 
@@ -78,11 +83,20 @@ public sealed class KeyboardEventPoller
     /// Updates internal key states and raises throttled key down events.
     /// Emits platform-agnostic KeyAction (Pressed / Released / Repeated).
     /// </summary>
+    /// <remarks>
+    /// A key pressed and released since the last poll gives Pressed now and Released at the next poll. Such
+    /// presses from the time of a pause are not reported afterwards.
+    /// </remarks>
     /// <param name="tick">Current global tick</param>
     internal void PollForEvents(long tick)
     {
+        _dropMissed |= _missed.IsStale(tick);
+
         if (PauseAllKeyEvents)
+        {
+            _dropMissed = true;
             return;
+        }
 
         var adapter = Adapter;
         if (adapter is null)
@@ -101,6 +115,25 @@ public sealed class KeyboardEventPoller
 
             bool currentlyPressed = adapter.IsDown(keyCode);
             bool previouslyPressed = _previousPressed.TryGetValue(keyCode, out var prev) && prev;
+
+            // Read after IsDown: a key that is down has its press in the count.
+            int presses = adapter.GetPressCount(keyCode);
+            int reported = _reportedPresses.GetValueOrDefault(keyCode);
+
+            // Fewer than reported: another count, which starts anew.
+            if (_dropMissed || presses < reported)
+            {
+                _reportedPresses[keyCode] = presses;
+            }
+            else if (presses != reported)
+            {
+                // Up before: this is the press. Down before: the key came up and went down again, so the
+                // release comes first and the press at the next poll.
+                currentlyPressed = !previouslyPressed;
+
+                if (currentlyPressed)
+                    _reportedPresses[keyCode] = reported + 1;
+            }
 
             // Transition: not pressed -> pressed
             if (currentlyPressed && !previouslyPressed)
@@ -132,6 +165,8 @@ public sealed class KeyboardEventPoller
 
             // not pressed && not previously pressed => nothing
         }
+
+        _dropMissed = false;
     }
 
     /// <summary>
@@ -153,6 +188,7 @@ public sealed class KeyboardEventPoller
 
             var adapter = Adapter;
             _previousPressed[keyCode] = adapter?.IsDown(keyCode) ?? false;
+            _reportedPresses[keyCode] = adapter?.GetPressCount(keyCode) ?? 0;
         });
     }
 
@@ -207,6 +243,7 @@ public sealed class KeyboardEventPoller
         {
             _keyConfigs.Remove(keyCode);
             _previousPressed.Remove(keyCode);
+            _reportedPresses.Remove(keyCode);
         });
     }
 
@@ -238,6 +275,7 @@ public sealed class KeyboardEventPoller
         {
             _keyConfigs.Clear();
             _previousPressed.Clear();
+            _reportedPresses.Clear();
         });
     }
 

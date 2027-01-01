@@ -1,7 +1,7 @@
 using System;
 using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -13,8 +13,8 @@ public class DrawCommandTests
     public void ForImage_stores_the_picture_box_rotation_alpha_and_fit()
     {
         //Arrange
-        using var bitmap = new SKBitmap(4, 2);
-        using var image = SKImage.FromBitmap(bitmap);
+        using var bitmap = new GfxBitmap(4, 2);
+        using var image = GfxImage.FromBitmap(bitmap);
 
         //Act
         var command = DrawCommand.ForImage(image, 10, 20, 30, 40, rotation: 90, alpha: 0.5, fit: DrawImageFit.Stretch);
@@ -47,18 +47,18 @@ public class DrawCommandTests
     [InlineData(7.0, 1f)]
     [InlineData(double.NaN, 0f)]
     public void alpha_is_clamped_to_zero_to_one(double alpha, float expected) =>
-        DrawCommand.ForRectangle(0, 0, 1, 1, SKColors.Red, alpha: alpha).Alpha.Should().Be(expected);
+        DrawCommand.ForRectangle(0, 0, 1, 1, GfxColors.Red, alpha: alpha).Alpha.Should().Be(expected);
 
     [Fact]
     public void ForRectangle_keeps_fill_stroke_and_corner_radius_and_floors_negatives_at_zero()
     {
         //Arrange + Act
-        var command = DrawCommand.ForRectangle(5, 6, 7, 8, SKColors.Blue, SKColors.White, strokeWidth: -2, cornerRadius: -3);
+        var command = DrawCommand.ForRectangle(5, 6, 7, 8, GfxColors.Blue, GfxColors.White, strokeWidth: -2, cornerRadius: -3);
 
         //Assert
         command.Kind.Should().Be(DrawCommandKind.Rectangle);
-        command.Color.Should().Be(SKColors.Blue);
-        command.StrokeColor.Should().Be(SKColors.White);
+        command.Color.Should().Be(GfxColors.Blue);
+        command.StrokeColor.Should().Be(GfxColors.White);
         command.StrokeWidth.Should().Be(0f);
         command.CornerRadius.Should().Be(0f);
     }
@@ -70,7 +70,7 @@ public class DrawCommandTests
         var command = DrawCommand.ForRectangle(0, 0, 1, 1, 0x80FF0000);
 
         //Assert
-        command.Color.Should().Be(new SKColor(255, 0, 0, 128));
+        command.Color.Should().Be(new GfxColor(255, 0, 0, 128));
         command.StrokeColor.Alpha.Should().Be((byte)0);
     }
 
@@ -78,7 +78,7 @@ public class DrawCommandTests
     public void ForCircle_stores_the_diameter_as_width_and_height()
     {
         //Arrange + Act
-        var command = DrawCommand.ForCircle(1, 2, 3, SKColors.Green);
+        var command = DrawCommand.ForCircle(1, 2, 3, GfxColors.Green);
 
         //Assert
         command.Kind.Should().Be(DrawCommandKind.Circle);
@@ -90,24 +90,24 @@ public class DrawCommandTests
     public void ForText_stores_the_typeface_size_and_alignment_and_turns_null_text_into_empty()
     {
         //Arrange
-        var typeface = SKTypeface.Default;
+        var typeface = GfxTypeface.Default;
 
         //Act
-        var command = DrawCommand.ForText(null, 1, 2, typeface, 18, SKColors.White, SKTextAlign.Right);
+        var command = DrawCommand.ForText(null, 1, 2, typeface, 18, GfxColors.White, GfxTextAlign.Right);
 
         //Assert
         command.Kind.Should().Be(DrawCommandKind.Text);
         command.Text.Should().Be(string.Empty);
         command.Typeface.Should().BeSameAs(typeface);
         command.FontSize.Should().Be(18f);
-        command.TextAlign.Should().Be(SKTextAlign.Right);
+        command.TextAlign.Should().Be(GfxTextAlign.Right);
     }
 
     [Fact]
     public void ForText_rejects_a_null_typeface()
     {
         //Arrange
-        Action act = () => DrawCommand.ForText("x", 0, 0, null!, 12, SKColors.White);
+        Action act = () => DrawCommand.ForText("x", 0, 0, null!, 12, GfxColors.White);
 
         //Act + Assert
         act.Should().Throw<ArgumentNullException>();

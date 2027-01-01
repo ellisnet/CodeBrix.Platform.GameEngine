@@ -10,7 +10,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -276,8 +276,8 @@ public class SpriteRotationTests : IDisposable
     private void AssertRotationRendered(BackbufferBase backbuffer)
     {
         //Arrange
-        var bitmap = new SKBitmap(4, 2);
-        bitmap.Erase(SKColors.Red);
+        var bitmap = new GfxBitmap(4, 2);
+        bitmap.Erase(GfxColors.Red);
 
         var tilesheet = TilesheetFactory.FromBitmap($"rotation-{backbuffer.GetType().Name}", bitmap);
         _tilesheets.Add(tilesheet);
@@ -290,15 +290,17 @@ public class SpriteRotationTests : IDisposable
         sprite.Rotation = 90f;
 
         //Act
-        backbuffer.Canvas.Clear(SKColors.Transparent);
+        backbuffer.Canvas.Clear(GfxColors.Transparent);
         sprite.Draw(backbuffer, new RectangleF(4f, 5f, 4f, 2f));
+        var matrix = backbuffer.Canvas.TotalMatrix;
+        backbuffer.EndFrame();
 
         //Assert
-        using SKImage snapshot = backbuffer.Snapshot();
-        using SKBitmap rendered = SKBitmap.FromImage(snapshot);
+        using GfxImage snapshot = backbuffer.Snapshot();
+        using GfxBitmap rendered = GfxBitmap.FromImage(snapshot);
 
-        rendered.GetPixel(5, 4).Should().Be(SKColors.Red);
+        rendered.GetPixel(5, 4).Should().Be(GfxColors.Red);
         rendered.GetPixel(4, 5).Alpha.Should().Be(0);
-        backbuffer.Canvas.TotalMatrix.IsIdentity.Should().BeTrue();
+        matrix.IsIdentity.Should().BeTrue();
     }
 }

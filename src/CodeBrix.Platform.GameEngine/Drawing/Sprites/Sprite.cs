@@ -1,5 +1,6 @@
 using CodeBrix.Platform.GameEngine.Drawing.Animation;
 using CodeBrix.Platform.GameEngine.Drawing.Collisions;
+using CodeBrix.Platform.GameEngine.Navigation;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Physics.Movement;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
@@ -157,6 +158,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
         ZOrder = sprite.zOrder;
         visible = sprite.visible;
         _sceneLayerCoordinates = sprite.SceneLayerCoordinates;
+        NavigationProfileName = sprite.NavigationProfileName;
 
         CopyCollisionSettingsFrom(sprite);
 
@@ -169,6 +171,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
         _sceneLayer.RefreshQueue.AddWorldRect(VisualBoundsWorld);
 
         SpriteManager.Instance.AddSprite(this);
+        CopyAnimationStateFrom(sprite);
     }
 
     /// <summary>
@@ -385,24 +388,70 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     public MovementController Movement { get; private set; }
 
     /// <summary>
+    /// Gets the name of the navigation profile chosen with <see cref="SetNavigationProfile"/>, or
+    /// <see langword="null"/> when the sprite follows the rules of the map alone.
+    /// </summary>
+    /// <remarks>
+    /// The name is saved with the game and is copied to clones; the profiles themselves are not saved, see
+    /// <see cref="Scene.NavigationProfiles"/>.
+    /// </remarks>
+    [JsonInclude]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NavigationProfileName { get; private set; }
+
+    /// <summary>
+    /// Gets the movement rules of this sprite from its scene, or <see langword="null"/> when no profile was
+    /// chosen.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Thrown when the sprite has a profile but no scene.</exception>
+    /// <exception cref="KeyNotFoundException">
+    /// Thrown when the scene has no profile of the chosen name.
+    /// </exception>
+    [JsonIgnore]
+    public NavigationProfile? NavigationProfile
+    {
+        get
+        {
+            if (NavigationProfileName is not { } name)
+                return null;
+
+            var scene = _sceneLayer?.Scene
+                ?? throw new InvalidOperationException($"Navigation profile '{name}' requires a scene.");
+
+            return scene.NavigationProfiles.Get(name);
+        }
+    }
+
+    /// <summary>
+    /// Chooses the movement rules this sprite uses in later calls of
+    /// <see cref="MovementController.NavigateTo(NavigationGrid, Point, float)"/>. A movement that has begun
+    /// keeps its rules.
+    /// </summary>
+    /// <param name="name">
+    /// The name of a profile in <see cref="Scene.NavigationProfiles"/>, or <see langword="null"/> for the
+    /// rules of the map alone.
+    /// </param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is empty.</exception>
+    /// <exception cref="KeyNotFoundException">Thrown when the scene has no profile of this name.</exception>
+    public void SetNavigationProfile(string? name)
+    {
+        if (name is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            _sceneLayer.Scene?.NavigationProfiles.Get(name);
+        }
+
+        NavigationProfileName = name;
+    }
+
+    /// <summary>
     /// Gets or sets the horizontal alignment of the sprite relative to its scene layer coordinates.
     /// </summary>
     [JsonInclude]
     public HorizontalAlignment HorizAlign
     {
         get { return _horizAlign; }
-        set
-        {
-            // add to refresh queue before and after property change
-            if (_sceneLayer != null)
-            {
-                var oldRect = this.VisualBoundsWorld;
-                _horizAlign = value;
-                InvalidateVisualChange(oldRect, this.VisualBoundsWorld);
-            }
-            else
-                _horizAlign = value;
-        }
+        set => SetVisualProperty(ref _horizAlign, value);
     }
 
     /// <summary>
@@ -412,18 +461,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     public VerticalAlignment VertAlign
     {
         get { return _vertAlign; }
-        set
-        {
-            // add to refresh queue before and after property change
-            if (_sceneLayer != null)
-            {
-                var oldRect = this.VisualBoundsWorld;
-                _vertAlign = value;
-                InvalidateVisualChange(oldRect, this.VisualBoundsWorld);
-            }
-            else
-                _vertAlign = value;
-        }
+        set => SetVisualProperty(ref _vertAlign, value);
     }
 
     /// <summary>
@@ -433,18 +471,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     public int NudgeX
     {
         get { return _nudgeX; }
-        set
-        {
-            // add to refresh queue before and after property change
-            if (_sceneLayer != null)
-            {
-                var oldRect = this.VisualBoundsWorld;
-                _nudgeX = value;
-                InvalidateVisualChange(oldRect, this.VisualBoundsWorld);
-            }
-            else
-                _nudgeX = value;
-        }
+        set => SetVisualProperty(ref _nudgeX, value);
     }
 
     /// <summary>
@@ -454,18 +481,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     public int NudgeY
     {
         get { return _nudgeY; }
-        set
-        {
-            // add to refresh queue before and after property change
-            if (_sceneLayer != null)
-            {
-                var oldRect = this.VisualBoundsWorld;
-                _nudgeY = value;
-                InvalidateVisualChange(oldRect, this.VisualBoundsWorld);
-            }
-            else
-                _nudgeY = value;
-        }
+        set => SetVisualProperty(ref _nudgeY, value);
     }
 
     /// <summary>
@@ -475,18 +491,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     public Size RenderSize
     {
         get { return _renderSize; }
-        set
-        {
-            // add to refresh queue before and after property change
-            if (_sceneLayer != null)
-            {
-                var oldRect = this.VisualBoundsWorld;
-                _renderSize = value;
-                InvalidateVisualChange(oldRect, this.VisualBoundsWorld);
-            }
-            else
-                _renderSize = value;
-        }
+        set => SetVisualProperty(ref _renderSize, value);
     }
 
     /// <summary>
@@ -521,6 +526,9 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
         get { return visible; }
         set
         {
+            if (visible == value)
+                return;
+
             visible = value;
             _sceneLayer?.RefreshQueue?.AddWorldRect(VisualBoundsWorld);
         }
@@ -620,7 +628,12 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
         get { return zOrder; }
         set
         {
-            base.ZOrder = Math.Max(1, value);
+            value = Math.Max(1, value);
+
+            if (zOrder == value)
+                return;
+
+            base.ZOrder = value;
             _sceneLayer?.RefreshQueue?.AddWorldRect(VisualBoundsWorld);
         }
     }
@@ -712,6 +725,10 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     {
         GC.SuppressFinalize(this);
 
+        // An event of this sprite may be the one that disposes of it (a game loaded at a waypoint): what
+        // raised the event must see that the sprite is gone.
+        _pendingDispose = true;
+
         Disposing?.Invoke(this);
 
         if (_sceneLayer != null)
@@ -726,6 +743,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
         // clear the events
         SpriteMoved = null;
         VisualBoundsChanged = null;
+        StateChanged = null;
         Disposing = null;
 
         base.Dispose();
@@ -734,6 +752,23 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     #endregion IDisposable Members
 
     #region rotation helpers
+
+    /// <summary>
+    /// Sets a field that changes where or how large the sprite is drawn, and has the area before and after the
+    /// change drawn again. Does nothing when the value is the same.
+    /// </summary>
+    private void SetVisualProperty<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+            return;
+
+        // add to refresh queue before and after property change
+        var oldBounds = _sceneLayer is null ? Rectangle.Empty : VisualBoundsWorld;
+        field = value;
+
+        if (_sceneLayer is not null)
+            InvalidateVisualChange(oldBounds, VisualBoundsWorld);
+    }
 
     /// <summary>
     /// Queues the union of the sprite's previous and current visual bounds for refresh,

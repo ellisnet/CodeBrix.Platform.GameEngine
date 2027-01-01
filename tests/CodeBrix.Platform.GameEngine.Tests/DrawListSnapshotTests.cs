@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -27,11 +27,11 @@ public class DrawListSnapshotTests
     public void the_public_constructor_copies_the_commands_so_later_changes_do_not_reach_the_snapshot()
     {
         //Arrange
-        var commands = new List<DrawCommand> { DrawCommand.ForCircle(1, 1, 1, SKColors.Red) };
+        var commands = new List<DrawCommand> { DrawCommand.ForCircle(1, 1, 1, GfxColors.Red) };
 
         //Act
         var snapshot = new DrawListSnapshot(commands, number: 7);
-        commands.Add(DrawCommand.ForCircle(2, 2, 2, SKColors.Blue));
+        commands.Add(DrawCommand.ForCircle(2, 2, 2, GfxColors.Blue));
 
         //Assert
         snapshot.Commands.Should().HaveCount(1);
@@ -52,7 +52,7 @@ public class DrawListSnapshotTests
     public void the_command_collection_is_read_only()
     {
         //Arrange
-        var snapshot = new DrawListSnapshot(new[] { DrawCommand.ForCircle(1, 1, 1, SKColors.Red) });
+        var snapshot = new DrawListSnapshot(new[] { DrawCommand.ForCircle(1, 1, 1, GfxColors.Red) });
 
         //Act
         var asArray = snapshot.Commands as IList<DrawCommand>;

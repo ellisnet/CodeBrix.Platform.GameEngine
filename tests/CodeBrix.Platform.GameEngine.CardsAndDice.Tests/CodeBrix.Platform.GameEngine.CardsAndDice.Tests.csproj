@@ -6,16 +6,28 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="xunit.v3" Version="4.0.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="SilverAssertions.ApacheLicenseForever" Version="1.0.335.145" />
-    <!-- The base SkiaSharp package carries Windows/macOS natives; Linux needs this explicit
-         native-assets package for the tests that rasterize the embedded SVG artwork. -->
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.153.1" />
+    <!-- The native libraries of CodeBrix.GraphicsCore. An application gets them from its
+         CodeBrix.Platform head; a test project has no head, so it references them itself, one
+         package per platform. -->
+    <PackageReference Include="CodeBrix.GraphicsCore.LinuxX64.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.LinuxArm64.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.LinuxRiscv64.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.MacOSArm64.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.MacOSX64.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.WindowsX64.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.WindowsArm64.ApacheLicenseForever" Version="1.0.365.278" />
+  </ItemGroup>
+
+  <!-- A font file for the tests that write card texts, so that they need no font of the computer. -->
+  <ItemGroup>
+    <None Include="..\..\samples\Spot.Brix\src\Spot.Brix.Core\assets\ArchitectsDaughter-Regular.ttf" Link="ArchitectsDaughter-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The Assets project is referenced directly as well: the library's own reference to it is

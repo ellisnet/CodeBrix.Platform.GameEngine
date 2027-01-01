@@ -5,7 +5,7 @@ using CodeBrix.Platform.GameEngine.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -167,7 +167,7 @@ public class TilesheetTests
 
     private static Tilesheet CreateSheet()
     {
-        var bitmap = new SKBitmap(SheetTilesPerRow * TileSizePx, SheetTilesPerRow * TileSizePx);
+        var bitmap = new GfxBitmap(SheetTilesPerRow * TileSizePx, SheetTilesPerRow * TileSizePx);
 
         return TilesheetFactory.FromBitmap("RegionIndex", bitmap);
     }

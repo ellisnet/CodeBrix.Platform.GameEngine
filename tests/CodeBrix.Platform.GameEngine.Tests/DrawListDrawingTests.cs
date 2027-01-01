@@ -12,7 +12,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Text;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -26,7 +26,7 @@ public class DrawListDrawingTests : IDisposable
 {
     private const int Size = 64;
 
-    private static readonly SKColor Background = SKColors.Black;
+    private static readonly GfxColor Background = GfxColors.Black;
 
     private readonly FakeRenderSurfaceAdapter _adapter = new();
     private readonly RenderSurfaceHost<BitmapBackbuffer> _host;
@@ -73,7 +73,7 @@ public class DrawListDrawingTests : IDisposable
         //Arrange
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Rectangle(32, 32, 20, 20, SKColors.Red);
+        list.Rectangle(32, 32, 20, 20, GfxColors.Red);
         list.Publish();
 
         //Act
@@ -83,25 +83,28 @@ public class DrawListDrawingTests : IDisposable
 
         //Assert
         beforeUpdate.Should().Be(Background);
-        afterUpdate.Should().Be(SKColors.Red);
+        afterUpdate.Should().Be(GfxColors.Red);
         drawing.Current.Should().BeSameAs(list.Published);
     }
 
     [Fact]
-    public void the_gpu_tier_paints_the_latest_published_snapshot()
+    public void the_gpu_tier_paints_the_snapshot_of_the_last_update_too()
     {
         //Arrange
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Rectangle(32, 32, 20, 20, SKColors.Red);
+        list.Rectangle(32, 32, 20, 20, GfxColors.Red);
         list.Publish();
         using var gpu = new GpuBackbuffer(Size, Size);
 
-        //Act - no Update: the UI thread reads the newest snapshot directly
-        var pixel = PixelAt(drawing, gpu, 32, 32);
+        //Act
+        var beforeUpdate = PixelAt(drawing, gpu, 32, 32);
+        Update(drawing);
+        var afterUpdate = PixelAt(drawing, gpu, 32, 32);
 
         //Assert
-        pixel.Should().Be(SKColors.Red);
+        beforeUpdate.Should().Be(Background);
+        afterUpdate.Should().Be(GfxColors.Red);
     }
 
     [Fact]
@@ -136,7 +139,7 @@ public class DrawListDrawingTests : IDisposable
         var layer = _scene.AddPixelLayer(400, 400);
         var list = new DrawList();
         var drawing = Track(new DrawListDrawing(_host, layer, new Rectangle(100, 100, Size, Size), list));
-        list.Rectangle(132, 132, 8, 8, SKColors.Red);
+        list.Rectangle(132, 132, 8, 8, GfxColors.Red);
         list.Publish();
         Update(drawing);
 
@@ -145,7 +148,7 @@ public class DrawListDrawingTests : IDisposable
         var corner = PixelAt(drawing, 4, 4);
 
         //Assert
-        center.Should().Be(SKColors.Red);
+        center.Should().Be(GfxColors.Red);
         corner.Should().Be(Background);
     }
 
@@ -155,7 +158,7 @@ public class DrawListDrawingTests : IDisposable
         //Arrange - bounds are 64 x 64, the destination 128 x 128 (a 2x camera zoom)
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Rectangle(16, 16, 8, 8, SKColors.Red);
+        list.Rectangle(16, 16, 8, 8, GfxColors.Red);
         list.Publish();
         Update(drawing);
         using var backbuffer = new BitmapBackbuffer(128, 128);
@@ -165,7 +168,7 @@ public class DrawListDrawingTests : IDisposable
         var outside = PixelAt(drawing, backbuffer, 16, 16, new RectangleF(0, 0, 128, 128));
 
         //Assert
-        scaled.Should().Be(SKColors.Red);
+        scaled.Should().Be(GfxColors.Red);
         outside.Should().Be(Background);
     }
 
@@ -175,7 +178,7 @@ public class DrawListDrawingTests : IDisposable
         //Arrange
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Rectangle(32, 32, 200, 200, SKColors.Red);
+        list.Rectangle(32, 32, 200, 200, GfxColors.Red);
         list.Publish();
         Update(drawing);
         using var backbuffer = new BitmapBackbuffer(Size, Size);
@@ -185,7 +188,7 @@ public class DrawListDrawingTests : IDisposable
         var outside = PixelAt(drawing, backbuffer, 48, 48, new RectangleF(0, 0, 32, 32));
 
         //Assert
-        inside.Should().Be(SKColors.Red);
+        inside.Should().Be(GfxColors.Red);
         outside.Should().Be(Background);
     }
 
@@ -193,9 +196,9 @@ public class DrawListDrawingTests : IDisposable
     public void an_image_keeps_its_aspect_inside_its_box_unless_stretched()
     {
         //Arrange - a 2:1 green picture in a 32 x 32 box centred at (32, 32): contained it spans y 24..40
-        using var bitmap = new SKBitmap(8, 4);
-        bitmap.Erase(SKColors.Lime);
-        using var image = SKImage.FromBitmap(bitmap);
+        using var bitmap = new GfxBitmap(8, 4);
+        bitmap.Erase(GfxColors.Lime);
+        using var image = GfxImage.FromBitmap(bitmap);
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
 
@@ -213,8 +216,8 @@ public class DrawListDrawingTests : IDisposable
 
         //Assert
         containedAbove.Should().Be(Background);
-        containedMiddle.Should().Be(SKColors.Lime);
-        stretchedAbove.Should().Be(SKColors.Lime);
+        containedMiddle.Should().Be(GfxColors.Lime);
+        stretchedAbove.Should().Be(GfxColors.Lime);
     }
 
     [Fact]
@@ -223,7 +226,7 @@ public class DrawListDrawingTests : IDisposable
         //Arrange - a 40 x 4 bar at the centre, turned 90 degrees, becomes a 4 x 40 bar
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Rectangle(32, 32, 40, 4, SKColors.Red, rotation: 90);
+        list.Rectangle(32, 32, 40, 4, GfxColors.Red, rotation: 90);
         list.Publish();
         Update(drawing);
 
@@ -232,7 +235,7 @@ public class DrawListDrawingTests : IDisposable
         var alongOldLength = PixelAt(drawing, 16, 32);
 
         //Assert
-        alongNewLength.Should().Be(SKColors.Red);
+        alongNewLength.Should().Be(GfxColors.Red);
         alongOldLength.Should().Be(Background);
     }
 
@@ -242,7 +245,7 @@ public class DrawListDrawingTests : IDisposable
         //Arrange
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Rectangle(32, 32, 20, 20, SKColors.White, alpha: 0.5);
+        list.Rectangle(32, 32, 20, 20, GfxColors.White, alpha: 0.5);
         list.Publish();
         Update(drawing);
 
@@ -259,7 +262,7 @@ public class DrawListDrawingTests : IDisposable
         //Arrange
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Circle(32, 32, 20, SKColors.Transparent, SKColors.Red, strokeWidth: 4);
+        list.Circle(32, 32, 20, GfxColors.Transparent, GfxColors.Red, strokeWidth: 4);
         list.Publish();
         Update(drawing);
 
@@ -279,7 +282,7 @@ public class DrawListDrawingTests : IDisposable
         var typeface = RegisterFont("draw-list-drawing-text");
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
-        list.Text("MMMM", 32, 32, "draw-list-drawing-text", 16, SKColors.White, SKTextAlign.Left);
+        list.Text("MMMM", 32, 32, "draw-list-drawing-text", 16, GfxColors.White, GfxTextAlign.Left);
         list.Publish();
         Update(drawing);
 
@@ -299,7 +302,7 @@ public class DrawListDrawingTests : IDisposable
         var list = new DrawList();
         var drawing = NewViewDrawing(list);
         for (var size = 1; size <= 100; size++)
-            list.Text("x", 32, 32, SKTypeface.Default, size, SKColors.White);
+            list.Text("x", 32, 32, GfxTypeface.Default, size, GfxColors.White);
         list.Publish();
         Update(drawing);
 
@@ -330,7 +333,7 @@ public class DrawListDrawingTests : IDisposable
     public void a_source_function_can_hand_over_a_snapshot_the_game_made_itself()
     {
         //Arrange
-        var own = new DrawListSnapshot(new[] { DrawCommand.ForRectangle(32, 32, 10, 10, SKColors.Blue) });
+        var own = new DrawListSnapshot(new[] { DrawCommand.ForRectangle(32, 32, 10, 10, GfxColors.Blue) });
         var drawing = Track(new DrawListDrawing(_host, _host.ViewManager.Views[0], new Rectangle(0, 0, Size, Size),
             () => own));
 
@@ -339,7 +342,7 @@ public class DrawListDrawingTests : IDisposable
         var pixel = PixelAt(drawing, 32, 32);
 
         //Assert
-        pixel.Should().Be(SKColors.Blue);
+        pixel.Should().Be(GfxColors.Blue);
     }
 
     [Fact]
@@ -386,27 +389,28 @@ public class DrawListDrawingTests : IDisposable
         drawing.Update(_tick);
     }
 
-    private static SKColor PixelAt(DrawListDrawing drawing, int x, int y)
+    private static GfxColor PixelAt(DrawListDrawing drawing, int x, int y)
     {
         using var backbuffer = new BitmapBackbuffer(Size, Size);
         return PixelAt(drawing, backbuffer, x, y, new RectangleF(0, 0, Size, Size));
     }
 
-    private static SKColor PixelAt(DrawListDrawing drawing, BackbufferBase backbuffer, int x, int y) =>
+    private static GfxColor PixelAt(DrawListDrawing drawing, BackbufferBase backbuffer, int x, int y) =>
         PixelAt(drawing, backbuffer, x, y, new RectangleF(0, 0, Size, Size));
 
-    private static SKColor PixelAt(DrawListDrawing drawing, BackbufferBase backbuffer, int x, int y, RectangleF destination)
+    private static GfxColor PixelAt(DrawListDrawing drawing, BackbufferBase backbuffer, int x, int y, RectangleF destination)
     {
         using var bitmap = Render(drawing, backbuffer, destination);
         return bitmap.GetPixel(x, y);
     }
 
-    private static SKBitmap Render(DrawListDrawing drawing, BackbufferBase backbuffer, RectangleF destination)
+    private static GfxBitmap Render(DrawListDrawing drawing, BackbufferBase backbuffer, RectangleF destination)
     {
         backbuffer.Canvas.Clear(Background);
         drawing.Draw(backbuffer, destination);
+        backbuffer.EndFrame();
         using var snapshot = backbuffer.Snapshot();
-        return SKBitmap.FromImage(snapshot);
+        return GfxBitmap.FromImage(snapshot);
     }
 
     private static (int Left, int Right) LitColumnsEitherSideOf(DrawListDrawing drawing, int anchorX)
@@ -438,15 +442,15 @@ public class DrawListDrawingTests : IDisposable
         return ((System.Collections.ICollection)field.GetValue(drawing)!).Count;
     }
 
-    private SKTypeface RegisterFont(string key)
+    private GfxTypeface RegisterFont(string key)
     {
         byte[]? bytes = null;
         try
         {
-            using var fontStream = SKTypeface.Default.OpenStream(out _);
+            using var fontStream = GfxTypeface.Default.OpenStream(out _);
             if (fontStream is not null && fontStream.Length > 0)
             {
-                using var data = SKData.Create(fontStream);
+                using var data = GfxData.Create(fontStream);
                 bytes = data?.ToArray();
             }
         }
@@ -467,7 +471,7 @@ public class DrawListDrawingTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(Size, Size) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

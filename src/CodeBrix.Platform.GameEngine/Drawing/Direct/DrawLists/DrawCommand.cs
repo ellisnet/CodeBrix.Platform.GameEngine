@@ -1,12 +1,12 @@
 using System;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not from Gondwana)
 
 /// <summary>
 /// One drawing instruction on a <see cref="DrawList"/>: an image, a rectangle, a circle or a line of text, with its
 /// position, size, rotation and opacity. A command holds only values and references to immutable Skia objects
-/// (the <see cref="SKImage"/> and <see cref="SKTypeface"/> were resolved when it was made), so a published list can
+/// (the <see cref="GfxImage"/> and <see cref="GfxTypeface"/> were resolved when it was made), so a published list can
 /// be drawn on another thread while the next one is being built.
 /// </summary>
 /// <remarks>
@@ -18,9 +18,9 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not
 public readonly struct DrawCommand
 {
     private DrawCommand(DrawCommandKind kind, float x, float y, float width, float height, float rotation, float alpha,
-        SKImage? image = null, DrawImageFit fit = DrawImageFit.Contain, SKColor color = default, SKColor strokeColor = default,
-        float strokeWidth = 0, float cornerRadius = 0, string? text = null, SKTypeface? typeface = null, float fontSize = 0,
-        SKTextAlign textAlign = SKTextAlign.Center)
+        GfxImage? image = null, DrawImageFit fit = DrawImageFit.Contain, GfxColor color = default, GfxColor strokeColor = default,
+        float strokeWidth = 0, float cornerRadius = 0, string? text = null, GfxTypeface? typeface = null, float fontSize = 0,
+        GfxTextAlign textAlign = GfxTextAlign.Center)
     {
         Kind = kind;
         X = x;
@@ -63,16 +63,16 @@ public readonly struct DrawCommand
     public float Alpha { get; }
 
     /// <summary>Gets the picture of an image command; <see langword="null"/> for the other kinds.</summary>
-    public SKImage? Image { get; }
+    public GfxImage? Image { get; }
 
     /// <summary>Gets how an image command fills its box.</summary>
     public DrawImageFit Fit { get; }
 
     /// <summary>Gets the fill color (rectangles, circles) or the text color. A fully transparent fill draws no fill.</summary>
-    public SKColor Color { get; }
+    public GfxColor Color { get; }
 
     /// <summary>Gets the outline color (rectangles, circles). A fully transparent color draws no outline.</summary>
-    public SKColor StrokeColor { get; }
+    public GfxColor StrokeColor { get; }
 
     /// <summary>Gets the outline width (rectangles, circles); 0 draws no outline.</summary>
     public float StrokeWidth { get; }
@@ -84,13 +84,13 @@ public readonly struct DrawCommand
     public string? Text { get; }
 
     /// <summary>Gets the typeface of a text command; <see langword="null"/> for the other kinds.</summary>
-    public SKTypeface? Typeface { get; }
+    public GfxTypeface? Typeface { get; }
 
     /// <summary>Gets the font size of a text command.</summary>
     public float FontSize { get; }
 
     /// <summary>Gets where <see cref="X"/> sits on a text line: its left edge, centre or right edge.</summary>
-    public SKTextAlign TextAlign { get; }
+    public GfxTextAlign TextAlign { get; }
 
     /// <summary>Creates an image command: a picture fitted into a box centred on a point.</summary>
     /// <param name="image">The picture. It stays owned by the caller and must outlive every list that uses it.</param>
@@ -103,7 +103,7 @@ public readonly struct DrawCommand
     /// <param name="fit">How the picture fills the box.</param>
     /// <returns>The command.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="image"/> is null.</exception>
-    public static DrawCommand ForImage(SKImage image, double x, double y, double width, double height, double rotation = 0,
+    public static DrawCommand ForImage(GfxImage image, double x, double y, double width, double height, double rotation = 0,
         double alpha = 1, DrawImageFit fit = DrawImageFit.Contain)
     {
         ArgumentNullException.ThrowIfNull(image);
@@ -116,15 +116,15 @@ public readonly struct DrawCommand
     /// <param name="y">The centre Y.</param>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
-    /// <param name="fill">The fill color; fully transparent (the default of <see cref="SKColor"/>) for no fill.</param>
+    /// <param name="fill">The fill color; fully transparent (the default of <see cref="GfxColor"/>) for no fill.</param>
     /// <param name="stroke">The outline color; fully transparent for no outline.</param>
     /// <param name="strokeWidth">The outline width; 0 for no outline.</param>
     /// <param name="cornerRadius">The corner radius.</param>
     /// <param name="alpha">Opacity, 0 to 1 (clamped).</param>
     /// <param name="rotation">Clockwise degrees about the centre.</param>
     /// <returns>The command.</returns>
-    public static DrawCommand ForRectangle(double x, double y, double width, double height, SKColor fill,
-        SKColor stroke = default, double strokeWidth = 0, double cornerRadius = 0, double alpha = 1, double rotation = 0) =>
+    public static DrawCommand ForRectangle(double x, double y, double width, double height, GfxColor fill,
+        GfxColor stroke = default, double strokeWidth = 0, double cornerRadius = 0, double alpha = 1, double rotation = 0) =>
         new(DrawCommandKind.Rectangle, (float)x, (float)y, (float)width, (float)height, (float)rotation, Clamp01(alpha),
             color: fill, strokeColor: stroke, strokeWidth: (float)Math.Max(0, strokeWidth),
             cornerRadius: (float)Math.Max(0, cornerRadius));
@@ -138,7 +138,7 @@ public readonly struct DrawCommand
     /// <param name="strokeWidth">The outline width; 0 for no outline.</param>
     /// <param name="alpha">Opacity, 0 to 1 (clamped).</param>
     /// <returns>The command.</returns>
-    public static DrawCommand ForCircle(double x, double y, double radius, SKColor fill, SKColor stroke = default,
+    public static DrawCommand ForCircle(double x, double y, double radius, GfxColor fill, GfxColor stroke = default,
         double strokeWidth = 0, double alpha = 1)
     {
         var diameter = (float)Math.Max(0, radius * 2);
@@ -158,8 +158,8 @@ public readonly struct DrawCommand
     /// <param name="rotation">Clockwise degrees about the anchor point.</param>
     /// <returns>The command.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="typeface"/> is null.</exception>
-    public static DrawCommand ForText(string? text, double x, double y, SKTypeface typeface, double size, SKColor color,
-        SKTextAlign align = SKTextAlign.Center, double alpha = 1, double rotation = 0)
+    public static DrawCommand ForText(string? text, double x, double y, GfxTypeface typeface, double size, GfxColor color,
+        GfxTextAlign align = GfxTextAlign.Center, double alpha = 1, double rotation = 0)
     {
         ArgumentNullException.ThrowIfNull(typeface);
         return new DrawCommand(DrawCommandKind.Text, (float)x, (float)y, 0, 0, (float)rotation, Clamp01(alpha),

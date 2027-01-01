@@ -263,7 +263,7 @@ public abstract class SoftwareRenderedGameHostBase : IDisposable, IWindowLifecyc
     /// controllers. The default does nothing.
     /// </summary>
     /// <remarks>
-    /// With the <c>CodeBrix.Platform.GameEngine.Sdl2</c> package referenced, that is one call:
+    /// That is one call (namespace <c>CodeBrix.Platform.GameEngine.Host.Input.Gamepad</c>):
     /// <code>
     /// protected override void ConfigureGamepads()
     ///     => _gamepads = Engine.Instance.InitializeSdlGamepadManager();

@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -128,7 +128,7 @@ public class CollisionProfileTests : IDisposable
     {
         //Arrange - the layer has no scene yet, so the profile name is only retained.
         var layer = new SceneLayer(columnCount: 1, rowCount: 1, width: 16, height: 16);
-        var bitmap = new SKBitmap(16, 16);
+        var bitmap = new GfxBitmap(16, 16);
         using var tilesheet = TilesheetFactory.FromBitmap("DeferredProfile", bitmap);
         tilesheet.DefaultRegion.TileSize = new Size(16, 16);
 
@@ -157,7 +157,7 @@ public class CollisionProfileTests : IDisposable
     {
         //Arrange
         var layer = new SceneLayer(columnCount: 1, rowCount: 1, width: 16, height: 16);
-        var bitmap = new SKBitmap(16, 16);
+        var bitmap = new GfxBitmap(16, 16);
         using var tilesheet = TilesheetFactory.FromBitmap("NullEntryProfile", bitmap);
         tilesheet.DefaultRegion.TileSize = new Size(16, 16);
 

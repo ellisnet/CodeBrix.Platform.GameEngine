@@ -6,7 +6,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,7 +25,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.Particles; //was previousl
 /// <para>
 /// The particle system maintains a pool of particles that are updated and rendered
 /// each frame. Particles have a position, velocity, life span, size, and color.
-/// The system uses SkiaSharp to draw either simple circles or textured sprites.
+/// The system uses Skia to draw either simple circles or textured sprites.
 /// </para>
 /// <para>
 /// Emission is controlled through one or more <see cref="ParticleEmitter"/> instances.
@@ -35,7 +35,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.Particles; //was previousl
 /// </para>
 /// <para>
 /// Internally, the particle pool is compacted each update to avoid GC churn.
-/// Rendering uses Skia's <see cref="SKBlendMode.Plus"/> for additive blending,
+/// Rendering uses Skia's <see cref="GfxBlendMode.Plus"/> for additive blending,
 /// making it suitable for "glowy" effects such as fire, sparks, and magical auras.
 /// </para>
 /// </remarks>
@@ -57,7 +57,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.Particles; //was previousl
 ///     VelocityRangeX = (-150f, 150f),
 ///     VelocityRangeY = (-300f, -200f),
 ///     SizeRange = (2f, 4f),
-///     Color = SKColors.OrangeRed
+///     Color = GfxColors.OrangeRed
 /// };
 ///
 /// // Create a smoke emitter
@@ -69,7 +69,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.Particles; //was previousl
 ///     VelocityRangeX = (-40f, 40f),
 ///     VelocityRangeY = (-120f, -60f),
 ///     SizeRange = (8f, 16f),
-///     Color = new SKColor(80, 80, 80, 200)
+///     Color = new GfxColor(80, 80, 80, 200)
 /// };
 ///
 /// // Register emitters
@@ -82,24 +82,15 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
 {
     private readonly Particle[] _particles;
     private readonly Random _rng = new();
-    private readonly SKPaint _paint = new() { IsAntialias = true };
+    private readonly GfxPaint _paint = new() { IsAntialias = true };
     private int _alive;
+
+    // Everything the particles cover after the last update, in the coordinates of the bounds.
+    private RectangleF _particleBounds;
     private long _particlesLastTick = 0;
 
-    //The GPU tier paints on the UI thread while the engine thread integrates and compacts _particles in place.
-    //  Once the UI thread has painted this surface, every Update copies the live particles into _published under
-    //  _publishLock; the UI thread copies that into _painting under the same lock and paints its own copy. Both
-    //  buffers are made on the first GPU-tier paint, so the CPU tier (which paints _particles on the engine
-    //  thread, as before) never pays for them.
-    private readonly object _publishLock = new();
-    private volatile bool _paintedOnUiThread;
-    private Particle[]? _published;
-    private int _publishedCount;
-    private Particle[]? _painting;
-    private int _paintingCount;
-
     // If you want textured particles, supply a tilesheet frame and draw bitmap quads instead of circles.
-    private readonly SKBitmap? _particleSprite;
+    private readonly GfxBitmap? _particleSprite;
 
     /// <summary>
     /// Collection of particle emitters this system updates and renders.
@@ -156,7 +147,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     /// without touching individual emitters.  
     /// </para>
     /// <para>
-    /// Defaults to <see cref="SKColors.White"/>, which leaves particles
+    /// Defaults to <see cref="GfxColors.White"/>, which leaves particles
     /// unchanged. Setting alpha here provides an additional global fade,
     /// stacked with per-particle fading.
     /// </para>
@@ -168,14 +159,14 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     /// var particles = new DirectParticles(renderHost, viewportBounds);
     ///
     /// // Render all particles with a blue tint
-    /// particles.GlobalColorTint = new SKColor(128, 160, 255, 255);
+    /// particles.GlobalColorTint = new GfxColor(128, 160, 255, 255);
     ///
     /// // Fade entire system to transparent over time
     /// particles.GlobalColorTint = particles.GlobalColorTint.WithAlpha(
     ///     (byte)MathF.Max(0, particles.GlobalColorTint.Alpha - 200 * deltaTime));
     /// </code>
     /// </example>
-    public SKColor GlobalColorTint { get; set; } = SKColors.White;
+    public GfxColor GlobalColorTint { get; set; } = GfxColors.White;
 
     /// <summary>
     /// Gets or sets the horizontal component of gravity, measured in pixels per second squared.
@@ -208,7 +199,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
                            Rectangle? worldBounds,
                            string? nickname = null,
                            int maxParticles = 2000,
-                           SKBitmap? particleSprite = null)
+                           GfxBitmap? particleSprite = null)
         : base(renderSurfaceHost, mode, sceneLayer, view, screenBounds, worldBounds, nickname)
     {
         _particles = ArrayPool<Particle>.Shared.Rent(maxParticles);
@@ -230,7 +221,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
                            Rectangle? worldBounds,
                            string? nickname = null,
                            int maxParticles = 2000,
-                           SKBitmap? particleSprite = null)
+                           GfxBitmap? particleSprite = null)
         : this(renderSurfaceHost,
                DirectDrawingMode.SceneLayer,
                sceneLayer,
@@ -256,7 +247,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
                             Rectangle? screenBounds,
                             string? nickname = null,
                             int maxParticles = 2000,
-                            SKBitmap? particleSprite = null)
+                            GfxBitmap? particleSprite = null)
         : this(renderSurfaceHost,
               DirectDrawingMode.View,
               null,
@@ -281,7 +272,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     ///     LifeRange = (0.3f, 0.7f),
     ///     VelocityRangeX = (-600f, 600f),
     ///     VelocityRangeY = (-600f, 600f),
-    ///     SizeRange = (3f, 6f), Color = SKColors.OrangeRed
+    ///     SizeRange = (3f, 6f), Color = GfxColors.OrangeRed
     /// };
     /// particles.Burst(boom, 150);
     /// </code>
@@ -393,9 +384,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
                 _particles[write++] = p;
         }
         _alive = write;
-
-        if (_paintedOnUiThread)
-            PublishForUiThreadPainting();
+        _particleBounds = MeasureParticles();
 
         ForceRefresh();
 
@@ -409,12 +398,7 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     /// <para>
     /// Draws each particle as either a Skia circle or a textured quad (if a sprite
     /// is provided). Alpha fades with age. Uses additive blending
-    /// (<see cref="SkiaSharp.SKBlendMode.Plus"/>) by default for bright/glowy effects.
-    /// </para>
-    /// <para>
-    /// On the CPU tier (engine thread) the live particles are drawn; on the GPU tier (UI thread) a copy taken at
-    /// the end of the last <see cref="Update"/> is drawn, so a frame never mixes two steps. The first GPU-tier
-    /// frame draws no particles, because copies are only taken once the surface has been painted there.
+    /// (<see cref="CodeBrix.GraphicsCore.Skia.GfxBlendMode.Plus"/>) by default for bright/glowy effects.
     /// </para>
     /// <para>
     /// Do not call this directly. Once the system is registered with
@@ -450,23 +434,11 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
         // Usually uniform; if not, pick one (or average) for size scaling
         float sSize = (sx + sy) * 0.5f;
 
-        if (backbuffer.IsGlThreadRendered)
-        {
-            _paintedOnUiThread = true;
-
-            int count = TakePublishedForPainting();
-
-            for (int i = 0; i < count; i++)
-                DrawParticle(canvas, in _painting![i], srcBounds, destRectScreen, sx, sy, sSize);
-
-            return;
-        }
-
         for (int i = 0; i < _alive; i++)
             DrawParticle(canvas, in _particles[i], srcBounds, destRectScreen, sx, sy, sSize);
     }
 
-    private void DrawParticle(SKCanvas canvas, in Particle p, Rectangle srcBounds, RectangleF destRectScreen,
+    private void DrawParticle(GfxCanvas canvas, in Particle p, Rectangle srcBounds, RectangleF destRectScreen,
                               float sx, float sy, float sSize)
     {
         // blend mode
@@ -494,51 +466,68 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
         else
         {
             float s = p.Size * sSize;
-            var dst = new SKRect(x - s * 0.5f, y - s * 0.5f,
+            var dst = new GfxRect(x - s * 0.5f, y - s * 0.5f,
                                  x + s * 0.5f, y + s * 0.5f);
 
             canvas.Save();
             canvas.RotateDegrees(p.Rotation, x, y);
-            canvas.DrawBitmap(p.ParticleSprite, dst, SKSamplingOptions.Default, _paint);
+            canvas.DrawBitmap(p.ParticleSprite, dst, GfxSamplingOptions.Default, _paint);
             canvas.Restore();
         }
     }
 
-    //Engine thread: copies the live particles for the UI thread
-    private void PublishForUiThreadPainting()
+    // The largest extent of a particle, whatever its shape, age and rotation: a circle grows to one and a
+    // half times its size.
+    private RectangleF MeasureParticles()
     {
-        lock (_publishLock)
+        if (_alive == 0)
+            return RectangleF.Empty;
+
+        float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+
+        for (int i = 0; i < _alive; i++)
         {
-            _published ??= new Particle[_particles.Length];
+            ref readonly var p = ref _particles[i];
+            float extent = p.Size * 1.5f;
 
-            int count = _alive;
-            Array.Copy(_particles, _published, count);
-
-            if (_publishedCount > count)
-                Array.Clear(_published, count, _publishedCount - count);
-
-            _publishedCount = count;
+            left = MathF.Min(left, p.X - extent);
+            top = MathF.Min(top, p.Y - extent);
+            right = MathF.Max(right, p.X + extent);
+            bottom = MathF.Max(bottom, p.Y + extent);
         }
+
+        return RectangleF.FromLTRB(left, top, right, bottom);
     }
 
-    //UI thread: takes a private copy of the last published particles and returns how many there are
-    private int TakePublishedForPainting()
+    //CodeBrix (not from Gondwana)
+    /// <inheritdoc />
+    internal override bool PaintsOutsideBounds =>
+        !_particleBounds.IsEmpty
+        && !((RectangleF)(Mode == DirectDrawingMode.SceneLayer ? WorldBounds : ScreenBounds)).Contains(_particleBounds);
+
+    //CodeBrix (not from Gondwana)
+    /// <summary>
+    /// Adds the particles that have left the rectangle and are not culled yet.
+    /// </summary>
+    /// <param name="destRectScreen">The destination rectangle, in screen pixels.</param>
+    /// <returns>The rectangle with all particles.</returns>
+    internal override RectangleF GetPaintedBounds(RectangleF destRectScreen)
     {
-        lock (_publishLock)
-        {
-            _painting ??= new Particle[_particles.Length];
+        Rectangle bounds = Mode == DirectDrawingMode.SceneLayer ? WorldBounds : ScreenBounds;
 
-            int count = _publishedCount;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+            return destRectScreen;
 
-            if (count > 0)
-                Array.Copy(_published!, _painting, count);
+        float scaleX = destRectScreen.Width / bounds.Width;
+        float scaleY = destRectScreen.Height / bounds.Height;
 
-            if (_paintingCount > count)
-                Array.Clear(_painting, count, _paintingCount - count);
-
-            _paintingCount = count;
-            return count;
-        }
+        return RectangleF.Union(
+            destRectScreen,
+            RectangleF.FromLTRB(
+                destRectScreen.Left + ((_particleBounds.Left - bounds.Left) * scaleX) - 1f,
+                destRectScreen.Top + ((_particleBounds.Top - bounds.Top) * scaleY) - 1f,
+                destRectScreen.Left + ((_particleBounds.Right - bounds.Left) * scaleX) + 1f,
+                destRectScreen.Top + ((_particleBounds.Bottom - bounds.Top) * scaleY) + 1f));
     }
 
     private void EmitFrom(ParticleEmitter em, int count)
@@ -674,13 +663,13 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     // Fast, branch-free tint (multiplies RGB by tint).
     // Alpha combines the particle's base alpha, life fade, and tint alpha.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private SKColor ApplyTint(SKColor c, byte lifeAlpha, SKColor tint)
+    private GfxColor ApplyTint(GfxColor c, byte lifeAlpha, GfxColor tint)
     {
         int r = (c.Red * tint.Red) / 255;
         int g = (c.Green * tint.Green) / 255;
         int b = (c.Blue * tint.Blue) / 255;
         int a = (c.Alpha * lifeAlpha * tint.Alpha) / (255 * 255);
 
-        return new SKColor((byte)r, (byte)g, (byte)b, (byte)a);
+        return new GfxColor((byte)r, (byte)g, (byte)b, (byte)a);
     }
 }

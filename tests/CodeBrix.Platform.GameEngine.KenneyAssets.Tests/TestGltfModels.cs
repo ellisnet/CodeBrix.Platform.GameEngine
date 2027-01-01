@@ -7,7 +7,7 @@ using CodeBrix.Graphics3D.Gltf2.Materials;
 using CodeBrix.Graphics3D.Gltf2.Scenes;
 using CodeBrix.Graphics3D.Gltf2.Schema2;
 using CodeBrix.Platform.GameEngine.Assets.Models;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
 
@@ -247,7 +247,7 @@ internal static class TestGltfModels
     /// <param name="bitmap">The rendered bitmap.</param>
     /// <param name="alphaThreshold">The alpha at or above which a pixel counts as drawn.</param>
     /// <returns>The measurements.</returns>
-    public static RenderedFrameStats Measure(SKBitmap bitmap, byte alphaThreshold = 16)
+    public static RenderedFrameStats Measure(GfxBitmap bitmap, byte alphaThreshold = 16)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
 
@@ -264,7 +264,7 @@ internal static class TestGltfModels
         {
             for (int x = 0; x < bitmap.Width; x++)
             {
-                SKColor color = bitmap.GetPixel(x, y);
+                GfxColor color = bitmap.GetPixel(x, y);
                 if (color.Alpha < alphaThreshold) { continue; }
 
                 covered++;
@@ -301,7 +301,7 @@ internal static class TestGltfModels
     /// <param name="alphaThreshold">The alpha at or above which a pixel counts as drawn.</param>
     /// <returns>The fraction of pixels whose drawn-or-not state agrees, from <c>0</c> to <c>1</c>.</returns>
     public static double MirroredCoverageAgreement(
-        SKBitmap left, SKBitmap right, byte alphaThreshold = 16)
+        GfxBitmap left, GfxBitmap right, byte alphaThreshold = 16)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);

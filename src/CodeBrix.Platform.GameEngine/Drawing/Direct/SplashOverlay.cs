@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Timers;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 using EngineTimer = CodeBrix.Platform.GameEngine.Timers.Timer;
 
@@ -248,7 +248,7 @@ public sealed class SplashOverlay : DirectComposite
             return null;
         }
 
-        SKImage? sourceImage = DecodeImage(imageStream);
+        GfxImage? sourceImage = DecodeImage(imageStream);
 
         if (sourceImage is null)
             return null;
@@ -289,11 +289,11 @@ public sealed class SplashOverlay : DirectComposite
                                  overlayNickname);
     }
 
-    private static SKImage? DecodeImage(Stream imageStream)
+    private static GfxImage? DecodeImage(Stream imageStream)
     {
         try
         {
-            using SKBitmap? bitmap = SKBitmap.Decode(imageStream);
+            using GfxBitmap? bitmap = GfxBitmap.Decode(imageStream);
 
             if (bitmap is null)
             {
@@ -301,7 +301,7 @@ public sealed class SplashOverlay : DirectComposite
                 return null;
             }
 
-            SKImage? image = SKImage.FromBitmap(bitmap);
+            GfxImage? image = GfxImage.FromBitmap(bitmap);
 
             if (image is null)
                 Logger.LogWarning("No splash overlay was created: the decoded splash image could not be prepared for drawing.");

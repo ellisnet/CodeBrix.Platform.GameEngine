@@ -6,7 +6,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -51,11 +51,11 @@ public class DirectImageTests : IDisposable
         return host;
     }
 
-    private static SKImage NewImage()
+    private static GfxImage NewImage()
     {
-        using var bitmap = new SKBitmap(8, 8);
-        bitmap.Erase(new SKColor(10, 20, 30, 255));
-        return SKImage.FromBitmap(bitmap);
+        using var bitmap = new GfxBitmap(8, 8);
+        bitmap.Erase(new GfxColor(10, 20, 30, 255));
+        return GfxImage.FromBitmap(bitmap);
     }
 
     private static IntPtr PaintHandleOf(DirectImage image)
@@ -64,7 +64,7 @@ public class DirectImageTests : IDisposable
             "_paint",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-        var paint = (SKPaint)field.GetValue(image)!;
+        var paint = (GfxPaint)field.GetValue(image)!;
         return paint.Handle;
     }
 
@@ -118,7 +118,7 @@ public class DirectImageTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(64, 64) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

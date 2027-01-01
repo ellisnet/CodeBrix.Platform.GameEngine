@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Text;
 using System.Threading;
 using CodeBrix.Platform.GameEngine;
@@ -7,24 +8,25 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Host.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using static CodeBrix.Platform.GameEngine.Drawing.Direct.TextBlock;
 
 namespace GpuRender.Game;
 
 /// <summary>
-/// The GpuRender demo: the GpuRendering-OpenGL (GPU) showcase and the GPU-first counterpart to the SoftRender
+/// The GpuRender demo: the GpuRendering (GPU) showcase and the GPU-first counterpart to the SoftRender
 /// sample. Where SoftRender computes every pixel on the CPU into a fixed 320x200 framebuffer,
 /// GpuRender draws a resolution-independent shader scene — the <see cref="PlasmaBackdrop"/>
 /// (SkSL plasma + starfield) — that the GPU rasterises at the full window size through the
-/// engine's <see cref="CodeBrixPlatformGpuRenderSurfaceAdapter"/> (offscreen OpenGL/GLES + one
-/// readback per frame). A stats overlay shows the live cycle and GPU frame rates; clicking
-/// anywhere toggles the global engine pause, which also demonstrates the GpuRendering-OpenGL pause-overlay
+/// engine's <see cref="CodeBrixPlatformGpuRenderSurfaceAdapter"/> (on the window's own
+/// graphics device, without a readback). A stats overlay shows the live cycle and GPU frame rates; clicking
+/// anywhere toggles the global engine pause, which also demonstrates the GpuRendering pause-overlay
 /// frame and <see cref="Engine.LastFrameBeforePause"/> capture.
 /// </summary>
 public sealed class GpuRenderGame
 {
     private readonly GameSurfaceCanvas _canvas;
+    private readonly GfxTypeface _font;
 
     private RenderSurfaceHost<BackbufferBase> _renderSurface;
     private PlasmaBackdrop _backdrop;
@@ -36,9 +38,12 @@ public sealed class GpuRenderGame
     /// Initializes a new instance of the <see cref="GpuRenderGame"/> class.
     /// </summary>
     /// <param name="canvas">The render surface to draw into.</param>
-    public GpuRenderGame(GameSurfaceCanvas canvas)
+    /// <param name="fontPath">The font file for everything the game writes.</param>
+    public GpuRenderGame(GameSurfaceCanvas canvas, string fontPath)
     {
         _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
+        _font = GfxTypeface.FromFile(fontPath)
+            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
     }
 
     /// <summary>
@@ -68,9 +73,9 @@ public sealed class GpuRenderGame
 
         _statsText = new TextBlock(_renderSurface, view,
                 new Rectangle(16, 12, Math.Max(200, _renderSurface.Backbuffer.Width - 32), 170), null)
-            .SetFont(SKTypeface.FromFamilyName("Open Sans"), 15f, minSize: 12f)
+            .SetFont(_font, 15f, minSize: 12f)
             .SetColors(Color.White, Color.Transparent)
-            .SetAlignment(SKTextAlign.Left, VerticalAlign.Top)
+            .SetAlignment(GfxTextAlign.Left, VerticalAlign.Top)
             .EnableWrapping()
             .SetMaxLines(9)
             .UseShadow()
@@ -100,7 +105,8 @@ public sealed class GpuRenderGame
         Engine.Instance.Resumed -= OnEngineResumed;
         if (_renderSurface is not null)
             _renderSurface.RenderSurfaceAdapter.Resized -= OnAdapterResized;
-        Engine.Instance.Stop();
+        Engine.Instance.StopAndWait();
+        _font.Dispose();
     }
 
     private void OnAdapterResized(RenderSurfaceAdapterResizedEventArgs args)
@@ -122,7 +128,7 @@ public sealed class GpuRenderGame
         string tier = adapter is CodeBrixPlatformGpuRenderSurfaceAdapter gpu
             ? gpu.IsGpuInitialized switch
             {
-                true => "B (GPU: offscreen GL + readback)",
+                true => "B (GPU: drawn straight on the window)",
                 false => "B requested, GPU unavailable -> CPU fallback",
                 null => "B (GPU initializing...)",
             }
@@ -138,7 +144,7 @@ public sealed class GpuRenderGame
 
     // Engine thread, after the pause snapshot was captured and the loops are quiescent — the
     // sanctioned place to build a pause screen. The engine renders (CpuRendering) or requests from the
-    // adapter (GpuRendering-OpenGL) one final frame after this handler returns, which makes the overlay visible.
+    // adapter (GpuRendering) one final frame after this handler returns, which makes the overlay visible.
     private void OnEnginePaused()
     {
         var bounds = GameArea();
@@ -150,15 +156,15 @@ public sealed class GpuRenderGame
         _pausedDimmer.ZOrder = 90;
 
         _pausedText = new TextBlock(_renderSurface, view, bounds, null)
-            .SetFont(SKTypeface.FromFamilyName("Open Sans"), 44f, minSize: 20f)
+            .SetFont(_font, 44f, minSize: 20f)
             .SetColors(Color.White, Color.Transparent)
-            .SetAlignment(SKTextAlign.Center, VerticalAlign.Center)
+            .SetAlignment(GfxTextAlign.Center, VerticalAlign.Center)
             .UseShadow()
             .SetShadow(3, 3, 255, 4.0f);
         _pausedText.SetText("PAUSED — click to resume");
         _pausedText.ZOrder = 100;
 
-        // Log the pause capture so the GpuRendering-OpenGL snapshot path is verifiable from the console alone
+        // Log the pause capture so the GpuRendering snapshot path is verifiable from the console alone
         // (the capture happens before this event, per the engine's pause contract).
         var snapshot = Engine.Instance.LastFrameBeforePause;
         Console.WriteLine(snapshot is null

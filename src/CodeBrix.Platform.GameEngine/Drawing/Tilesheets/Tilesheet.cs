@@ -1,10 +1,10 @@
 using System.Drawing;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Assets;
 using CodeBrix.Platform.GameEngine.Assets.Providers;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,12 +40,12 @@ public sealed class Tilesheet : IDisposable
     /// Initializes a new instance of the <see cref="Tilesheet"/> class with the specified name and bitmap.
     /// </summary>
     /// <param name="name">The name to assign to this tilesheet.</param>
-    /// <param name="bitmap">The SkiaSharp bitmap containing the tilesheet image.</param>
+    /// <param name="bitmap">The bitmap containing the tilesheet image.</param>
     /// <param name="addDefaultRegion">If true, adds a default region covering the entire bitmap. Defaults to true.</param>
-    internal Tilesheet(string name, SKBitmap bitmap, bool addDefaultRegion = true)
+    internal Tilesheet(string name, GfxBitmap bitmap, bool addDefaultRegion = true)
     {
         Name = name;
-        SkBitmap = bitmap ?? throw new ArgumentNullException(nameof(bitmap));
+        GfxBitmap = bitmap ?? throw new ArgumentNullException(nameof(bitmap));
 
         if (addDefaultRegion)
             AddDefaultRegion();
@@ -59,7 +59,7 @@ public sealed class Tilesheet : IDisposable
     /// <param name="addDefaultRegion">If true, adds a default region covering the entire bitmap. Defaults to true.</param>
     /// <exception cref="ArgumentException">Thrown when the stream contains invalid image data.</exception>
     internal Tilesheet(string name, Stream stream, bool addDefaultRegion = true)
-        : this(name, SKBitmap.Decode(stream) ?? throw new ArgumentException("Invalid image stream."), addDefaultRegion) { }
+        : this(name, GfxBitmap.Decode(stream) ?? throw new ArgumentException("Invalid image stream."), addDefaultRegion) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Tilesheet"/> class by loading an image from a file.
@@ -69,7 +69,7 @@ public sealed class Tilesheet : IDisposable
     /// <param name="addDefaultRegion">If true, adds a default region covering the entire bitmap. Defaults to true.</param>
     /// <exception cref="ArgumentException">Thrown when the file is not a valid image.</exception>
     internal Tilesheet(string name, string file, bool addDefaultRegion = true)
-        : this(name, SKBitmap.Decode(file) ?? throw new ArgumentException($"Invalid image file: {file}"), addDefaultRegion)
+        : this(name, GfxBitmap.Decode(file) ?? throw new ArgumentException($"Invalid image file: {file}"), addDefaultRegion)
     {
         ImageFilePath = file;
     }
@@ -99,7 +99,7 @@ public sealed class Tilesheet : IDisposable
                 "The asset entry does not exist or returned a null data stream."
             );
 
-        SkBitmap = SKBitmap.Decode(assetStream)
+        GfxBitmap = GfxBitmap.Decode(assetStream)
             ?? throw new ArgumentException(
                 $"Failed to decode tilesheet bitmap from asset '{entryName}' in AssetsFile '{resFile.FilePath}'. " +
                 "The asset data is corrupt or not a supported image format."
@@ -116,7 +116,7 @@ public sealed class Tilesheet : IDisposable
     /// and loading a new image from a file.
     /// </summary>
     /// <remarks>
-    /// Region-level and per-frame collision adjustments are copied along with the region layout.
+    /// Collision and navigation settings of regions and frames are copied along with the region layout.
     /// </remarks>
     /// <param name="baseSheet">The tilesheet whose settings should be copied.</param>
     /// <param name="name">The name to assign to this tilesheet.</param>
@@ -128,7 +128,7 @@ public sealed class Tilesheet : IDisposable
 
         Name = name;
 
-        SkBitmap = SKBitmap.Decode(file)
+        GfxBitmap = GfxBitmap.Decode(file)
             ?? throw new ArgumentException($"Invalid image file: {file}");
 
         ImageFilePath = file;
@@ -147,6 +147,8 @@ public sealed class Tilesheet : IDisposable
                 region.CollisionAdjust,
                 region.CollisionType);
 
+            copiedRegion.Navigation = region.Navigation;
+
             for (int y = 0; y < region.Rows; y++)
             {
                 for (int x = 0; x < region.Columns; x++)
@@ -156,6 +158,9 @@ public sealed class Tilesheet : IDisposable
 
                     if (region.TryGetFrameCollisionTypeOverride(x, y, out var frameCollisionType))
                         copiedRegion.SetFrameCollisionType(x, y, frameCollisionType);
+
+                    if (region.GetFrameNavigationOverride(x, y) is { } frameNavigation)
+                        copiedRegion.SetFrameNavigation(x, y, frameNavigation);
                 }
             }
         }
@@ -164,16 +169,16 @@ public sealed class Tilesheet : IDisposable
     #endregion ctors
 
     /// <summary>
-    /// Gets the SkiaSharp bitmap containing the tilesheet image.
+    /// Gets the bitmap containing the tilesheet image.
     /// This may be a modified version if alpha masking or premultiplication has been applied.
     /// </summary>
-    public SKBitmap SkBitmap { get; private set; } = null!;
+    public GfxBitmap GfxBitmap { get; private set; } = null!;
 
     /// <summary>
-    /// Gets the original SkiaSharp bitmap before any alpha masking or premultiplication was applied.
+    /// Gets the original bitmap before any alpha masking or premultiplication was applied.
     /// Returns <see langword="null"/> if no modifications have been made.
     /// </summary>
-    public SKBitmap? SkBitmapOriginal { get; private set; } = null;
+    public GfxBitmap? GfxBitmapOriginal { get; private set; } = null;
 
     /// <summary>
     /// Gets or sets the name of this tilesheet.
@@ -213,7 +218,7 @@ public sealed class Tilesheet : IDisposable
     /// Gets the color used for alpha masking, if <see cref="ApplyMask"/> has been called.
     /// Returns <see langword="null"/> if no mask has been applied.
     /// </summary>
-    public SKColor? MaskColor { get; private set; } = null;
+    public GfxColor? MaskColor { get; private set; } = null;
 
     /// <summary>
     /// Gets the tolerance value used when applying the alpha mask.
@@ -374,12 +379,12 @@ public sealed class Tilesheet : IDisposable
     /// <param name="maskColor">The color to treat as transparent. If <see langword="null"/>, defaults to white.</param>
     /// <param name="tolerance">The tolerance for color matching (0-255). Lower values require closer matches.</param>
     /// <exception cref="ArgumentException">Thrown when the bitmap is null or empty.</exception>
-    public void ApplyMask(SKColor? maskColor = null, byte tolerance = 5)
+    public void ApplyMask(GfxColor? maskColor = null, byte tolerance = 5)
     {
-        if (SkBitmap == null || SkBitmap.IsEmpty)
+        if (GfxBitmap == null || GfxBitmap.IsEmpty)
             throw new ArgumentException("Invalid bitmap.");
 
-        var targetColor = maskColor ?? SKColors.White;
+        var targetColor = maskColor ?? GfxColors.White;
 
         MaskColor = targetColor;
         MaskTolerance = tolerance;
@@ -388,52 +393,52 @@ public sealed class Tilesheet : IDisposable
         ClearTileCache();
 
         // ensure the bitmap actually supports alpha
-        if (SkBitmap.Info.AlphaType == SKAlphaType.Opaque)
+        if (GfxBitmap.Info.AlphaType == GfxAlphaType.Opaque)
         {
-            var info = new SKImageInfo(
-                SkBitmap.Width,
-                SkBitmap.Height,
-                SkBitmap.Info.ColorType,
-                SKAlphaType.Premul
+            var info = new GfxImageInfo(
+                GfxBitmap.Width,
+                GfxBitmap.Height,
+                GfxBitmap.Info.ColorType,
+                GfxAlphaType.Premul
             );
 
-            var withAlpha = new SKBitmap(info);
-            using (var canvas = new SKCanvas(withAlpha))
+            var withAlpha = new GfxBitmap(info);
+            using (var canvas = new GfxCanvas(withAlpha))
             {
-                canvas.DrawBitmap(SkBitmap, 0, 0, SKSamplingOptions.Default);
+                canvas.DrawBitmap(GfxBitmap, 0, 0, GfxSamplingOptions.Default);
             }
 
-            SkBitmap.Dispose();
-            SkBitmap = withAlpha;
+            GfxBitmap.Dispose();
+            GfxBitmap = withAlpha;
         }
 
-        SkBitmapOriginal?.Dispose();
-        SkBitmapOriginal = SkBitmap.Copy();
+        GfxBitmapOriginal?.Dispose();
+        GfxBitmapOriginal = GfxBitmap.Copy();
 
-        SkBitmap.ApplyAlphaMask(targetColor, tolerance);
-        SkBitmap = SkBitmap.PremultiplyAlpha();
+        GfxBitmap.ApplyAlphaMask(targetColor, tolerance);
+        GfxBitmap = GfxBitmap.PremultiplyAlpha();
 
         BuildTileCache();
     }
 
     /// <summary>
     /// Premultiplies the alpha channel of the bitmap, improving rendering performance and quality.
-    /// Preserves the original bitmap in <see cref="SkBitmapOriginal"/> before applying the operation.
+    /// Preserves the original bitmap in <see cref="GfxBitmapOriginal"/> before applying the operation.
     /// </summary>
     /// <exception cref="ArgumentException">Thrown when the bitmap is null or empty.</exception>
     public void ApplyPremultiplyAlpha()
     {
-        if (SkBitmap == null || SkBitmap.IsEmpty)
+        if (GfxBitmap == null || GfxBitmap.IsEmpty)
             throw new ArgumentException("Invalid bitmap.");
 
         Premultiplied = true;
 
         ClearTileCache();
 
-        SkBitmapOriginal?.Dispose();
-        SkBitmapOriginal = SkBitmap.Copy();
+        GfxBitmapOriginal?.Dispose();
+        GfxBitmapOriginal = GfxBitmap.Copy();
 
-        SkBitmap = SkBitmap.PremultiplyAlpha();
+        GfxBitmap = GfxBitmap.PremultiplyAlpha();
 
         BuildTileCache();
     }
@@ -445,12 +450,12 @@ public sealed class Tilesheet : IDisposable
     /// <param name="quality">The encoding quality (0-100). Defaults to 100 (highest quality).</param>
     /// <returns>A byte array containing the encoded image data.</returns>
     /// <exception cref="ArgumentException">Thrown when the bitmap is null or empty.</exception>
-    public byte[] ToByteArray(SKEncodedImageFormat format = SKEncodedImageFormat.Png, int quality = 100)
+    public byte[] ToByteArray(GfxEncodedImageFormat format = GfxEncodedImageFormat.Png, int quality = 100)
     {
-        if (SkBitmap == null || SkBitmap.IsEmpty)
+        if (GfxBitmap == null || GfxBitmap.IsEmpty)
             throw new ArgumentException("Invalid bitmap.");
 
-        return SkBitmap.EncodeBitmapToBytes(format, quality);
+        return GfxBitmap.EncodeBitmapToBytes(format, quality);
     }
 
     /// <summary>
@@ -471,7 +476,7 @@ public sealed class Tilesheet : IDisposable
     /// <exception cref="InvalidOperationException">Thrown when the tilesheet has no valid bitmap to persist.</exception>
     public void PersistImageToFile(
         string imageFilePath,
-        SKEncodedImageFormat format = SKEncodedImageFormat.Png,
+        GfxEncodedImageFormat format = GfxEncodedImageFormat.Png,
         int quality = 100)
     {
         if (_disposed)
@@ -488,7 +493,7 @@ public sealed class Tilesheet : IDisposable
                 "Image encoding quality must be between 0 and 100.");
         }
 
-        if (SkBitmap == null || SkBitmap.IsEmpty)
+        if (GfxBitmap == null || GfxBitmap.IsEmpty)
             throw new InvalidOperationException("Tilesheet does not contain a valid bitmap to persist.");
 
         var fullPath = Path.GetFullPath(imageFilePath);
@@ -497,7 +502,7 @@ public sealed class Tilesheet : IDisposable
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var sourceBitmap = SkBitmapOriginal ?? SkBitmap;
+        var sourceBitmap = GfxBitmapOriginal ?? GfxBitmap;
 
         File.WriteAllBytes(fullPath, sourceBitmap.EncodeBitmapToBytes(format, quality));
 
@@ -506,16 +511,16 @@ public sealed class Tilesheet : IDisposable
     }
 
     /// <summary>
-    /// Retrieves the SkiaSharp image for the tile at the specified region and coordinates.
+    /// Retrieves the image for the tile at the specified region and coordinates.
     /// </summary>
     /// <param name="regionName">The name of the tilesheet region.</param>
     /// <param name="x">The zero-based tile column index within the region.</param>
     /// <param name="y">The zero-based tile row index within the region.</param>
     /// <returns>
-    /// The <see cref="SKImage"/> for the specified tile, or <see langword="null"/> if the region or coordinates
+    /// The <see cref="GfxImage"/> for the specified tile, or <see langword="null"/> if the region or coordinates
     /// are out of bounds or the tile cache is not initialized.
     /// </returns>
-    public SKImage? GetImage(string regionName, int x, int y)
+    public GfxImage? GetImage(string regionName, int x, int y)
     {
         var region = GetRegion(regionName);
 
@@ -526,16 +531,16 @@ public sealed class Tilesheet : IDisposable
     }
 
     /// <summary>
-    /// Retrieves the SkiaSharp bitmap for the tile at the specified region and coordinates.
+    /// Retrieves the bitmap for the tile at the specified region and coordinates.
     /// </summary>
     /// <param name="regionName">The name of the tilesheet region.</param>
     /// <param name="x">The zero-based tile column index within the region.</param>
     /// <param name="y">The zero-based tile row index within the region.</param>
     /// <returns>
-    /// The <see cref="SKBitmap"/> for the specified tile, or <see langword="null"/> if the region or coordinates
+    /// The <see cref="GfxBitmap"/> for the specified tile, or <see langword="null"/> if the region or coordinates
     /// are out of bounds or the tile cache is not initialized.
     /// </returns>
-    public SKBitmap? GetBitmap(string regionName, int x, int y)
+    public GfxBitmap? GetBitmap(string regionName, int x, int y)
     {
         var region = GetRegion(regionName);
 
@@ -550,11 +555,11 @@ public sealed class Tilesheet : IDisposable
     /// </summary>
     /// <returns>
     /// A dictionary where keys are (regionName, x, y) tuples representing tile coordinates and values are the
-    /// corresponding <see cref="SKBitmap"/> instances.
+    /// corresponding <see cref="GfxBitmap"/> instances.
     /// </returns>
-    public Dictionary<(string regionName, int x, int y), SKBitmap> GetAllBitmaps()
+    public Dictionary<(string regionName, int x, int y), GfxBitmap> GetAllBitmaps()
     {
-        var tiles = new Dictionary<(string regionName, int x, int y), SKBitmap>();
+        var tiles = new Dictionary<(string regionName, int x, int y), GfxBitmap>();
 
         foreach (var region in Regions)
         {
@@ -574,11 +579,11 @@ public sealed class Tilesheet : IDisposable
     /// </summary>
     /// <returns>
     /// A dictionary where keys are (regionName, x, y) tuples representing tile coordinates and values are the
-    /// corresponding <see cref="SKImage"/> instances.
+    /// corresponding <see cref="GfxImage"/> instances.
     /// </returns>
-    public Dictionary<(string regionName, int x, int y), SKImage> GetAllImages()
+    public Dictionary<(string regionName, int x, int y), GfxImage> GetAllImages()
     {
-        var tiles = new Dictionary<(string regionName, int x, int y), SKImage>();
+        var tiles = new Dictionary<(string regionName, int x, int y), GfxImage>();
 
         foreach (var region in Regions)
         {
@@ -668,7 +673,7 @@ public sealed class Tilesheet : IDisposable
     {
         AddRegion(
             TilesheetRegion.DefaultRegionName,
-            new Rectangle(0, 0, SkBitmap.Width, SkBitmap.Height),
+            new Rectangle(0, 0, GfxBitmap.Width, GfxBitmap.Height),
             tileSize ?? Size.Empty,
             tilePadding ?? Spacing.None,
             regionMargin ?? Spacing.None,
@@ -739,8 +744,8 @@ public sealed class Tilesheet : IDisposable
             InvalidateRegionIndex();
 
             // dispose the main bitmaps
-            SkBitmap?.Dispose();
-            SkBitmapOriginal?.Dispose();
+            GfxBitmap?.Dispose();
+            GfxBitmapOriginal?.Dispose();
 
             try
             {

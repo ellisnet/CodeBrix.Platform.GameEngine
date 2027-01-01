@@ -283,6 +283,7 @@ public struct FrameSequence : IEnumerable<Frame>
     {
         currentFrameIdx = 0;
         curFrameIncrement = 1;
+        cycleFinished = FrameCount == 0;
     }
 
     #endregion public methods

@@ -1,4 +1,4 @@
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using System;
 using System.Collections.Generic;
@@ -18,12 +18,12 @@ internal readonly struct TilesheetRegionSlice
     /// <summary>
     /// The bitmap representation of the tile slice.
     /// </summary>
-    public readonly SKBitmap Bitmap;
+    public readonly GfxBitmap Bitmap;
 
     /// <summary>
     /// The image representation of the tile slice.
     /// </summary>
-    public readonly SKImage Image;
+    public readonly GfxImage Image;
 
     /// <summary>
     /// The collision adjustment associated with this cached frame.
@@ -40,10 +40,10 @@ internal readonly struct TilesheetRegionSlice
     /// <summary>
     /// Initializes a new instance of the <see cref="TilesheetRegionSlice"/> struct with the specified bitmap, image and collision adjustment.
     /// </summary>
-    /// <param name="bmp">The SKBitmap representation of the tile.</param>
-    /// <param name="img">The SKImage representation of the tile.</param>
+    /// <param name="bmp">The GfxBitmap representation of the tile.</param>
+    /// <param name="img">The GfxImage representation of the tile.</param>
     /// <param name="collisionAdjust">The collision adjustment in effect for this frame.</param>
-    public TilesheetRegionSlice(SKBitmap bmp, SKImage img, CollisionAdjust collisionAdjust)
+    public TilesheetRegionSlice(GfxBitmap bmp, GfxImage img, CollisionAdjust collisionAdjust)
     {
         Bitmap = bmp;
         Image = img;

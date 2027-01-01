@@ -23,7 +23,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Windows.System;
 
 namespace KenneyAssetsDemo.Game;
@@ -103,6 +103,7 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
 
     private static readonly Vector2 StartCell = new(10.0f, 10.0f);
 
+    private readonly GfxTypeface _font;
     private readonly HashSet<VirtualKey> _keysDown = [];
     private readonly HashSet<string> _cycleKeys = [];
     private readonly List<Collectible> _collectibles = [];
@@ -114,9 +115,9 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
     private Tilesheet? _vectorBadge;
 
     private AudioResource? _pickUpSound;
-    private SKTypeface? _hudFont;
-    private SKTypeface? _titleFont;
-    private SKTypeface? _iconFont;
+    private GfxTypeface? _hudFont;
+    private GfxTypeface? _titleFont;
+    private GfxTypeface? _iconFont;
 
     private SceneLayer _actorLayer = null!;
     private Sprite? _character;
@@ -135,9 +136,12 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
     /// Initializes a new instance of the <see cref="KenneyAssetsDemoGameHost"/> class.
     /// </summary>
     /// <param name="renderSurface">The render surface to draw into.</param>
-    public KenneyAssetsDemoGameHost(GameSurfaceCanvas renderSurface)
+    /// <param name="fontPath">The font file for the texts whose Kenney font could not be loaded.</param>
+    public KenneyAssetsDemoGameHost(GameSurfaceCanvas renderSurface, string fontPath)
         : base(renderSurface)
     {
+        _font = GfxTypeface.FromFile(fontPath)
+            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
     }
 
     /// <summary>Gets the number of collectibles picked up so far.</summary>
@@ -257,7 +261,7 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
     protected override void OnSceneBound()
     {
         var backbuffer = RenderSurface.Host.Backbuffer;
-        backbuffer.ClearColor = new SKColor(24, 28, 38);
+        backbuffer.ClearColor = new GfxColor(24, 28, 38);
 
         //Kenney's tile art is pixel art: never smooth a tile as it is scaled up. The matching
         //  presentation setting is applied in OnEngineInitialized, because it lives on
@@ -359,6 +363,13 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
         Engine.AfterBackgroundTasksExecute -= AfterCycleWork;
     }
 
+    /// <inheritdoc />
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _font.Dispose();
+    }
+
     #endregion CodeBrixGameHost overrides
 
     #region loading the Kenney assets
@@ -440,9 +451,9 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
             $"volume {_pickUpSound.Volume:0.00}.");
     }
 
-    private SKTypeface LoadFont(string key)
+    private GfxTypeface LoadFont(string key)
     {
-        SKTypeface typeface = Engine.Managers.AssetProviders.LoadFont(key);
+        GfxTypeface typeface = Engine.Managers.AssetProviders.LoadFont(key);
 
         DemoLog.Write(
             $"font loaded: {key} - family '{FontManager.Instance.GetFamilyName(key)}', {typeface.GlyphCount} glyph(s).");
@@ -487,7 +498,7 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
 
         DemoLog.Write(
             $"character sheet: {DemoAssetKeys.Character} - regions (frames x directions): {regions}; " +
-            $"sheet {_characterSheet.SkBitmap.Width}x{_characterSheet.SkBitmap.Height} px of " +
+            $"sheet {_characterSheet.GfxBitmap.Width}x{_characterSheet.GfxBitmap.Height} px of " +
             $"{CharacterFramePx}x{CharacterFramePx} cells; rendered in {renderMilliseconds:F0} ms.");
     }
 
@@ -511,7 +522,7 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
         DemoLog.Write(
             $"sprite atlas: {DemoAssetKeys.CollectibleAtlas} - " +
             $"{_collectibleAtlas.Regions.Count} region(s) over a " +
-            $"{_collectibleAtlas.SkBitmap.Width}x{_collectibleAtlas.SkBitmap.Height} px sheet; " +
+            $"{_collectibleAtlas.GfxBitmap.Width}x{_collectibleAtlas.GfxBitmap.Height} px sheet; " +
             $"{found} of {DemoAssetKeys.CollectibleFrames.Length} collectible frame(s) found.");
     }
 
@@ -535,7 +546,7 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
 
         DemoLog.Write(
             $"vector rasterized: {DemoAssetKeys.VectorBadge} - " +
-            $"{_vectorBadge.SkBitmap.Width}x{_vectorBadge.SkBitmap.Height} px.");
+            $"{_vectorBadge.GfxBitmap.Width}x{_vectorBadge.GfxBitmap.Height} px.");
     }
 
     /// <summary>
@@ -654,17 +665,17 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
         panel.ZOrder = 1000;
 
         var title = new TextBlock(RenderSurface.Host, view, new Rectangle(28, 20, 350, 22), "hud-title")
-            .SetFont(_titleFont ?? _hudFont ?? SKTypeface.Default, 16.0f)
-            .SetColors(new SKColor(255, 236, 170), SKColors.Transparent)
-            .SetAlignment(SKTextAlign.Left, TextBlock.VerticalAlign.Center)
+            .SetFont(_titleFont ?? _hudFont ?? _font, 16.0f)
+            .SetColors(new GfxColor(255, 236, 170), GfxColors.Transparent)
+            .SetAlignment(GfxTextAlign.Left, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .SetText("KENNEY ASSETS DEMO");
         title.ZOrder = 1001;
 
         _statusText = new TextBlock(RenderSurface.Host, view, new Rectangle(28, 44, 390, 24), "hud-status")
-            .SetFont(_hudFont ?? SKTypeface.Default, 12.0f, minSize: 10.0f)
-            .SetColors(SKColors.White, SKColors.Transparent)
-            .SetAlignment(SKTextAlign.Left, TextBlock.VerticalAlign.Center)
+            .SetFont(_hudFont ?? _font, 12.0f, minSize: 10.0f)
+            .SetColors(GfxColors.White, GfxColors.Transparent)
+            .SetAlignment(GfxTextAlign.Left, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false);
         _statusText.ZOrder = 1001;
 
@@ -674,17 +685,17 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
         //  carries no letters, so it draws a prompt and never a word.
         var prompt = new TextBlock(RenderSurface.Host, view, new Rectangle(430, 16, 44, 40), "hud-prompt")
             .SetFont(_iconFont, 30.0f)
-            .SetColors(new SKColor(196, 226, 255), SKColors.Transparent)
-            .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+            .SetColors(new GfxColor(196, 226, 255), GfxColors.Transparent)
+            .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .SetText(DemoAssetKeys.TouchPromptGlyph);
         prompt.ZOrder = 1001;
 
         var promptCaption = new TextBlock(
                 RenderSurface.Host, view, new Rectangle(416, 56, 72, 16), "hud-prompt-caption")
-            .SetFont(_hudFont ?? SKTypeface.Default, 10.0f, minSize: 8.0f)
-            .SetColors(new SKColor(160, 176, 200), SKColors.Transparent)
-            .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+            .SetFont(_hudFont ?? _font, 10.0f, minSize: 8.0f)
+            .SetColors(new GfxColor(160, 176, 200), GfxColors.Transparent)
+            .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .SetText("icon font");
         promptCaption.ZOrder = 1001;
@@ -703,9 +714,9 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
                 view,
                 new Rectangle(14, RenderHeight - 32, RenderWidth - 28, 20),
                 "pack-note")
-            .SetFont(_hudFont ?? SKTypeface.Default, 11.0f, minSize: 9.0f)
-            .SetColors(new SKColor(226, 232, 244), new SKColor(18, 22, 32, 180))
-            .SetAlignment(SKTextAlign.Left, TextBlock.VerticalAlign.Center)
+            .SetFont(_hudFont ?? _font, 11.0f, minSize: 9.0f)
+            .SetColors(new GfxColor(226, 232, 244), new GfxColor(18, 22, 32, 180))
+            .SetAlignment(GfxTextAlign.Left, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .SetPadding(8.0f, 2.0f)
             .SetText($"Kenney CC0 packs:   {packs}");
@@ -721,9 +732,9 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
                 view,
                 new Rectangle(RenderWidth - 196, RenderHeight - 168, BadgeWidthPx, 16),
                 "badge-caption")
-            .SetFont(_hudFont ?? SKTypeface.Default, 10.0f, minSize: 8.0f)
-            .SetColors(new SKColor(196, 206, 226), new SKColor(18, 22, 32, 160))
-            .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+            .SetFont(_hudFont ?? _font, 10.0f, minSize: 8.0f)
+            .SetColors(new GfxColor(196, 206, 226), new GfxColor(18, 22, 32, 160))
+            .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .SetText("SVG, rasterized on load");
         caption.ZOrder = 1000;
@@ -731,7 +742,7 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
         //The vector route's default region is the whole rasterized picture, and the sheet's bitmap is
         //  what a direct drawing wants
         var badge = new DirectImage(
-                _vectorBadge.SkBitmap,
+                _vectorBadge.GfxBitmap,
                 RenderSurface.Host,
                 view,
                 new Rectangle(RenderWidth - 196, RenderHeight - 150, BadgeWidthPx, BadgeHeightPx),

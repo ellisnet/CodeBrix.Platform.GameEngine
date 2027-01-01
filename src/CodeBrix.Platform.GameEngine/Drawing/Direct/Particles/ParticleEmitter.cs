@@ -1,5 +1,5 @@
 using System.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -72,7 +72,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.Particles; //was previousl
 ///     VelocityRangeX = (-150f, 150f),
 ///     VelocityRangeY = (-300f, -200f),
 ///     SizeRange = (2f, 4f),
-///     Color = SKColors.OrangeRed
+///     Color = GfxColors.OrangeRed
 /// };
 ///
 /// // Define an emitter for smoke
@@ -84,7 +84,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.Particles; //was previousl
 ///     VelocityRangeX = (-40f, 40f),
 ///     VelocityRangeY = (-120f, -60f),
 ///     SizeRange = (8f, 16f),
-///     Color = new SKColor(80, 80, 80, 200) // semi-transparent gray
+///     Color = new GfxColor(80, 80, 80, 200) // semi-transparent gray
 /// };
 ///
 /// // Add emitters to the particle system
@@ -118,13 +118,13 @@ public sealed class ParticleEmitter
     /// <summary>
     /// Base color. Alpha will be modulated by lifetime fade. You can randomize in OnSpawn if desired.
     /// </summary>
-    public SKColor Color { get; set; } = new SKColor(200, 200, 255, 255);
+    public GfxColor Color { get; set; } = new GfxColor(200, 200, 255, 255);
 
     /// <summary>
     /// Blend mode used when rendering particles from this emitter.
-    /// Defaults to <see cref="SKBlendMode.Plus"/> for additive/glowy effects.
+    /// Defaults to <see cref="GfxBlendMode.Plus"/> for additive/glowy effects.
     /// </summary>
-    public SKBlendMode BlendMode { get; set; } = SKBlendMode.Plus;
+    public GfxBlendMode BlendMode { get; set; } = GfxBlendMode.Plus;
 
     /// <summary>
     /// Gets or sets the horizontal jitter value for spawning particles, which represents a random offset applied along the X-axis.
@@ -154,13 +154,13 @@ public sealed class ParticleEmitter
     /// Optional sprite used for particles spawned by this emitter.
     /// If null, the particle surface’s default sprite is used (or a circle if none).
     /// </summary>
-    public SKBitmap? ParticleSprite { get; set; }
+    public GfxBitmap? ParticleSprite { get; set; }
 
     /// <summary>
     /// Optional per-emitter tint. If set, it overrides the particle system's
     /// <c>GlobalColorTint</c> for particles spawned by this emitter.
     /// </summary>
-    public SKColor? Tint { get; set; }
+    public GfxColor? Tint { get; set; }
 
     /// <summary>
     /// Optional per-emitter maximum speed in px/s. If set, particle velocity

@@ -2,6 +2,7 @@ using System.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Animation;
 using CodeBrix.Platform.GameEngine.Drawing.Collisions;
+using CodeBrix.Platform.GameEngine.Navigation;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Rendering;
 using System.Text.Json;
@@ -248,6 +249,35 @@ public class SceneLayerTile : Tile
             animator = null;
         }
     }
+
+    private NavigationSettings? _navigation;
+
+    /// <summary>
+    /// Gets or sets how units may move over this one tile. Values that are not set are inherited from the
+    /// frame and its region; <see langword="null"/> inherits all of them.
+    /// </summary>
+    /// <remarks>The settings are saved with the game.</remarks>
+    /// <exception cref="ArgumentException">Thrown when a value is not valid.</exception>
+    [JsonInclude]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NavigationSettings? Navigation
+    {
+        get => _navigation;
+        set
+        {
+            value?.ThrowIfInvalid();
+            _navigation = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets the settings that apply to this tile: its own, then those of its frame, then those of the
+    /// frame's region.
+    /// </summary>
+    [JsonIgnore]
+    public NavigationSettings EffectiveNavigation => _navigation is null
+        ? CurrentFrame.EffectiveNavigation
+        : NavigationSettings.Resolve(_navigation, CurrentFrame.EffectiveNavigation, null);
 
     #endregion public properties
 }

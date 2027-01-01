@@ -7,7 +7,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -45,13 +45,13 @@ public class DrawListTests : IDisposable
     {
         //Arrange
         var list = new DrawList();
-        list.Rectangle(10, 10, 4, 4, SKColors.Red);
-        list.Circle(20, 20, 2, SKColors.Blue);
+        list.Rectangle(10, 10, 4, 4, GfxColors.Red);
+        list.Circle(20, 20, 2, GfxColors.Blue);
 
         //Act
         var first = list.Publish();
         list.Clear();
-        list.Text("next", 0, 0, SKTypeface.Default, 12, SKColors.White);
+        list.Text("next", 0, 0, GfxTypeface.Default, 12, GfxColors.White);
 
         //Assert
         list.Published.Should().BeSameAs(first);
@@ -82,7 +82,7 @@ public class DrawListTests : IDisposable
     {
         //Arrange
         var list = new DrawList();
-        list.Rectangle(0, 0, 1, 1, SKColors.Red);
+        list.Rectangle(0, 0, 1, 1, GfxColors.Red);
 
         //Act
         list.Publish();
@@ -97,7 +97,7 @@ public class DrawListTests : IDisposable
     {
         //Arrange
         var list = new DrawList();
-        list.Rectangle(0, 0, 1, 1, SKColors.Red);
+        list.Rectangle(0, 0, 1, 1, GfxColors.Red);
         list.HitRegion(0, 0, 10, 10, "button");
         var published = list.Publish();
 
@@ -129,7 +129,7 @@ public class DrawListTests : IDisposable
         var list = new DrawList();
 
         //Act
-        var added = list.Image((SKImage?)null, 0, 0, 10, 10);
+        var added = list.Image((GfxImage?)null, 0, 0, 10, 10);
 
         //Assert
         added.Should().BeFalse();
@@ -140,7 +140,7 @@ public class DrawListTests : IDisposable
     public void Image_with_a_frame_resolves_the_frame_picture_when_the_command_is_added()
     {
         //Arrange
-        using var bitmap = new SKBitmap(8, 8);
+        using var bitmap = new GfxBitmap(8, 8);
         using var sheet = TilesheetFactory.FromBitmap("draw-list-frame", bitmap);
         sheet.DefaultRegion.TileSize = new System.Drawing.Size(8, 8);
         var list = new DrawList();
@@ -157,8 +157,8 @@ public class DrawListTests : IDisposable
     public void Image_with_an_asset_key_uses_the_list_library()
     {
         //Arrange
-        using var bitmap = new SKBitmap(8, 8);
-        using var image = SKImage.FromBitmap(bitmap);
+        using var bitmap = new GfxBitmap(8, 8);
+        using var image = GfxImage.FromBitmap(bitmap);
         var library = new DrawImageLibrary();
         library.AddImage("ui", "cursor", image);
         var list = new DrawList(library);
@@ -183,11 +183,11 @@ public class DrawListTests : IDisposable
         var list = new DrawList();
 
         //Act
-        list.Text("SCORE", 10, 10, "draw-list-text", 20, SKColors.White, SKTextAlign.Left);
+        list.Text("SCORE", 10, 10, "draw-list-text", 20, GfxColors.White, GfxTextAlign.Left);
 
         //Assert
         list.Commands[0].Typeface.Should().BeSameAs(typeface);
-        list.Commands[0].TextAlign.Should().Be(SKTextAlign.Left);
+        list.Commands[0].TextAlign.Should().Be(GfxTextAlign.Left);
     }
 
     [Fact]
@@ -195,20 +195,20 @@ public class DrawListTests : IDisposable
     {
         //Arrange
         var list = new DrawList();
-        Action act = () => list.Text("x", 0, 0, "draw-list-no-such-font", 12, SKColors.White);
+        Action act = () => list.Text("x", 0, 0, "draw-list-no-such-font", 12, GfxColors.White);
 
         //Act + Assert
         act.Should().Throw<KeyNotFoundException>();
     }
 
     [Fact]
-    public void Rectangle_from_an_SKRect_is_stored_by_its_centre()
+    public void Rectangle_from_an_GfxRect_is_stored_by_its_centre()
     {
         //Arrange
         var list = new DrawList();
 
         //Act
-        list.Rectangle(new SKRect(10, 20, 30, 60), SKColors.Red);
+        list.Rectangle(new GfxRect(10, 20, 30, 60), GfxColors.Red);
 
         //Assert
         list.Commands[0].X.Should().Be(20f);
@@ -255,7 +255,7 @@ public class DrawListTests : IDisposable
         {
             list.Clear();
             for (var i = 0; i < 50; i++)
-                list.Rectangle(frame, i, 1, 1, SKColors.Red);
+                list.Rectangle(frame, i, 1, 1, GfxColors.Red);
             list.Publish();
         }
 
@@ -267,7 +267,7 @@ public class DrawListTests : IDisposable
         list.Published.Number.Should().Be(2000L);
     }
 
-    private SKTypeface RegisterFont(string key)
+    private GfxTypeface RegisterFont(string key)
     {
         var bytes = TryGetFontBytes();
         if (bytes is null)
@@ -281,11 +281,11 @@ public class DrawListTests : IDisposable
     {
         try
         {
-            using var fontStream = SKTypeface.Default.OpenStream(out _);
+            using var fontStream = GfxTypeface.Default.OpenStream(out _);
             if (fontStream is null || fontStream.Length <= 0)
                 return null;
 
-            using var data = SKData.Create(fontStream);
+            using var data = GfxData.Create(fontStream);
             var bytes = data?.ToArray();
             return bytes is { Length: > 0 } ? bytes : null;
         }

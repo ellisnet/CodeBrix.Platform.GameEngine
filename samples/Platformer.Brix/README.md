@@ -15,9 +15,9 @@ game rules here are the upstream ones. What changed in the port:
   and the surface letterboxes it into whatever size the window happens to be.
 * `System.Windows.Forms.Keys` became `Windows.System.VirtualKey`, and the key handler reads
   `KeyDownEventArgs.KeyCode` instead of parsing the key's display string.
-* `SKFilterQuality.None` became `ImageFilterQuality.None` (SkiaSharp 4.x); the engine's
+* `SKFilterQuality.None` became `ImageFilterQuality.None`; the engine's
   `BitmapBackbuffer` already defaults to it, so the assignment is only there to say so out loud.
-* `SKPath` mutation in the procedural art became `SKPathBuilder` + `Snapshot()`.
+* `SKPath` mutation in the procedural art became `GfxPathBuilder` + `Snapshot()`.
 * Colliders are configured through the engine's collision-profile API rather than by writing
   collider group/mask fields directly — see below.
 * Esc was handled by the WinForms window; here the game host raises `ExitRequested`, the view
@@ -43,10 +43,10 @@ level clears every mushroom and resets the spawn timer.
 ## Running it
 
 ```
-dotnet run --project samples/Platformer.Brix/src/Platformer.Brix.LinuxX11/Platformer.Brix.LinuxX11.csproj
+dotnet run --project samples/Platformer.Brix/src/Platformer.Brix.Linux/Platformer.Brix.Linux.csproj
 ```
 
-Swap the head project for `Platformer.Brix.Win32Skia` or `Platformer.Brix.MacOS` on the other
+Swap the head project for `Platformer.Brix.Windows` or `Platformer.Brix.MacOS` on the other
 platforms. The sample carries its own `Platformer.Brix.slnx`; like every other sample it is not
 part of the repository's product solution.
 
@@ -85,7 +85,7 @@ Platformer.Brix.slnx
 src/libs/Platformer.Brix.Game/    the game: PlatformerGameHost + Art/PlatformerArt
 src/Platformer.Brix.Core/         view model and host-builder helper; owns the engine reference
 src/Platformer.Brix.UI/           shared App.xaml and Views/MainPage.xaml
-src/Platformer.Brix.LinuxX11/     executable heads — one platform package each
+src/Platformer.Brix.Linux/     executable heads — one platform package each
 src/Platformer.Brix.MacOS/
-src/Platformer.Brix.Win32Skia/
+src/Platformer.Brix.Windows/
 ```

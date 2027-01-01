@@ -1,4 +1,4 @@
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -57,13 +57,13 @@ public struct Particle
     /// The base color of the particle.
     /// The alpha channel is often modified as the particle ages.
     /// </summary>
-    public SKColor Color;
+    public GfxColor Color;
 
     /// <summary>
     /// Blend mode used when rendering this particle.
-    /// Defaults to <see cref="SKBlendMode.Plus"/> for additive/glowy effects.
+    /// Defaults to <see cref="GfxBlendMode.Plus"/> for additive/glowy effects.
     /// </summary>
-    public SKBlendMode BlendMode;
+    public GfxBlendMode BlendMode;
 
     /// <summary>
     /// The current rotation angle of the particle, in degrees.
@@ -79,12 +79,12 @@ public struct Particle
     /// The sprite to render for this particle (if any).
     /// Null means render as a primitive (e.g., circle).
     /// </summary>
-    public SKBitmap? ParticleSprite;
+    public GfxBitmap? ParticleSprite;
 
     /// <summary>
     /// Per-particle tint. If <see langword="null"/>, use the system GlobalColorTint at render time.
     /// </summary>
-    public SKColor? Tint;
+    public GfxColor? Tint;
 
     /// <summary>
     /// Per-particle speed cap (px/s). MaxVelocity &lt;= 0 means no cap.

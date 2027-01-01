@@ -56,8 +56,9 @@ public class GeneratedMusicSessionTests : GeneratedMusicTestContext
         info.GeneratorFamily.Should().Be(provider.ActiveSource.GeneratorFamily);
         info.InstrumentLibraryName.Should().Be("ModestSynthGm");
         session.ActiveSourceSummary.Should().Be(provider.ActiveSourceSummary);
-        session.DiagnosticsSummary.Should().Be(provider.Diagnostics!.ToString());
-        session.StarvationGapCount.Should().Be(provider.Diagnostics.StarvationGapCount);
+        SpinWait.SpinUntil(() => session.DiagnosticsSummary == provider.Diagnostics!.ToString(), Generous)
+            .Should().BeTrue("both read the same diagnostics, which go on while the music plays");
+        session.StarvationGapCount.Should().Be(provider.Diagnostics!.StarvationGapCount);
     }
 
     [Fact]

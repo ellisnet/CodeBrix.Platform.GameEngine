@@ -5,7 +5,6 @@ Notes for people and agents MAINTAINING this repository — not for package cons
 
 If you are CONSUMING one of the NuGet packages, this is the wrong file. Read
 AGENT-README.txt (repository root) for the game engine,
-src/CodeBrix.Platform.GameEngine.Sdl2/AGENT-README.txt for gamepads,
 src/CodeBrix.Platform.GameEngine.KenneyAssets/AGENT-README.txt for Kenney asset
 bundles, or src/CodeBrix.Platform.GameEngine.CardsAndDice/AGENT-README.txt for
 cards and dice. See README-INDEX.txt for the map.
@@ -15,16 +14,12 @@ PURPOSE AND SCOPE
 This repository produces these published NuGet packages.
 
   CodeBrix.Platform.GameEngine.MitLicenseForever          License: MIT
-      A fully managed, cross-platform 2D / 2.5D game engine for .NET, built on
-      SkiaSharp, plus its CodeBrix.Platform host layer. Packed by
+      A fully managed, cross-platform 2D / 2.5D game engine for .NET that
+      draws through CodeBrix.GraphicsCore, plus its CodeBrix.Platform host layer
+      with gamepad support. Packed by
       src/CodeBrix.Platform.GameEngine.Host, and it CARRIES BOTH ASSEMBLIES —
       the engine core dll is injected into the host's package (see PACKAGING).
       Consumer documentation: AGENT-README.txt (repository root).
-
-  CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever    License: MIT AND Zlib
-      SDL2-based game controller (gamepad) support for the engine. Packed by
-      src/CodeBrix.Platform.GameEngine.Sdl2. Consumer documentation:
-      src/CodeBrix.Platform.GameEngine.Sdl2/AGENT-README.txt.
 
   CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever   License: MIT
       Kenney asset bundle support: it catalogs what a bundle holds and
@@ -55,7 +50,6 @@ REPOSITORY LAYOUT
 =================
     src/CodeBrix.Platform.GameEngine/          engine CORE (IsPackable=false)
     src/CodeBrix.Platform.GameEngine.Host/     host layer; PACKS both assemblies
-    src/CodeBrix.Platform.GameEngine.Sdl2/     gamepad add-on; packs itself
     src/CodeBrix.Platform.GameEngine.KenneyAssets/
                                                Kenney asset add-on; packs itself
     src/CodeBrix.Platform.GameEngine.CardsAndDice/
@@ -65,26 +59,23 @@ REPOSITORY LAYOUT
                                                embedded artwork (IsPackable=false)
     tests/CodeBrix.Platform.GameEngine.Tests/
     tests/CodeBrix.Platform.GameEngine.Host.Tests/
-    tests/CodeBrix.Platform.GameEngine.Sdl2.Tests/
     tests/CodeBrix.Platform.GameEngine.KenneyAssets.Tests/
                                                + fixtures/ (CC0 Kenney bundles)
     tests/CodeBrix.Platform.GameEngine.CardsAndDice.Tests/
     samples/                                   complete games/demos
     tools/padcheck/                            hand-run gamepad hardware check
-    tools/sdl2_library_building/               SDL2 Windows-ARM64 build script
     tools/cards-and-dice/                      CardsAndDice asset import/notices
-    native_libraries/<rid>/                    committed SDL2 binaries + provenance
     global.json                                selects the test runner; pins no SDK
     CodeBrix.Platform.GameEngine.slnx          product projects + tests only
 
 Engine-core source is grouped into sub-folders that mirror the sub-namespaces
 (Assets, Audio, Configuration, Drawing, Extensibility, Input, Logging, Physics,
-Rendering, Scenes, Serialization, SkiaSharp, Timers); entry types (Engine.cs,
+Rendering, Scenes, Serialization, Skia, Timers); entry types (Engine.cs,
 EngineState.cs, EngineDispatcher.cs, ...) sit at the project root. The asset
 PROVIDER contract lives in Assets/Providers/ and the format-neutral model data
-types in Assets/Models/. The Sdl2 project follows the same rule with Gamepad/ and
-Native/ sub-folders and EngineGamepadExtensions.cs at the root; the KenneyAssets
-project with Sources/ (archive readers and the pack catalog), Parsing/ (the
+types in Assets/Models/. The Host project follows the same rule (Hosting/, Input/,
+Rendering/, ...); its gamepad support is in Input/Gamepad/. The KenneyAssets
+project does so with Sources/ (archive readers and the pack catalog), Parsing/ (the
 classifier and the atlas and Tiled document parsers), Materialize/ (tilesheet,
 audio, font and Tiled-import work) and Models/ (the glTF reader and the software
 model sprite renderer), and EngineKenneyAssetsExtensions.cs,
@@ -103,6 +94,8 @@ tarot-provenance.json), which are not embedded.
 
 Neither samples/ nor tools/ is in the .slnx, deliberately: the solution holds
 only product projects and their tests. Each sample carries its own .slnx.
+Where a sample has tests (samples/<Name>/tests/libs/), they are in the sample's
+.slnx too, so a run over the repository's solution does not include them.
 The C# tool under tools/ (padcheck) follows the family's tools/<name>/<name>.csproj
 shape: an Exe with IsPackable=false that ships in no package and is built and
 run by hand.
@@ -117,9 +110,8 @@ already visible inside it.
 
 INTERNALS SEAMS
 ---------------
-    CodeBrix.Platform.GameEngine  -> .Host and .Tests
+    CodeBrix.Platform.GameEngine  -> .Host, .Host.Tests and .Tests
     CodeBrix.Platform.GameEngine.Host -> .Host.Tests
-    CodeBrix.Platform.GameEngine.Sdl2 -> .Sdl2.Tests
     CodeBrix.Platform.GameEngine.KenneyAssets -> .KenneyAssets.Tests
     CodeBrix.Platform.GameEngine.CardsAndDice -> .CardsAndDice.Tests
     CodeBrix.Platform.GameEngine.CardsAndDice.Assets -> .CardsAndDice.Tests
@@ -135,21 +127,20 @@ BUILDING
     dotnet build CodeBrix.Platform.GameEngine.slnx
 
 Every project is net10.0 only; never multi-target. Every product project sets
-<Nullable>enable</Nullable> and turns on GenerateDocumentationFile. The Sdl2
-project additionally sets <AllowUnsafeBlocks>true</AllowUnsafeBlocks> —
-the SDL2 bindings are function-pointer based and pass byte* strings; the unsafe
-context is confined to the Native folder. The KenneyAssets project carries NO
+<Nullable>enable</Nullable> and turns on GenerateDocumentationFile. The Host
+project and its tests additionally set <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+for the calls into CodeBrix.Sdl3. The KenneyAssets project carries NO
 NoWarn list of any kind, so an undocumented public member or a broken XML cref
 there fails the build rather than passing quietly as it would in the engine core.
 The same holds for both CardsAndDice projects.
 
-The build NEVER reaches the network for native binaries. Everything under
-native_libraries/ is committed and read straight off disk at pack time.
+The build NEVER reaches the network for native binaries, and this repository holds
+none: graphics and SDL come from the CodeBrix packages.
 
 THE ADD-ON PROJECTS BUILD AGAINST THE PUBLISHED ENGINE
 ------------------------------------------------------
-src/CodeBrix.Platform.GameEngine.Sdl2,
-src/CodeBrix.Platform.GameEngine.KenneyAssets and
+src/CodeBrix.Platform.GameEngine.KenneyAssets,
+src/CodeBrix.Platform.GameEngine.GeneratedMusic and
 src/CodeBrix.Platform.GameEngine.CardsAndDice consume the engine as a PUBLISHED
 PackageReference, not a ProjectReference. They have to: the engine project is
 IsPackable=false and its dll is embedded into the Host project's package, so a
@@ -170,7 +161,7 @@ Consequences to keep in mind:
 
 LOCAL VERIFICATION ESCAPE HATCH
 -------------------------------
-    dotnet build src/CodeBrix.Platform.GameEngine.Sdl2/CodeBrix.Platform.GameEngine.Sdl2.csproj \
+    dotnet build src/CodeBrix.Platform.GameEngine.KenneyAssets/CodeBrix.Platform.GameEngine.KenneyAssets.csproj \
         -p:UseLocalEngineProject=true
 
 That swaps the engine PackageReference for a ProjectReference so a local run
@@ -180,37 +171,29 @@ flag is set, because the resulting package would carry no engine dependency and
 no engine dll and must never be published. Every add-on project carries the
 switch and the guard.
 
-The same flag applies to padcheck, which sits downstream of Sdl2:
+tools/padcheck needs no flag: it references the engine core and the Host project
+from source. Keep it that way. Gamepad support once shipped "fully
+hardware-verified" while being completely dead on the InputPump path, because
+nothing that ran against real hardware had ever been built from local engine
+source.
 
-    dotnet build tools/padcheck/padcheck.csproj -p:UseLocalEngineProject=true
+WHAT THAT FLAG DEFAULTS TO
+--------------------------
+The rule is false, with a pinned PUBLISHED engine version in the csproj, so that an
+ordinary build, test run or pack uses the engine from nuget.org. Local mode can
+never be packed (the guard above) and it forces GeneratePackageOnBuild off.
 
-Without it, a local engine fix appears to have no effect, which is
-indistinguishable from the fix not working. This is exactly how gamepad support
-once shipped "fully hardware-verified" while being completely dead on the
-InputPump path — nothing that ran against real hardware had ever been built from
-local engine source.
-
-EVERY ADD-ON DEFAULTS THAT FLAG TO FALSE
----------------------------------------
-Every add-on project (Sdl2, KenneyAssets, GeneratedMusic, CardsAndDice)
-defaults UseLocalEngineProject to false and pins a PUBLISHED engine version in
-its csproj, so an ordinary build, test run or pack uses the engine from
-nuget.org. Local mode is opt-in, per command, for verifying an engine change
-that is not published yet; it can never be packed (the guard above) and it
-forces GeneratePackageOnBuild off.
-
-KenneyAssets and GeneratedMusic once defaulted the flag to true while the
-engine seams they implement (the asset-provider contract and the
-streaming-music seam) were co-developed with them; both have been handed over
-to the published engine since, and the switch is now the same escape hatch as
-on Sdl2.
+The default is true only while an engine change that the add-ons need is not
+published yet; the comment beside the property in each csproj says so. Once the
+engine is on nuget.org, set the default back to false and pin that version in every
+add-on, before any of them is packed.
 
 THE IN-REPO SAMPLES NEED THE FLAG when verifying an unpublished engine change,
-exactly like padcheck: KenneyAssetsDemo references the engine, the host and the
+where the default is false: KenneyAssetsDemo references the engine, the host and the
 KenneyAssets project from source, so build it with the flag so that the add-on
 compiles against the same engine source as the sample:
 
-    dotnet build samples/KenneyAssetsDemo/src/KenneyAssetsDemo.LinuxX11 \
+    dotnet build samples/KenneyAssetsDemo/src/KenneyAssetsDemo.Linux \
         -p:UseLocalEngineProject=true
 
 TESTING
@@ -224,10 +207,9 @@ skips itself with a reason when its variable is unset.
 
 Test dependencies, every suite: xunit.v3, xunit.runner.visualstudio,
 Microsoft.NET.Test.Sdk and SilverAssertions.ApacheLicenseForever; the
-engine-core suite adds SkiaSharp.NativeAssets.Linux and CodeBrix.Audio.Opus, and
-the Kenney suite adds SkiaSharp.NativeAssets.Linux for the same reason (it
-decodes pictures and rasterizes models headlessly), and so does the CardsAndDice
-suite (it rasterizes every embedded SVG). No coverage collector is
+engine-core, Kenney and CardsAndDice suites add the
+CodeBrix.GraphicsCore.Native.<platform> packages, because they draw without a
+CodeBrix.Platform head, and the engine-core suite adds CodeBrix.Audio.Opus. No coverage collector is
 referenced by any test project.
 
 THE TEST RUNNER IS Microsoft.Testing.Platform (MTP), selected by global.json at
@@ -246,7 +228,6 @@ to filter down to one class or method while iterating:
 
     dotnet build CodeBrix.Platform.GameEngine.slnx -c Debug --nologo -v q
     dotnet tests/CodeBrix.Platform.GameEngine.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.Tests.dll
-    dotnet tests/CodeBrix.Platform.GameEngine.Sdl2.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.Sdl2.Tests.dll
     dotnet tests/CodeBrix.Platform.GameEngine.Host.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.Host.Tests.dll
     dotnet tests/CodeBrix.Platform.GameEngine.KenneyAssets.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.KenneyAssets.Tests.dll
     dotnet tests/CodeBrix.Platform.GameEngine.CardsAndDice.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.CardsAndDice.Tests.dll
@@ -255,8 +236,7 @@ to filter down to one class or method while iterating:
     ... .Tests.dll -class 'CodeBrix.Platform.GameEngine.Tests.TimerTests'
     ... .Tests.dll -method 'CodeBrix.Platform.GameEngine.Tests.TimerTests.Add_with_a_sub_tick_length_throws'
 
-The engine-core suite is by far the largest; the Kenney suite is next, and the
-gamepad and host suites are small. One host test skips without a UI head and one
+The engine-core suite is by far the largest; the Kenney suite is next. One host test skips without a UI head and one
 Kenney test skips unless its environment variable is set. Report the counts a run
 actually printed rather than a number from this file — every wave of work moves
 them.
@@ -280,7 +260,7 @@ SFZ over a generated tone — so there is no committed binary).
 
 THE CORE TEST ASSEMBLY RUNS ITS COLLECTIONS SERIALLY
 ([assembly: Parallelization(Mode = ParallelMode.None)] in AssemblyInfo.cs, from
-Xunit.v3 + Xunit.Sdk; the gamepad suite carries the same attribute): the
+Xunit.v3 + Xunit.Sdk): the
 engine under test is a process-global singleton machine (Engine.Instance plus
 the scene/sprite/cycle/tilesheet/audio registries), so tests that populate or
 clear that state cannot overlap. Keep new test classes compatible with that
@@ -302,22 +282,34 @@ device and need none of this.
 
 HOST TESTS
 ----------
-Cover what can run without a live UI head (CodeBrixPlatformUiDispatcherTests).
+Cover what can run without a live UI head: the UI dispatcher, the hosting classes,
+the input adapters and the gamepad support.
 
-Sdl2 TESTS
-----------
-THE Sdl2 TEST ASSEMBLY ALSO RUNS SERIALLY, for the same class of reason: SDL2
-keeps its initialization state and device list in process-global native state,
-and those tests start and shut the subsystem down. Overlapping them would have
-one test calling SDL_Quit while another is mid-poll.
+GAMEPAD TESTS
+-------------
+The test classes that start SDL are in the xUnit collection "SDL", which never runs
+beside another: SDL keeps its initialization state, its hints and its device list
+in process-global native state. Put every new class that starts it there too.
 
-Its tests are written as INVARIANTS THAT HOLD WITH OR WITHOUT SDL2 INSTALLED and
-with or without a controller attached — asserting that SDL2 loads would turn a
-machine without it into a test failure, which is the very outcome the loader
-exists to prevent. The conversion logic that real hardware cannot be made to
-exercise on demand (axis inversion, the -32768 edge) is tested directly with
-fabricated raw values, and the /dev/input ACL scan is tested with fabricated
-/proc/bus/input/devices content.
+They hold WITH OR WITHOUT a controller attached. Input comes from a gamepad that
+SDL simulates (SDL_AttachVirtualJoystick), and the keyboard focus from a window of
+SDL's dummy video driver, so no display is needed. The conversion logic (axis
+inversion, the -32768 edge) is tested directly with fabricated raw values, and the
+/dev/input access scan with fabricated /proc/bus/input/devices content. What only a
+real controller can show is checked with tools/padcheck.
+
+THE GPU TESTS OF THE CORE SUITE
+-------------------------------
+GpuBackbufferOnGpuTests, TileBatchPictureTests, LayerFrameQueryTests and TileAtlasTests
+draw on a real graphics device without a window (TestGpu) and are skipped where there is
+none. RenderFrameMailboxTests and GpuFrameRecordingTests need none; each has a test that
+runs its threads at full speed for a few seconds.
+
+TileBatchPictureTests compares batched tiles with tiles that are drawn one by one
+(GpuBackbuffer.DrawsTilesInBatches = false) on the GPU, and between whole pixels with the
+picture of the CPU. LayerFrameQueryTests makes every change that a kept list of tiles
+could miss, for every kind of layer: a new property that moves, orders or hides tiles
+belongs into its list of changes.
 
 What the unit tests CANNOT cover is what is most likely to be wrong in practice:
 whether each physical button reports under the correct name, whether pushing a
@@ -405,7 +397,7 @@ switched on by the environment variable CARDSDICE_WALKTHROUGH=1; it needs a
 graphical desktop, prints "CARDSDICE WALKTHROUGH PASS" at the end and stops the
 engine. See the sample's README.md.
 
-    dotnet build samples/CardsAndDiceDemo/src/CardsAndDiceDemo.LinuxX11
+    dotnet build samples/CardsAndDiceDemo/src/CardsAndDiceDemo.Linux
 
 THE MusicDemo WALKTHROUGH
 ------------------------
@@ -421,9 +413,9 @@ the environment variable MUSICDEMO_SELFTEST is set to 1, so a person running the
 sample never meets it. Build the head and run it with a timeout, then read the
 log:
 
-    dotnet build samples/MusicDemo/src/MusicDemo.LinuxX11 -c Release
-    cd samples/MusicDemo/src/MusicDemo.LinuxX11/bin/Release/net10.0
-    DISPLAY=:0 MUSICDEMO_SELFTEST=1 timeout 90 ./MusicDemo.LinuxX11 > /tmp/musicdemo.log 2>&1
+    dotnet build samples/MusicDemo/src/MusicDemo.Linux -c Release
+    cd samples/MusicDemo/src/MusicDemo.Linux/bin/Release/net10.0
+    DISPLAY=:0 MUSICDEMO_SELFTEST=1 timeout 90 ./MusicDemo.Linux > /tmp/musicdemo.log 2>&1
 
 Every check writes a PASS/FAIL line prefixed MUSICDEMO-SELFTEST, and the last
 line is "RESULT PASS (n/n checks)". Delete the head's GeneratedMusic folder first
@@ -463,30 +455,14 @@ Packed by src/CodeBrix.Platform.GameEngine.Host.
     THIRD-PARTY-NOTICES.txt, and THE REPOSITORY-ROOT AGENT-README.txt.
   * PackageLicenseExpression MIT; PackageRequireLicenseAcceptance true.
 
-WHAT SHIPS IN CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever
--------------------------------------------------------------------
-Packed by src/CodeBrix.Platform.GameEngine.Sdl2.
-
-  * Its own assembly, plus a PackageReference dependency on the engine package.
-  * icon-codebrix-128.png, the repository-root README.md and
-    THIRD-PARTY-NOTICES.txt, and ITS OWN LOCAL AGENT-README.txt (the file in the
-    Sdl2 project folder, NOT the repository-root one).
-  * SDL2 natives from native_libraries/, packed to runtimes/<rid>/native for
-    win-x64, win-x86, win-arm64, osx-x64 and osx-arm64. NO LINUX BINARY — the
-    system libSDL2 is used there instead, deliberately.
-  * PackageLicenseExpression "MIT AND Zlib". The suffix rationale: the managed
-    binding code in Native/ is derived from Veldrid and is MIT, while the SDL2
-    native binaries are zlib; the suffix tracks the more notice-demanding of the
-    two.
-
 WHAT SHIPS IN CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever
 --------------------------------------------------------------------------
 Packed by src/CodeBrix.Platform.GameEngine.KenneyAssets.
 
   * Its own assembly, plus PackageReference dependencies on the engine package
     and on CodeBrix.Graphics3D.Gltf2.MitLicenseForever (the ONLY direct
-    third-party reference; everything else — SkiaSharp, CodeBrix.Compression for
-    zip reading, CodeBrix.SkiaSvg, CodeBrix.Audio — arrives transitively through
+    third-party reference; everything else — CodeBrix.GraphicsCore and its SVG
+    package, CodeBrix.Compression for zip reading, CodeBrix.Audio — arrives transitively through
     the engine).
   * icon-codebrix-128.png, the repository-root README.md and
     THIRD-PARTY-NOTICES.txt, and ITS OWN LOCAL AGENT-README.txt (the file in the
@@ -494,19 +470,6 @@ Packed by src/CodeBrix.Platform.GameEngine.KenneyAssets.
   * NO ASSETS. No Kenney bundle, no fixture and no native binary: the package is
     the reader, and a game ships the CC0 bundles it uses.
   * PackageLicenseExpression MIT; PackageRequireLicenseAcceptance true.
-
-Two packaging sharp edges recorded in the Sdl2 csproj, worth not re-learning:
-
-  * The runtimes PackagePath values use FORWARD SLASHES WITH NO TRAILING
-    SEPARATOR. A trailing separator produced package paths with an empty segment
-    ("runtimes/win-x64/native//SDL2.dll"), and NuGet matches RID-specific assets
-    on the exact "runtimes/{rid}/native/{file}" shape — an empty segment risks
-    the native never being selected, which looks identical to SDL2 simply being
-    absent.
-  * macOS: the SAME universal (x86_64 + arm64) binary is packed under BOTH macOS
-    RIDs. .NET's real macOS RIDs are osx-x64 and osx-arm64, and a single copy
-    under runtimes/osx/native/ would depend on RID-graph fallback, which .NET 8+
-    de-emphasized by default.
 
 WHAT SHIPS IN CodeBrix.Platform.GameEngine.CardsAndDice.MitLicenseForever
 --------------------------------------------------------------------------
@@ -546,7 +509,7 @@ ENGINE FIRST, then whichever add-on needs something new from it. Publish the
 engine package, wait for it to index, bump the pinned engine version in the
 add-on csproj, then build and publish that add-on. Never pack an add-on with
 UseLocalEngineProject=true (the build blocks it). Consuming projects downstream
-of an add-on (padcheck, the samples) are re-pinned afterwards.
+of an add-on are re-pinned afterwards.
 
 RELEASE NOTES
 -------------
@@ -584,38 +547,9 @@ lines, and files written for this port rather than ported carry
 "//CodeBrix (not from Gondwana)" in the same position. Keep both markers
 accurate: they are how a later merge tells ported code from ours.
 
-SDL2 MANAGED BINDINGS — the files under
-src/CodeBrix.Platform.GameEngine.Sdl2/Native are vendored from the Veldrid
-project's Veldrid.SDL2 bindings (MIT, (c) 2017 Eric Mellino and Veldrid
-contributors), file by file with the source path recorded in each file's header
-and every divergence marked inline with "for CodeBrix". The substantive
-divergences are: block namespaces converted to file-scoped and re-rooted at
-CodeBrix.Platform.GameEngine.Sdl2.Native; the NativeLibraryLoader package
-dependency removed in favour of Sdl2Library (built on the shared framework's
-NativeLibrary type, so the binding layer carries no NuGet dependencies at all);
-loaded delegates made
-nullable and null-checked so a missing SDL2 is reported rather than thrown;
-GetErrorString(), SDL_Quit, SDL_WasInit and SDL_JoystickGetDeviceInstanceID
-added; SDLInitFlags marked [Flags]; XML doc comments added throughout. Only the
-joystick and game controller subsystems are bound.
-
-THE "NEVER THROWS" RULE IS THE POINT OF THE FORK. Veldrid assigned its library
-handle from a static field initializer that threw when SDL2 could not be found,
-so a missing SDL2 surfaced as a TypeInitializationException from the first
-unrelated member touched on the bindings class. Here a failed load is recorded
-and reported through Sdl2Library.IsLoaded / LoadFailureDetail instead, and every
-resolved function simply comes back null. Preserve that property in any change.
-
-SDL2 NATIVE BINARIES — zlib licensed, (c) Sam Lantinga. Committed under
-native_libraries/<rid>/ with a .provenance.txt beside each binary recording the
-SDL2 version, origin URL, archive and output SHA-256, sizes and vendoring date.
-Windows x64/x86 and the macOS universal dylib are OFFICIAL DOWNLOADS from the
-SDL release pages; Windows ARM64 is BUILT FROM SOURCE by
-tools/sdl2_library_building/build-sdl2-windows-arm64.ps1 because upstream ships
-no ARM64 binary. The vendored set is SDL2 2.32.10 (vendored 2026-07-19). When
-bumping, refresh every platform in the same pass so all shipped binaries are the
-same SDL2 version, and add the new source tarball SHA-256 to the script's
-$PinnedHashes table so the pin stays under version control.
+GAMEPAD SUPPORT — our own code over CodeBrix.Sdl3; nothing is vendored. It must never
+throw because SDL or a controller is missing: a failed start is reported through
+IsAvailable and UnavailableReason.
 
 KENNEY ASSET SUPPORT — NO VENDORED SOURCE. The KenneyAssets project is code
 written for this repository; it vendors nothing and carries no provenance
@@ -690,10 +624,9 @@ CODING CONVENTIONS
 PORT EXCEPTIONS (this repository)
 ---------------------------------
   * NULLABLE REFERENCE TYPES ARE ENABLED (<Nullable>enable</Nullable>) on all
-    three projects. The upstream source relies on "?" annotations throughout;
+    projects. The upstream source relies on "?" annotations throughout;
     stripping them would change observable public signatures and reduce
-    fidelity. This is the same sanctioned exception used by
-    CodeBrix.Platform.OpenGL. Because NRT is on, "?" on reference types and the
+    fidelity. Because NRT is on, "?" on reference types and the
     "!" null-forgiveness operator ARE permitted in this repository, unlike the
     family default.
   * The engine core carries a scoped NoWarn list for warning categories inherent
@@ -702,56 +635,103 @@ PORT EXCEPTIONS (this repository)
     XML-doc param/cref issues), and 8618/8603/8625/8602/8604 (nullable-reference
     FLOW warnings, a direct consequence of keeping NRT on for fidelity). A
     dedicated warning-cleanup pass, especially fixing the doc crefs, is a
-    recommended follow-up. The Host and Sdl2 projects carry no such list.
+    recommended follow-up. The Host project carries no such list.
 
 ARCHITECTURE
 ============
 CodeBrix.Platform.GameEngine (core)
-    deps: SkiaSharp, CodeBrix.SkiaSvg, CodeBrix.Compression, CodeBrix.Audio,
+    deps: CodeBrix.GraphicsCore, CodeBrix.GraphicsCore.Svg,
+          CodeBrix.Compression, CodeBrix.Audio,
           System.Text.Json + CodeBrix.Json.Extensions, Microsoft.Extensions.*
-    No CodeBrix.Platform UI dependency. Rendering seam = SKImage + adapter base.
+    No CodeBrix.Platform UI dependency. Rendering seam = GfxImage + adapter base.
+    No SDL either: the core only defines the gamepad contract and the
+    AllowGamepadInputWithoutFocus setting, which the Host layer reads.
 
 CodeBrix.Platform.GameEngine.Host
     refs: CodeBrix.Platform.GameEngine
-    deps: CodeBrix.Platform, CodeBrix.Platform.SkiaSharp.Views,
-          CodeBrix.Platform.Graphics3DGL (GPU path), SkiaSharp,
-          CodeBrix.Platform.Svg (platform-integrated SVG)
-    CpuRendering = CPU BitmapBackbuffer adapter (default, all heads).
-    GpuRendering = GPU GpuBackbuffer adapter via the backend-neutral
-    SkiaGpuContext (Graphics3DGL) + one-copy readback (opt-in:
-    GameSurfaceCanvas.UseGpuRendering). GPU-thread surfaces skip the cycle's
-    render step; the adapter renders them via GlRenderAndSnapshot on the UI
-    thread at TargetFPS cadence. They park during the global pause, are captured
-    by the pause snapshot via the adapter's latest presented frame, and get one
-    adapter-driven paused-overlay frame after the Paused handlers run. All three
-    frame drivers (both adapters and the Mode-B presenter) stop posting to the
-    dispatcher while their canvas is unloaded, and the GPU adapter releases its
-    surface and context while the window is still alive, rebuilding them lazily
-    if the canvas reloads.
-    The adapter builds its GRContext through SkiaGpuContext.TryCreate, which
-    resolves the head's GPU backend behind one API — OpenGL/GLES on the Windows,
-    X11, Wayland and Frame Buffer heads (via OffscreenGLContext), Skia-on-Metal
-    on macOS (a separate GRContext on its own command queue, on the window's
-    MTLDevice) — and returns false (-> CPU fallback) where none is available.
-    Requires CodeBrix.Platform with SkiaGpuContext (the X11 GL wrapper also
-    filters the garbage egl* stubs glvnd/Mesa returns from glXGetProcAddress,
-    the cause of the earlier assembled-interface segfault).
+    deps: CodeBrix.Platform, CodeBrix.Platform.Svg, CodeBrix.GraphicsCore,
+          CodeBrix.Sdl3 (gamepads)
+    GameSurfaceCanvas is a GfxCanvasElement: it draws straight on the window, in the
+    paint pass of the window, and holds no pixels of its own.
+    CpuRendering = CPU BitmapBackbuffer adapter (default, all heads). The finished
+    frame is uploaded to the window's graphics device (WindowTexture) and drawn.
+    GpuRendering = GpuBackbuffer adapter (opt-in: GameSurfaceCanvas.UseGpuRendering).
+    The backbuffer is a texture on the WINDOW'S OWN graphics context, handed to it
+    as GfxGpuContext while the window is painted: the frame is recorded, drawn into
+    the texture, and the texture is drawn on the window. Nothing is read back and no
+    second context exists. A window without a graphics context (the software
+    renderer) makes the backbuffer draw on the CPU instead, with one warning.
+    THE TWO HALVES OF A GPU FRAME. The cycle's render step records the frame on the
+    engine thread (RenderSurfaceHost.RecordGpuFrame: BeginFrame, the scene and the
+    game's hooks, EndFrame) and the adapter plays the newest one on the UI thread
+    while the window is painted (GpuBackbuffer.PlayNewestFrame). Between them is
+    RenderFrameMailbox: three slots, newest wins, a lock only for who owns a slot.
+    What is easy to break there:
+      * A RenderFrameSnapshot is reference counted. The consumer keeps the slot of
+        the frame it shows, because another surface (a lost device, a canvas that
+        was unloaded) needs that frame again, also during a pause.
+      * The size belongs to the frame. The surface is made in the size of the frame
+        that is played, and it is fitted into the window by that size and not by
+        the adapter's own transform, which is ahead of it after a resolution
+        change. A frame during which the resolution changed is thrown away.
+      * GpuBackbuffer.WantsFrame decides what is recorded. It must never depend on
+        a paint alone: an untaken frame that has become old is always replaced.
+        The adapter repeats a paint request that was not answered for the same
+        reason.
+      * Disposing the host waits for the frame that is being recorded.
+    The pause snapshot draws the newest recorded frame once more, on the CPU; after
+    the Paused handlers one more frame is recorded and the adapter is asked to
+    paint. All three frame drivers (both adapters and the Mode-B presenter) stop
+    posting to the dispatcher while their canvas is unloaded, and the GPU adapter
+    gives up its surface then and makes it again on the next paint.
+    IMAGES THAT ARE DRAWN ON THE GPU go through GpuTextureCache. It keeps several
+    GfxGpuImageCache pages, because one of them holds a limited number of images and
+    a game can show more than that in one frame.
 
-CodeBrix.Platform.GameEngine.Sdl2
-    refs: the PUBLISHED CodeBrix.Platform.GameEngine.MitLicenseForever package.
-    Fills the engine's IGamepadManager<T> / IGamepadAdapter seam.
-    Gamepad/ holds the managed layer (SdlGamepadManager, SdlGamepadAdapter,
-    SdlGamepadButtons, SdlGamepadUnavailableCause, and the internal
-    SdlAxisConversion, which is kept separate precisely so the conversions that
-    are easy to get wrong — axis inversion and the asymmetric range of a signed
-    16-bit value — can be exercised with fabricated raw values). Native/ holds
-    the vendored bindings and the loader. EngineGamepadExtensions.cs at the
-    project root is the single entry point.
-    SDL2 is initialized with the GAME CONTROLLER SUBSYSTEM ONLY, which starts no
-    video subsystem, so one implementation serves all six heads with no
-    contention for the display connection. SDL2's controller EVENTS are disabled
-    at start-up and its event queue is never pumped — state is polled directly,
-    so no second event loop runs alongside the CodeBrix.Platform one.
+    TILES ARE DRAWN IN BATCHES ON THE GPU. RenderToBackbufferGpuFull hands each layer to
+    BackbufferBase.DrawLayer; GpuBackbuffer overrides it, and without a graphics context
+    it draws tile by tile like the base class. The parts:
+      * TileAtlas is the image of a tilesheet region with all frames, each with a border
+        of one pixel of its own edge, so that no neighbour is seen at an edge. It belongs
+        to the region, is made when the region shows enough tiles, and goes with the tile
+        cache: whatever cuts, masks, replaces or disposes the sheet drops both. A region
+        that is too large, or shows few tiles, is drawn from an atlas per frame.
+        A recorded frame keeps the picture alive that it refers to.
+      * TileBatcher collects the tiles of one atlas for one DrawVertices call. Tiles that
+        can overlap are drawn strictly in their order; everything that is not a tile
+        flushes the batches first.
+      * LayerScreenMap places the edges of the tiles. Neighbours get the very same number
+        for a shared edge, which is what closes the surface between them.
+      * LayerFrameQuery finds what a layer shows, in the order of
+        SceneLayer.GetDrawablesInWorldRect. An orthogonal layer is read from the grid in
+        each frame and nothing is kept. For other layouts, wrapped layers and tiles with
+        Z-orders the sorted list of the tiles is kept, one per view. It is made again
+        when one of these changes: the visible part of the world (camera, zoom, view,
+        parallax), the tile size, the origin, the layout, the wrapping, the grid itself,
+        the ZOrder of a tile, the sheet or region of a tile, and the region or overhang
+        behind it. Everything else about a tile, and all sprites and drawings, is read
+        in each frame.
+
+    Input/Gamepad/ fills the engine's IGamepadManager<T> / IGamepadAdapter seam with
+    SDL (SdlGamepadManager, SdlGamepadAdapter, SdlGamepadButtons,
+    SdlGamepadUnavailableCause, EngineGamepadExtensions as the single entry point,
+    and the internal SdlAxisConversion, separate so that axis inversion and the
+    asymmetric range of a signed 16-bit value can be tested with fabricated values).
+    What is easy to break there:
+      * State is polled. SDL's joystick and gamepad events are switched off, the
+        update-complete events one by one because the general switch leaves them on,
+        so that nothing piles up in the event queue the platform reads.
+      * SDL finds newly connected controllers on Linux only while its events are
+        pumped. With windows, the platform does that and the manager wakes its loop
+        once per second; without windows (frame buffer, tools) the manager pumps.
+      * The subsystem starts and stops on SDL's main thread.
+      * Without video the manager keeps SDL from taking over Ctrl+C.
+      * SDL keeps a button that is held when the focus goes away as pressed. The
+        manager reports nothing while there is no focus, so a game does not go on
+        firing.
+      * A Bluetooth controller reads full deflection on every stick axis until its
+        first report, which can take seconds. SdlGamepadAdapter holds each such axis
+        at its center until it has moved.
 
 CodeBrix.Platform.GameEngine.CardsAndDice (+ .Assets)
     refs: the PUBLISHED engine package (a ProjectReference only with
@@ -768,8 +748,8 @@ CodeBrix.Platform.GameEngine.CardsAndDice (+ .Assets)
 CodeBrix.Platform.GameEngine.KenneyAssets
     refs: the PUBLISHED engine package (a ProjectReference only with
           UseLocalEngineProject=true).
-    deps: CodeBrix.Graphics3D.Gltf2 only; SkiaSharp, CodeBrix.Compression,
-          CodeBrix.SkiaSvg and CodeBrix.Audio come through the engine.
+    deps: CodeBrix.Graphics3D.Gltf2 only; CodeBrix.GraphicsCore,
+          CodeBrix.Compression and CodeBrix.Audio come through the engine.
     Fills the engine's IGameAssetProvider seam for Kenney bundles, implementing
     every capability interface the contract defines. Two layers, deliberately:
     a CATALOG (Sources/ + Parsing/) that reads only the archive listing and the
@@ -785,12 +765,22 @@ CodeBrix.Platform.GameEngine.KenneyAssets
 
 NOTES
 =====
+  * The CPU tier redraws only what changed. Each changed screen rectangle is
+    cleared, and every layer is then drawn in exactly that rectangle, once: the
+    rectangles of a view never overlap. A drawing therefore has to report all it
+    paints; one that paints outside its bounds overrides PaintsOutsideBounds and
+    GetPaintedBounds of DirectDrawingBase. The right picture is always the one a
+    full refresh gives, and DirtyRegionRenderingTests compare with it.
+    A changed rectangle that cuts a TURNED sprite can change single pixels on
+    the smoothed edge of the sprite: the drawing library smooths a slanted edge
+    differently under a clip. That is known and left as it is; those tests use
+    sprites that are not turned.
   * The engine core is a process-global singleton machine. Anything that
     populates Engine.Instance or the scene/sprite/cycle/tilesheet/audio
     registries has to clean up after itself — in tests and in tools alike.
   * Engine.Dispose() does NOT dispose an attached gamepad manager; it only stops
-    button monitoring. That is documented as a consumer-facing rule in the Sdl2
-    AGENT-README, and it is the reason the Sdl2 tests assert Dispose()
+    button monitoring. That is documented as a consumer-facing rule in
+    AGENT-README.txt, and it is the reason the gamepad tests assert Dispose()
     idempotence and post-Dispose Update() safety.
   * samples/ is the living reference for the engine's subsystems and each sample
     carries its own .slnx; see EXTRAS-README.txt.

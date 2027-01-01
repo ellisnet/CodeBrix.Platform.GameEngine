@@ -6,7 +6,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -30,14 +30,14 @@ public class BackbufferBaseTests
         using var scene = new Scene();
         var layer = scene.AddLayer(4, 3, TileSize, TileSize);
         var view = CreateView(scene);
-        using var backbuffer = CreateClearedBackbuffer(SKColors.Black);
+        using var backbuffer = CreateClearedBackbuffer(GfxColors.Black);
 
         //Act
         DrawLayer(backbuffer, view, layer);
 
         //Assert - no fog, no grid lines, no collision boxes: the cleared surface is untouched.
         using var bitmap = SnapshotOf(backbuffer);
-        CountOfPixelsThatAreNot(bitmap, SKColors.Black).Should().Be(0);
+        CountOfPixelsThatAreNot(bitmap, GfxColors.Black).Should().Be(0);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class BackbufferBaseTests
         var layer = scene.AddLayer(4, 3, TileSize, TileSize);
         layer.ShowGridLines = true;
         var view = CreateView(scene);
-        using var backbuffer = CreateClearedBackbuffer(SKColors.Black);
+        using var backbuffer = CreateClearedBackbuffer(GfxColors.Black);
 
         //Act
         DrawLayer(backbuffer, view, layer);
@@ -56,11 +56,11 @@ public class BackbufferBaseTests
         //Assert - the cell spanning (16,16)-(32,32) is outlined on all four edges; a one-pixel
         //  stroke straddles the boundary, so accept either pixel either side of it.
         using var bitmap = SnapshotOf(backbuffer);
-        HasColorInColumns(bitmap, SKColors.White, firstX: 15, lastX: 16, y: 24).Should().BeTrue();
-        HasColorInColumns(bitmap, SKColors.White, firstX: 31, lastX: 32, y: 24).Should().BeTrue();
-        HasColorInRows(bitmap, SKColors.White, firstY: 15, lastY: 16, x: 24).Should().BeTrue();
-        HasColorInRows(bitmap, SKColors.White, firstY: 31, lastY: 32, x: 24).Should().BeTrue();
-        bitmap.GetPixel(24, 24).Should().Be(SKColors.Black);
+        HasColorInColumns(bitmap, GfxColors.White, firstX: 15, lastX: 16, y: 24).Should().BeTrue();
+        HasColorInColumns(bitmap, GfxColors.White, firstX: 31, lastX: 32, y: 24).Should().BeTrue();
+        HasColorInRows(bitmap, GfxColors.White, firstY: 15, lastY: 16, x: 24).Should().BeTrue();
+        HasColorInRows(bitmap, GfxColors.White, firstY: 31, lastY: 32, x: 24).Should().BeTrue();
+        bitmap.GetPixel(24, 24).Should().Be(GfxColors.Black);
     }
 
     [Fact]
@@ -73,14 +73,14 @@ public class BackbufferBaseTests
             coordinateSystem: CoordinateSystemTypes.HexAxialFlatTop);
         layer.ShowGridLines = true;
         var view = CreateView(scene);
-        using var backbuffer = CreateClearedBackbuffer(SKColors.Black);
+        using var backbuffer = CreateClearedBackbuffer(GfxColors.Black);
 
         //Act
         DrawLayer(backbuffer, view, layer);
 
         //Assert
         using var bitmap = SnapshotOf(backbuffer);
-        CountOfPixelsThatAreNot(bitmap, SKColors.Black).Should().BeGreaterThan(0);
+        CountOfPixelsThatAreNot(bitmap, GfxColors.Black).Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -93,14 +93,14 @@ public class BackbufferBaseTests
         layer.ShowCollisionBoxes = true;
         layer[1, 1]!.CollisionsEnabled = true;
         var view = CreateView(scene);
-        using var backbuffer = CreateClearedBackbuffer(SKColors.Black);
+        using var backbuffer = CreateClearedBackbuffer(GfxColors.Black);
 
         //Act
         DrawLayer(backbuffer, view, layer);
 
         //Assert - the grid fast path still has to draw the collision box it would otherwise skip.
         using var bitmap = SnapshotOf(backbuffer);
-        CountOfColor(bitmap, SKColors.Green).Should().BeGreaterThan(0);
+        CountOfColor(bitmap, GfxColors.Green).Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -112,15 +112,15 @@ public class BackbufferBaseTests
         layer.ShowCollisionBoxes = true;
         layer[1, 1]!.CollisionsEnabled = true;
         var view = CreateView(scene);
-        using var backbuffer = CreateClearedBackbuffer(SKColors.Black);
+        using var backbuffer = CreateClearedBackbuffer(GfxColors.Black);
 
         //Act
         DrawLayer(backbuffer, view, layer);
 
         //Assert
         using var bitmap = SnapshotOf(backbuffer);
-        CountOfColor(bitmap, SKColors.Green).Should().BeGreaterThan(0);
-        CountOfColor(bitmap, SKColors.White).Should().Be(0);
+        CountOfColor(bitmap, GfxColors.Green).Should().BeGreaterThan(0);
+        CountOfColor(bitmap, GfxColors.White).Should().Be(0);
     }
 
     [Fact]
@@ -131,20 +131,20 @@ public class BackbufferBaseTests
         var layer = scene.AddLayer(4, 3, TileSize, TileSize);
         layer[1, 1]!.EnableFog = true;
         var view = CreateView(scene);
-        using var backbuffer = CreateClearedBackbuffer(SKColors.White);
+        using var backbuffer = CreateClearedBackbuffer(GfxColors.White);
 
         //Act
         DrawLayer(backbuffer, view, layer);
 
         //Assert - fog is a half-transparent black polygon over the fogged cell only.
         using var bitmap = SnapshotOf(backbuffer);
-        SKColor fogged = bitmap.GetPixel(24, 24);
-        fogged.Should().NotBe(SKColors.White);
+        GfxColor fogged = bitmap.GetPixel(24, 24);
+        fogged.Should().NotBe(GfxColors.White);
         fogged.Red.Should().BeInRange((byte)100, (byte)160);
-        bitmap.GetPixel(8, 8).Should().Be(SKColors.White);
+        bitmap.GetPixel(8, 8).Should().Be(GfxColors.White);
     }
 
-    private static BitmapBackbuffer CreateClearedBackbuffer(SKColor clearColor)
+    private static BitmapBackbuffer CreateClearedBackbuffer(GfxColor clearColor)
     {
         var backbuffer = new BitmapBackbuffer(SurfaceWidth, SurfaceHeight)
         {
@@ -196,13 +196,13 @@ public class BackbufferBaseTests
         return view;
     }
 
-    private static SKBitmap SnapshotOf(BackbufferBase backbuffer)
+    private static GfxBitmap SnapshotOf(BackbufferBase backbuffer)
     {
         using var image = backbuffer.Snapshot();
-        return SKBitmap.FromImage(image);
+        return GfxBitmap.FromImage(image);
     }
 
-    private static bool HasColorInColumns(SKBitmap bitmap, SKColor color, int firstX, int lastX, int y)
+    private static bool HasColorInColumns(GfxBitmap bitmap, GfxColor color, int firstX, int lastX, int y)
     {
         for (int x = firstX; x <= lastX; x++)
         {
@@ -213,7 +213,7 @@ public class BackbufferBaseTests
         return false;
     }
 
-    private static bool HasColorInRows(SKBitmap bitmap, SKColor color, int firstY, int lastY, int x)
+    private static bool HasColorInRows(GfxBitmap bitmap, GfxColor color, int firstY, int lastY, int x)
     {
         for (int y = firstY; y <= lastY; y++)
         {
@@ -224,7 +224,7 @@ public class BackbufferBaseTests
         return false;
     }
 
-    private static int CountOfColor(SKBitmap bitmap, SKColor color)
+    private static int CountOfColor(GfxBitmap bitmap, GfxColor color)
     {
         int count = 0;
 
@@ -240,7 +240,7 @@ public class BackbufferBaseTests
         return count;
     }
 
-    private static int CountOfPixelsThatAreNot(SKBitmap bitmap, SKColor color)
+    private static int CountOfPixelsThatAreNot(GfxBitmap bitmap, GfxColor color)
     {
         int count = 0;
 

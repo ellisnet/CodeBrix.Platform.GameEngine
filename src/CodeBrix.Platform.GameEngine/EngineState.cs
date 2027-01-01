@@ -209,14 +209,16 @@ public sealed class EngineState
 
         if (compress)
         {
-            using var file = File.Create(fullPath);
-            using var zip = new GZipStream(file, CompressionMode.Compress);
-            using var writer = new StreamWriter(zip);
-            writer.Write(json);
+            Serialization.AtomicFile.Write(fullPath, file =>
+            {
+                using var zip = new GZipStream(file, CompressionMode.Compress, leaveOpen: true);
+                using var writer = new StreamWriter(zip);
+                writer.Write(json);
+            });
         }
         else
         {
-            File.WriteAllText(fullPath, json);
+            Serialization.AtomicFile.WriteAllText(fullPath, json);
         }
     }
 
@@ -451,8 +453,10 @@ public sealed class EngineState
                 ? Scenes
                 : null,
 
+            // In the order of creation, so that sprites at the same place lie on each other in the same way
+            // after loading: the registry does not keep that order when a sprite is disposed.
             Sprites = parts.HasFlag(EngineStateParts.Sprites)
-                ? Sprites
+                ? [.. SpriteManager.Instance.AllSprites.OrderBy(sprite => sprite?.CreationNumber ?? 0)]
                 : null,
 
             SoundResources = parts.HasFlag(EngineStateParts.Audio)
@@ -860,6 +864,7 @@ public sealed class EngineState
                 SpriteManager.Instance.AddSprite(incoming);
             }
 
+            incoming.RestoreAnimationState();
             placedByMerge.Add(incoming.Nickname);
         }
     }

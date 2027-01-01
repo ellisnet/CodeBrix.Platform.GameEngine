@@ -25,10 +25,10 @@ embedded Assets assembly; the game has no loose asset directory.
 From the repository root:
 
 ```sh
-dotnet run --project samples/CardsAndDiceDemo/src/CardsAndDiceDemo.LinuxX11
+dotnet run --project samples/CardsAndDiceDemo/src/CardsAndDiceDemo.Linux
 ```
 
-Windows uses `CardsAndDiceDemo.Win32Skia`; macOS uses `CardsAndDiceDemo.MacOS`.
+Windows uses `CardsAndDiceDemo.Windows`; macOS uses `CardsAndDiceDemo.MacOS`.
 The shared game is in `src/libs/CardsAndDiceDemo.Game/FortuneTableGame.cs`.
 The game uses an 800-unit-high table. Wider windows expand the table and reflow
 the hand, dice, gallery and controls while keeping card proportions intact.

@@ -1,4 +1,5 @@
 using System.Threading;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Rendering;
 using Microsoft.UI.Dispatching;
 
@@ -33,13 +34,16 @@ internal sealed class GameSurfaceCanvasPixelFramePresenter : PixelFramePresenter
     }
 
     /// <inheritdoc />
+    protected override GfxImage GetWindowImage(GfxImage frame, long frameId) => _canvas.GetWindowImage(frame, frameId);
+
+    /// <inheritdoc />
     protected override void RequestPaint()
     {
         // While the canvas is off the visual tree, drop the invalidation (the frame itself is
         // still cached by the base presenter): the game loop may well keep presenting, and
         // continuously posting to the dispatcher after the last window closes can keep a
         // head's message loop from ever draining its queue and exiting (observed as a zombie
-        // process on the Win32-Skia head).
+        // process on the Windows head).
         if (_canvasUnloaded)
         {
             return;

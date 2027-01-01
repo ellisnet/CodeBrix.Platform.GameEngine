@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using CodeBrix.Platform.GameEngine.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Rendering; //CodeBrix (not from Gondwana)
 
@@ -25,7 +25,7 @@ namespace CodeBrix.Platform.GameEngine.Rendering; //CodeBrix (not from Gondwana)
 /// </para>
 /// <para>
 /// COST: one full-frame copy per presented frame (into a pinned buffer wrapped zero-copy by
-/// an <see cref="SKImage"/>) and zero per-frame managed allocations.
+/// an <see cref="GfxImage"/>) and zero per-frame managed allocations.
 /// </para>
 /// <para>
 /// Host implementations connect <see cref="RequestPaint"/> to their surface invalidation and
@@ -46,6 +46,7 @@ public abstract class PixelFramePresenter : IDisposable
     private int _backIndex;
     private int _frontIndex;
     private int _mailbox;
+    private long _frontFrameId;
     private volatile bool _hasFrame;
     private int _frameByteCount;
     private bool _isDisposed;
@@ -87,7 +88,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// is owned by the presenter and remains valid until the next <see cref="Engine.Pause"/>
     /// capture (or this presenter's disposal); copy it to keep it longer.
     /// </summary>
-    public SKImage? LastFrameBeforePause { get; private set; }
+    public GfxImage? LastFrameBeforePause { get; private set; }
 
     /// <summary>
     /// Returns <see cref="LastFrameBeforePause"/> as a raw RGBA8888 bitmap (4 bytes per
@@ -163,8 +164,8 @@ public abstract class PixelFramePresenter : IDisposable
             var (imageWidth, imageHeight) = orientation == FrameOrientation.Rotate90
                 ? (height, width)
                 : (width, height);
-            var colorType = format == PixelBufferFormat.Bgra8888 ? SKColorType.Bgra8888 : SKColorType.Rgba8888;
-            var info = new SKImageInfo(imageWidth, imageHeight, colorType, SKAlphaType.Opaque);
+            var colorType = format == PixelBufferFormat.Bgra8888 ? GfxColorType.Bgra8888 : GfxColorType.Rgba8888;
+            var info = new GfxImageInfo(imageWidth, imageHeight, colorType, GfxAlphaType.Opaque);
 
             var slots = new FrameSlot?[3];
             for (var i = 0; i < slots.Length; i++)
@@ -176,6 +177,7 @@ public abstract class PixelFramePresenter : IDisposable
             _backIndex = 0;
             _frontIndex = 1;
             _mailbox = 2;
+            _frontFrameId++;
             _hasFrame = false;
         }
     }
@@ -241,7 +243,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// <param name="canvas">The canvas to draw on.</param>
     /// <param name="surfaceWidth">The surface width, in the canvas's pixel units.</param>
     /// <param name="surfaceHeight">The surface height, in the canvas's pixel units.</param>
-    public void DrawCurrentFrame(SKCanvas canvas, float surfaceWidth, float surfaceHeight)
+    public void DrawCurrentFrame(GfxCanvas canvas, float surfaceWidth, float surfaceHeight)
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
@@ -260,22 +262,40 @@ public abstract class PixelFramePresenter : IDisposable
                 return;
             }
 
-            DrawFrameCore(canvas, surfaceWidth, surfaceHeight);
+            TakeNewestFrame();
+            var image = GetWindowImage(_slots[_frontIndex]!.Image, _frontFrameId);
+            DrawFrameCore(canvas, image, surfaceWidth, surfaceHeight);
         }
+    }
+
+    /// <summary>
+    /// Returns the image to draw on the window for a frame. The base implementation returns the frame itself.
+    /// </summary>
+    /// <remarks>
+    /// The pixels of <paramref name="frame"/> are overwritten by later frames while the image object stays the
+    /// same, so whatever keeps a copy of it - a texture on the GPU, for one - has to be renewed whenever
+    /// <paramref name="frameId"/> is a different one.
+    /// </remarks>
+    /// <param name="frame">The raster image of the newest frame.</param>
+    /// <param name="frameId">A number that is different for every frame.</param>
+    /// <returns>The image to draw; the presenter does not dispose it.</returns>
+    protected virtual GfxImage GetWindowImage(GfxImage frame, long frameId) => frame;
+
+    // Takes the newest frame out of the mailbox, if the producer put one there. Caller holds _paintGate.
+    private void TakeNewestFrame()
+    {
+        if ((Volatile.Read(ref _mailbox) & MailboxNewFrameFlag) == 0)
+            return;
+
+        var previous = Interlocked.Exchange(ref _mailbox, _frontIndex);
+        _frontIndex = previous & MailboxIndexMask;
+        _frontFrameId++;
     }
 
     // The shared draw path for DrawCurrentFrame and the engine-pause capture. Caller holds
     // _paintGate and has verified a frame exists.
-    private void DrawFrameCore(SKCanvas canvas, float surfaceWidth, float surfaceHeight)
+    private void DrawFrameCore(GfxCanvas canvas, GfxImage image, float surfaceWidth, float surfaceHeight)
     {
-        // Take the newest frame out of the mailbox, if the producer put one there.
-        if ((Volatile.Read(ref _mailbox) & MailboxNewFrameFlag) != 0)
-        {
-            var previous = Interlocked.Exchange(ref _mailbox, _frontIndex);
-            _frontIndex = previous & MailboxIndexMask;
-        }
-
-        var image = _slots[_frontIndex]!.Image;
         var destination = ComputeDestinationRect(surfaceWidth, surfaceHeight);
         var sampling = FilterQuality.ToSamplingOptions();
 
@@ -284,7 +304,7 @@ public abstract class PixelFramePresenter : IDisposable
             // One transformed draw maps the column-major (transposed) image to the
             // destination rect: screenX tracks the image's row axis, screenY its column
             // axis.
-            var matrix = new SKMatrix(
+            var matrix = new GfxMatrix(
                 scaleX: 0f, skewX: destination.Width / FrameWidth, transX: destination.Left,
                 skewY: destination.Height / FrameHeight, scaleY: 0f, transY: destination.Top,
                 persp0: 0f, persp1: 0f, persp2: 1f);
@@ -295,7 +315,7 @@ public abstract class PixelFramePresenter : IDisposable
         }
         else
         {
-            var source = new SKRect(0f, 0f, image.Width, image.Height);
+            var source = new GfxRect(0f, 0f, image.Width, image.Height);
             canvas.DrawImage(image, source, destination, sampling);
         }
     }
@@ -306,7 +326,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// captured image, or <c>null</c> when unconfigured, disposed, or no frame has been
     /// presented yet.
     /// </summary>
-    internal SKImage? CaptureForEnginePause()
+    internal GfxImage? CaptureForEnginePause()
     {
         lock (_paintGate)
         {
@@ -317,15 +337,16 @@ public abstract class PixelFramePresenter : IDisposable
 
             // Render at the logical frame size: every scale mode maps the frame to the full
             // rect at that size, and the orientation transform is applied for Rotate90.
-            var info = new SKImageInfo(FrameWidth, FrameHeight, SKImageInfo.PlatformColorType, SKAlphaType.Opaque);
-            using var surface = SKSurface.Create(info);
+            var info = new GfxImageInfo(FrameWidth, FrameHeight, GfxImageInfo.PlatformColorType, GfxAlphaType.Opaque);
+            using var surface = GfxSurface.Create(info);
             if (surface is null)
             {
                 return null;
             }
 
-            surface.Canvas.Clear(SKColors.Black);
-            DrawFrameCore(surface.Canvas, FrameWidth, FrameHeight);
+            surface.Canvas.Clear(GfxColors.Black);
+            TakeNewestFrame();
+            DrawFrameCore(surface.Canvas, _slots[_frontIndex]!.Image, FrameWidth, FrameHeight);
 
             var capture = surface.Snapshot();
             LastFrameBeforePause?.Dispose();
@@ -338,7 +359,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// Captures <see cref="LastFrameBeforePause"/> on every live presenter for the global
     /// engine pause and returns the first captured image (for <see cref="Engine.LastFrameBeforePause"/>).
     /// </summary>
-    internal static SKImage? CaptureAllForEnginePause()
+    internal static GfxImage? CaptureAllForEnginePause()
     {
         WeakReference<PixelFramePresenter>[] snapshot;
         lock (_registryGate)
@@ -346,7 +367,7 @@ public abstract class PixelFramePresenter : IDisposable
             snapshot = _registry.ToArray();
         }
 
-        SKImage? first = null;
+        GfxImage? first = null;
         foreach (var reference in snapshot)
         {
             if (reference.TryGetTarget(out var presenter))
@@ -366,7 +387,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// result may lie outside 0..width/height when the point is over the letterbox bars.
     /// </summary>
     /// <param name="surfacePoint">The point in surface units.</param>
-    public SKPoint? WindowToBuffer(SKPoint surfacePoint)
+    public GfxPoint? WindowToBuffer(GfxPoint surfacePoint)
     {
         if (!IsConfigured || _lastSurfaceWidth <= 0f || _lastSurfaceHeight <= 0f)
         {
@@ -374,7 +395,7 @@ public abstract class PixelFramePresenter : IDisposable
         }
 
         var destination = ComputeDestinationRect(_lastSurfaceWidth, _lastSurfaceHeight);
-        return new SKPoint(
+        return new GfxPoint(
             (surfacePoint.X - destination.Left) / destination.Width * FrameWidth,
             (surfacePoint.Y - destination.Top) / destination.Height * FrameHeight);
     }
@@ -385,7 +406,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// unconfigured.
     /// </summary>
     /// <param name="bufferPoint">The point in logical frame coordinates.</param>
-    public SKPoint? BufferToWindow(SKPoint bufferPoint)
+    public GfxPoint? BufferToWindow(GfxPoint bufferPoint)
     {
         if (!IsConfigured || _lastSurfaceWidth <= 0f || _lastSurfaceHeight <= 0f)
         {
@@ -393,7 +414,7 @@ public abstract class PixelFramePresenter : IDisposable
         }
 
         var destination = ComputeDestinationRect(_lastSurfaceWidth, _lastSurfaceHeight);
-        return new SKPoint(
+        return new GfxPoint(
             destination.Left + bufferPoint.X / FrameWidth * destination.Width,
             destination.Top + bufferPoint.Y / FrameHeight * destination.Height);
     }
@@ -425,7 +446,7 @@ public abstract class PixelFramePresenter : IDisposable
     /// </summary>
     protected abstract void RequestPaint();
 
-    private SKRect ComputeDestinationRect(float surfaceWidth, float surfaceHeight)
+    private GfxRect ComputeDestinationRect(float surfaceWidth, float surfaceHeight)
     {
         float drawWidth;
         float drawHeight;
@@ -433,7 +454,7 @@ public abstract class PixelFramePresenter : IDisposable
         switch (ScaleMode)
         {
             case PixelFrameScaleMode.Stretch:
-                return new SKRect(0f, 0f, surfaceWidth, surfaceHeight);
+                return new GfxRect(0f, 0f, surfaceWidth, surfaceHeight);
 
             case PixelFrameScaleMode.Center:
                 drawWidth = FrameWidth;
@@ -464,7 +485,7 @@ public abstract class PixelFramePresenter : IDisposable
 
         var left = (surfaceWidth - drawWidth) * 0.5f;
         var top = (surfaceHeight - drawHeight) * 0.5f;
-        return new SKRect(left, top, left + drawWidth, top + drawHeight);
+        return new GfxRect(left, top, left + drawWidth, top + drawHeight);
     }
 
     private void DisposeSlots()
@@ -482,18 +503,18 @@ public abstract class PixelFramePresenter : IDisposable
     {
         private GCHandle _handle;
 
-        public FrameSlot(SKImageInfo info)
+        public FrameSlot(GfxImageInfo info)
         {
             Bytes = new byte[info.BytesSize];
             _handle = GCHandle.Alloc(Bytes, GCHandleType.Pinned);
             // FromPixels wraps the pinned memory without copying; every PresentFrame copy
             // into Bytes is immediately visible to draws of this image.
-            Image = SKImage.FromPixels(info, _handle.AddrOfPinnedObject(), info.RowBytes);
+            Image = GfxImage.FromPixels(info, _handle.AddrOfPinnedObject(), info.RowBytes);
         }
 
         public byte[] Bytes { get; }
 
-        public SKImage Image { get; }
+        public GfxImage Image { get; }
 
         public void Dispose()
         {

@@ -3,12 +3,13 @@ using System.Numerics;
 using System.Text;
 using System.Threading;
 using System.Drawing;
+using System.IO;
 using CodeBrix.Platform.GameEngine;
 using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
 using CodeBrix.Platform.GameEngine.Host.Rendering;
 using CodeBrix.Platform.GameEngine.Physics.Movement.Easing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using static CodeBrix.Platform.GameEngine.Drawing.Direct.TextBlock;
 
 namespace ParticleTest.Game;
@@ -28,6 +29,7 @@ public sealed class ParticleTestGame
     private const float CampfireTop = 600f;
 
     private readonly GameSurfaceCanvas _canvas;
+    private readonly GfxTypeface _font;
     private ParticleSurface _particleSurface;
     private TextBlock _textBlock;
 
@@ -35,9 +37,12 @@ public sealed class ParticleTestGame
     /// Initializes a new instance of the <see cref="ParticleTestGame"/> class.
     /// </summary>
     /// <param name="canvas">The render surface to draw into.</param>
-    public ParticleTestGame(GameSurfaceCanvas canvas)
+    /// <param name="fontPath">The font file for everything the game writes.</param>
+    public ParticleTestGame(GameSurfaceCanvas canvas, string fontPath)
     {
         _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
+        _font = GfxTypeface.FromFile(fontPath)
+            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
     }
 
     /// <summary>
@@ -84,15 +89,15 @@ public sealed class ParticleTestGame
             .SetStrokeWidth(6f)
             .SetStrokeAlign(DirectRectangle.StrokeAlign.Outside)
             .PulseBorder(Color.Lime, Color.Red, 2.0f)
-            .SetBlendMode(SKBlendMode.Screen)
+            .SetBlendMode(GfxBlendMode.Screen)
             .PulseFill(Color.Blue, Color.Purple, 1.25f);
 
         glowBox.ZOrder = 1;
 
         _textBlock = new TextBlock(renderSurface, renderSurface.ViewManager.Views[0], new Rectangle(20, renderHeight * 7 / 10, renderWidth - 40, 160), null)
-            .SetFont(SKTypeface.FromFamilyName("Papyrus"), 16f, minSize: 14f)
+            .SetFont(_font, 16f, minSize: 14f)
             .SetColors(Color.White, Color.Transparent)
-            .SetAlignment(SKTextAlign.Center, VerticalAlign.Center)
+            .SetAlignment(GfxTextAlign.Center, VerticalAlign.Center)
             .EnableWrapping()
             .SetMaxLines(6)
             .UseShadow()
@@ -119,7 +124,8 @@ public sealed class ParticleTestGame
     public void Stop()
     {
         _canvas.PointerPressed -= OnCanvasPointerPressed;
-        Engine.Instance.Stop();
+        Engine.Instance.StopAndWait();
+        _font.Dispose();
     }
 
     private void OnCanvasPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
@@ -155,7 +161,7 @@ public sealed class ParticleTestGame
             VelocityRangeX = (-150f, 150f),
             VelocityRangeY = (-300f, -200f),
             SizeRange = (0.1f, 3f),
-            Color = SKColors.BlueViolet
+            Color = GfxColors.BlueViolet
         };
     }
 
@@ -171,7 +177,7 @@ public sealed class ParticleTestGame
             VelocityRangeX = (-10f, 10f),
             VelocityRangeY = (500f, 700f),
             SizeRange = (1f, 2f),
-            Color = new SKColor(120, 160, 255, 180),
+            Color = new GfxColor(120, 160, 255, 180),
 
             OnSpawn = (ref Particle p) =>
             {
@@ -197,7 +203,7 @@ public sealed class ParticleTestGame
             VelocityRangeY = (-140f, -70f),
             SizeRange = (6f, 14f),
             GravityY = -60f,
-            Color = new SKColor(255, 150, 60, 240),
+            Color = new GfxColor(255, 150, 60, 240),
 
             OnSpawn = (ref Particle p) =>
             {
@@ -207,16 +213,16 @@ public sealed class ParticleTestGame
                 switch (r)
                 {
                     case 0:
-                        p.Color = new SKColor(255, 90, 20, 240);
+                        p.Color = new GfxColor(255, 90, 20, 240);
                         break;
                     case 1:
-                        p.Color = new SKColor(255, 140, 40, 240);
+                        p.Color = new GfxColor(255, 140, 40, 240);
                         break;
                     case 2:
-                        p.Color = new SKColor(255, 190, 60, 240);
+                        p.Color = new GfxColor(255, 190, 60, 240);
                         break;
                     default:
-                        p.Color = new SKColor(255, 230, 120, 240);
+                        p.Color = new GfxColor(255, 230, 120, 240);
                         p.Size *= 0.7f;
                         break;
                 }
@@ -239,7 +245,7 @@ public sealed class ParticleTestGame
             VelocityRangeX = (-35f, 35f),
             VelocityRangeY = (-180f, -120f),
             SizeRange = (2f, 4f),
-            Color = new SKColor(255, 210, 120, 255),
+            Color = new GfxColor(255, 210, 120, 255),
             GravityY = -20f
         };
     }
@@ -259,7 +265,7 @@ public sealed class ParticleTestGame
             VelocityRangeY = (-35f, -10f),
             SizeRange = (3f, 7f),
             GravityY = -10f,
-            Color = new SKColor(255, 120, 40, 180),
+            Color = new GfxColor(255, 120, 40, 180),
 
             OnSpawn = (ref Particle p) =>
             {
@@ -267,17 +273,17 @@ public sealed class ParticleTestGame
                 switch (roll)
                 {
                     case 0:
-                        p.Color = new SKColor(255, 80, 20, (byte)(160 + rng.Next(60)));
+                        p.Color = new GfxColor(255, 80, 20, (byte)(160 + rng.Next(60)));
                         break;
                     case 1:
                     case 2:
-                        p.Color = new SKColor(255, 110, 30, (byte)(170 + rng.Next(60)));
+                        p.Color = new GfxColor(255, 110, 30, (byte)(170 + rng.Next(60)));
                         break;
                     case 3:
-                        p.Color = new SKColor(255, 150, 50, (byte)(180 + rng.Next(50)));
+                        p.Color = new GfxColor(255, 150, 50, (byte)(180 + rng.Next(50)));
                         break;
                     default:
-                        p.Color = new SKColor(255, 200, 80, (byte)(140 + rng.Next(40)));
+                        p.Color = new GfxColor(255, 200, 80, (byte)(140 + rng.Next(40)));
                         p.Size *= 0.8f;
                         break;
                 }

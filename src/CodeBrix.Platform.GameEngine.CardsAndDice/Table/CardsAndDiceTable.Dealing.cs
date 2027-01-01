@@ -10,7 +10,10 @@ namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
 public sealed partial class CardsAndDiceTable
 {
     private sealed record DealRequest(Deck Deck, TableArea Destination, CardPose? Pose,
-        bool FaceUp, DealAnimation Animation, DealSequence Sequence);
+        bool FaceUp, DealAnimation Animation, DealSequence Sequence, CardPile Source, Card? Card = null)
+    {
+        public bool Uses(TableArea area) => ReferenceEquals(Destination, area) || ReferenceEquals(Source, area.Pile);
+    }
     private sealed class Flight(DealRequest request, Visual visual)
     {
         public readonly DealRequest Request = request;
@@ -38,7 +41,7 @@ public sealed partial class CardsAndDiceTable
         Check(); animation ??= new(); ValidateDeal(deck, destination, pose, animation);
         PrepareCards(deck.DrawPile.Cards);
         var sequence = new DealSequence(1);
-        _dealQueue.Enqueue(new(deck, destination, pose, faceUp, animation, sequence));
+        _dealQueue.Enqueue(new(deck, destination, pose, faceUp, animation, sequence, deck.DrawPile));
         _wasBusy = true;
         return sequence;
     }
@@ -56,15 +59,42 @@ public sealed partial class CardsAndDiceTable
         if (count > 0) PrepareCards(deck.DrawPile.Cards);
         var sequence = new DealSequence(count);
         for (int round = 0; round < cardsPerPlayer; round++)
-            foreach (var area in targets) _dealQueue.Enqueue(new(deck, area, null, faceUp, animation, sequence));
+            foreach (var area in targets) _dealQueue.Enqueue(new(deck, area, null, faceUp, animation, sequence, deck.DrawPile));
         _wasBusy |= count > 0;
+        return sequence;
+    }
+    /// <summary>
+    /// Queues one particular card, wherever it lies in its pile, to a registered area. Otherwise like
+    /// <see cref="DealTo"/>. The card can lie in any displayed pile, not only in a draw pile. If it has left
+    /// that pile when its turn comes, for example because an earlier deal took it, it is not dealt.
+    /// </summary>
+    /// <param name="card">The card to deal. It must lie in the pile of a registered area.</param>
+    /// <param name="destination">The registered area that receives the card.</param>
+    /// <param name="pose">The center and angle in a Manual area, or <see langword="null"/>.</param>
+    /// <param name="faceUp">Whether the card is turned face up after it has landed.</param>
+    /// <param name="animation">The animation, or <see langword="null"/> for the usual one.</param>
+    /// <returns>The progress of the deal. Its cards stay empty if the card was not dealt.</returns>
+    public DealSequence DealCard(Card card, TableArea destination, CardPose? pose = null,
+        bool faceUp = true, DealAnimation? animation = null)
+    {
+        Check(); ArgumentNullException.ThrowIfNull(card); animation ??= new();
+        if (card.Pile is not { } source) throw new ArgumentException("The card lies in no pile.", nameof(card));
+        ValidateDeal(source, destination, pose, animation);
+        PrepareCards([card]);
+        var sequence = new DealSequence(1);
+        _dealQueue.Enqueue(new(card.Deck, destination, pose, faceUp, animation, sequence, source, card));
+        _wasBusy = true;
         return sequence;
     }
     private void ValidateDeal(Deck deck, TableArea destination, CardPose? pose, DealAnimation animation)
     {
-        ArgumentNullException.ThrowIfNull(deck); ArgumentNullException.ThrowIfNull(destination); animation.Validate();
-        if (!_areas.Contains(destination) || !_areas.Any(a => ReferenceEquals(a.Pile, deck.DrawPile)) ||
-            ReferenceEquals(deck.DrawPile, destination.Pile))
+        ArgumentNullException.ThrowIfNull(deck); ValidateDeal(deck.DrawPile, destination, pose, animation);
+    }
+    private void ValidateDeal(CardPile source, TableArea destination, CardPose? pose, DealAnimation animation)
+    {
+        ArgumentNullException.ThrowIfNull(destination); animation.Validate();
+        if (!_areas.Contains(destination) || !_areas.Any(a => ReferenceEquals(a.Pile, source)) ||
+            ReferenceEquals(source, destination.Pile))
             throw new ArgumentException("Register distinct source and destination areas before dealing.", nameof(destination));
         if (pose is { } p && (destination.Layout != CardLayout.Manual || !float.IsFinite(p.Center.X) ||
             !float.IsFinite(p.Center.Y) || !float.IsFinite(p.Rotation)))
@@ -73,18 +103,28 @@ public sealed partial class CardsAndDiceTable
     /// <summary>Cancels pending deals. A launched card stays in its destination; unlaunched cards remain in the deck.</summary>
     public void CancelDeals()
     {
-        Check();
-        foreach (var sequence in _dealQueue.Select(r => r.Sequence).Append(_flight?.Request.Sequence).OfType<DealSequence>().Distinct())
-        { sequence.IsCanceled = true; sequence.Remaining = 0; }
-        if (_flight is { } flight)
+        Check(); CancelDeals(_ => true, _ => true); _dealPause = 0;
+    }
+    // A card in the air has already left its source, so only its destination matters.
+    private void CancelDealsOf(TableArea area) =>
+        CancelDeals(waiting => waiting.Uses(area), launched => ReferenceEquals(launched.Destination, area));
+    private void CancelDeals(Func<DealRequest, bool> isWaitingAffected, Func<DealRequest, bool> isLaunchedAffected)
+    {
+        var canceled = _dealQueue.Where(isWaitingAffected).Select(r => r.Sequence).ToHashSet();
+        if (_flight != null && isLaunchedAffected(_flight.Request)) canceled.Add(_flight.Request.Sequence);
+        foreach (var sequence in canceled) { sequence.IsCanceled = true; sequence.Remaining = 0; }
+        if (_flight is { } flight && canceled.Contains(flight.Request.Sequence))
         {
             flight.Visual.Card.IsFaceUp = flight.Request.FaceUp;
             flight.Visual.Face = flight.Request.FaceUp;
             flight.Visual.FlipLeft = 0;
             flight.Visual.Position = flight.Visual.Target;
             flight.Visual.Angle = flight.Visual.TargetAngle;
+            _flight = null;
         }
-        _flight = null; _dealQueue.Clear(); _dealPause = 0;
+        var kept = _dealQueue.Where(r => !canceled.Contains(r.Sequence)).ToArray();
+        _dealQueue.Clear();
+        foreach (var request in kept) _dealQueue.Enqueue(request);
     }
     private void AdvanceDeals(double seconds)
     {
@@ -96,16 +136,16 @@ public sealed partial class CardsAndDiceTable
                 if (_dealPause > budget) { _dealPause -= budget; return; }
                 budget -= _dealPause; _dealPause = 0;
                 var request = _dealQueue.Dequeue();
-                var card = request.Deck.DrawPile.Peek();
-                if (card == null) { request.Sequence.Remaining--; continue; }
+                var card = request.Card ?? request.Source.Peek();
+                if (card == null || !ReferenceEquals(card.Pile, request.Source)) { request.Sequence.Remaining--; continue; }
                 Synchronize(false);
                 var visual = _visuals[card.Id];
-                // Every departure starts at the source top, even if layout is still settling.
+                // Every departure starts at the card's place in its pile, even if layout is still settling.
                 visual.Position = visual.Target;
                 visual.Angle = visual.TargetAngle; visual.FlipLeft = 0;
                 var flight = new Flight(request, visual);
-                request.Deck.Draw(request.Destination.Pile, false);
-                card.IsSelected = false; visual.Face = false;
+                request.Destination.Pile.Add(card);
+                card.IsFaceUp = false; card.IsSelected = false; visual.Face = false;
                 if (request.Pose is { } pose) request.Destination.ManualPoses[card.Id] = pose;
                 request.Sequence.Launched(card);
                 _flight = flight;

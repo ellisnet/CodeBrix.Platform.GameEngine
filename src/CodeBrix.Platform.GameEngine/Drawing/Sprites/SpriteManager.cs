@@ -1,10 +1,12 @@
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using CodeBrix.Platform.GameEngine.Timers;
 using System.Collections.ObjectModel;
 using System.Drawing;
+using System.Numerics;
+using CodeBrix.Platform.GameEngine.Drawing.Animation;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -93,6 +95,99 @@ public sealed class SpriteManager : IDisposable
 
         var sprite = new Sprite(sceneLayer, frame, profileName);
         sprite.Nickname = id;
+        PublishCreatedSprite(sprite);
+        return sprite;
+    }
+
+    /// <summary>
+    /// Creates a new sprite with the values of a template.
+    /// </summary>
+    /// <param name="template">The template, whose values are copied.</param>
+    /// <param name="sceneLayer">The scene layer on which to create the sprite.</param>
+    /// <param name="position">The position in the grid coordinates of the layer.</param>
+    /// <param name="id">Optional nickname/identifier for the sprite.</param>
+    /// <returns>The newly created sprite. <see cref="SpriteCreated"/> sees it with all its values.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="template"/> or <paramref name="sceneLayer"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the position or the rotation is not finite.</exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when the template has both a cycle and a state machine, or its cycle or its state does not exist.
+    /// </exception>
+    /// <exception cref="KeyNotFoundException">
+    /// Thrown when the scene does not have the collision profile or the navigation profile.
+    /// </exception>
+    public Sprite CreateSprite(SpriteTemplate template, SceneLayer sceneLayer, Vector2 position, string? id = null)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(sceneLayer);
+
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y))
+            throw new ArgumentOutOfRangeException(nameof(position), position, "The position must be finite.");
+
+        if (template.AnimationKey is not null && template.StateMachine is not null)
+            throw new ArgumentException("A template has either a cycle or a state machine.", nameof(template));
+
+        Cycle? cycle = template.AnimationKey is null
+            ? null
+            : Cycle.GetAnimationCycle(template.AnimationKey)
+                ?? throw new ArgumentException($"No cycle '{template.AnimationKey}' is registered.", nameof(template));
+
+        var profileName = string.IsNullOrWhiteSpace(template.CollisionProfileName)
+            ? DefaultCollisionProfile
+            : template.CollisionProfileName;
+
+        var sprite = new Sprite(sceneLayer, template.Frame, profileName);
+
+        try
+        {
+            sprite.Nickname = id;
+            sprite.ZOrder = template.ZOrder;
+            sprite.Rotation = template.Rotation;
+            sprite.HorizAlign = template.HorizAlign;
+            sprite.VertAlign = template.VertAlign;
+            sprite.NudgeX = template.NudgeX;
+            sprite.NudgeY = template.NudgeY;
+            sprite.EnableFog = template.EnableFog;
+
+            if (template.RenderSize is { } renderSize)
+                sprite.RenderSize = renderSize;
+
+            sprite.SetPosition(position);
+
+            if (template.NavigationProfileName is not null)
+                sprite.SetNavigationProfile(template.NavigationProfileName);
+
+            if (template.AdjustCollisionArea is { } insets)
+                sprite.AdjustCollisionArea = insets;
+
+            if (template.CollisionType is { } collisionType)
+                sprite.CollisionType = collisionType;
+
+            sprite.AdjustCollisionAreaByFrame = template.AdjustCollisionAreaByFrame;
+            sprite.CollisionTypeByFrame = template.CollisionTypeByFrame;
+
+            if (template.StateMachine is not null)
+            {
+                sprite.BindStateMachine(template.StateMachine, template.InitialState, template.StartAnimation);
+            }
+            else if (cycle is not null)
+            {
+                sprite.TileAnimator.CurrentCycle = cycle;
+
+                if (template.StartAnimation)
+                    sprite.TileAnimator.StartAnimation();
+            }
+
+            // last, so that no frame shows the sprite half made
+            sprite.Visible = template.Visible;
+        }
+        catch
+        {
+            RemoveUnfinishedSprite(sprite);
+            throw;
+        }
+
         PublishCreatedSprite(sprite);
         return sprite;
     }
@@ -334,12 +429,17 @@ public sealed class SpriteManager : IDisposable
         }
         catch
         {
-            lock (_spriteListLock)
-                _spriteList.Remove(sprite);
-
-            sprite.DisposeImmediate();
+            RemoveUnfinishedSprite(sprite);
             throw;
         }
+    }
+
+    private void RemoveUnfinishedSprite(Sprite sprite)
+    {
+        lock (_spriteListLock)
+            _spriteList.Remove(sprite);
+
+        sprite.DisposeImmediate();
     }
 
     internal void AddSprite(Sprite sprite)

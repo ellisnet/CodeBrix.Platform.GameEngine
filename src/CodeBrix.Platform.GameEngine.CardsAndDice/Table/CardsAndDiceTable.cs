@@ -17,7 +17,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
 
@@ -29,6 +29,8 @@ public sealed partial class CardsAndDiceTable : IDisposable
 {
     /// <summary>Duration of the embedded Vorbis shuffle clip, in seconds. Shuffles use real time to stay synchronized with audio.</summary>
     public const double ShuffleDurationSeconds = 3.063492;
+
+    private const string SoundFolder = "sounds/";
 
     private sealed class Visual
     {
@@ -43,7 +45,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
     private readonly Dictionary<Guid, Visual> _visuals = [];
     private readonly Dictionary<string, string> _custom = [];
     // internal (not private) so the test assembly can count cached images through the InternalsVisibleTo seam.
-    internal readonly Dictionary<string, SKImage> _images = [];
+    internal readonly Dictionary<string, GfxImage> _images = [];
     private readonly HashSet<string> _sounds = [];
     private readonly string _soundPrefix = "cardsdice." + Guid.NewGuid().ToString("N") + ".";
     private readonly List<Visual> _drawOrder = [];
@@ -77,6 +79,12 @@ public sealed partial class CardsAndDiceTable : IDisposable
     public bool DragEnabled { get; set; } = true;
     /// <summary>Disables pointer interaction, for example while the game displays a modal inspector.</summary>
     public bool InputEnabled { get; set; } = true;
+    /// <summary>
+    /// The typeface of the labels on the dice, for example one loaded from a font file the game ships. The caller
+    /// keeps ownership; dispose it after the table. <see langword="null"/> (the default) uses the default typeface
+    /// of the computer.
+    /// </summary>
+    public GfxTypeface? LabelTypeface { get; set; }
     /// <summary>Whether cards are moving/flipping or dice are rolling.</summary>
     public bool IsAnimating => IsDealing || _areas.Any(a => a.ShuffleLeft > 0) || _dice.Any(d => d.RollLeft > 0) || _visuals.Values.Any(v => v.FlipLeft > 0 || Vector2.DistanceSquared(v.Position, v.Target) > .25f || Math.Abs(v.Angle - v.TargetAngle) > .1f);
     /// <summary>Raised on a card click; the game chooses what selection means.</summary>
@@ -92,7 +100,10 @@ public sealed partial class CardsAndDiceTable : IDisposable
     /// <summary>Raised after rolling, with the logical faces already chosen.</summary>
     public event Action<IReadOnlyList<DieFace>>? DiceRolled;
 
-    /// <summary>Registers custom SVG text under a unique key. No disk access is performed.</summary>
+    /// <summary>
+    /// Registers custom SVG text under a unique key. No disk access is performed. The picture is drawn into
+    /// the image cache before this method returns, so register many of them a few at a time.
+    /// </summary>
     public void RegisterSvg(string key, string svg)
     {
         Check(); ArgumentException.ThrowIfNullOrWhiteSpace(key); ArgumentException.ThrowIfNullOrWhiteSpace(svg);
@@ -102,17 +113,35 @@ public sealed partial class CardsAndDiceTable : IDisposable
         var image = Rasterize(resource, key);
         _custom.Add(key, svg); _images.Add(key, image);
     }
-    /// <summary>Registers custom SVG from a caller-owned stream.</summary>
+    /// <summary>Registers custom SVG from a caller-owned stream. The picture is drawn before this method returns.</summary>
     public void RegisterSvg(string key, Stream svg)
     {
         ArgumentNullException.ThrowIfNull(svg); using var reader = new StreamReader(svg, leaveOpen: true); RegisterSvg(key, reader.ReadToEnd());
     }
     /// <summary>Adds a pile, automatically handling its layout and card movement.</summary>
-    public TableArea AddArea(CardPile pile, SKRect bounds, CardLayout layout = CardLayout.Fan)
+    public TableArea AddArea(CardPile pile, GfxRect bounds, CardLayout layout = CardLayout.Fan)
     {
         Check(); ArgumentNullException.ThrowIfNull(pile); ValidateRect(bounds);
         if (_areas.Any(a => ReferenceEquals(a.Pile, pile))) throw new ArgumentException("This pile already has an area.", nameof(pile));
         var area = new TableArea(pile, bounds, layout); _areas.Add(area); Synchronize(true); return area;
+    }
+    /// <summary>
+    /// Takes an area off the table. Its pile keeps its cards and can be added again. Deal sequences that
+    /// still have a card to deal from it or to it are canceled; other sequences go on.
+    /// </summary>
+    /// <param name="area">The area to remove.</param>
+    /// <returns><see langword="true"/> if the area was on this table; otherwise, <see langword="false"/>.</returns>
+    public bool RemoveArea(TableArea area)
+    {
+        Check(); ArgumentNullException.ThrowIfNull(area);
+        if (!_areas.Contains(area)) return false;
+        if (_drag != null && ReferenceEquals(_drag.Card.Pile, area.Pile)) CancelDrag();
+        if (ReferenceEquals(_dropHighlight, area)) _dropHighlight = null;
+        CancelDealsOf(area);
+        _areas.Remove(area); Synchronize(false);
+        // Nothing is drawn before the next frame, and a click until then must not find the removed cards.
+        _drawOrder.RemoveAll(v => !_visuals.ContainsKey(v.Card.Id));
+        return true;
     }
     /// <summary>Adds a die at a center position.</summary>
     public TableDie AddDie(Die die, Vector2 center, float size = 100)
@@ -269,7 +298,9 @@ public sealed partial class CardsAndDiceTable : IDisposable
         Check(); ArgumentNullException.ThrowIfNull(list); Synchronize(false); _drawOrder.Clear();
         foreach (var a in _areas)
         {
-            list.Rectangle(a.Bounds, new SKColor(12, 25, 34, 70), ReferenceEquals(a, _dropHighlight) ? SKColors.Gold : new SKColor(111, 142, 141, 90), 1, 12);
+            if (!a.Visible) continue;
+            bool highlighted = ReferenceEquals(a, _dropHighlight);
+            if (a.ShowFrame || highlighted) list.Rectangle(a.Bounds, new GfxColor(12, 25, 34, 70), highlighted ? GfxColors.Gold : new GfxColor(111, 142, 141, 90), 1, 12);
             if (a.ShuffleLeft > 0) { DrawShuffle(list, a); continue; }
             IEnumerable<Card> cards = a.Layout == CardLayout.Stack ? a.Pile.Cards.Take(4).Reverse() : a.Pile.Cards;
             foreach (var card in cards) if (_visuals.TryGetValue(card.Id, out var v) && v != _drag && !ReferenceEquals(v, _flight?.Visual))
@@ -279,7 +310,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
         }
         foreach (var d in _dice) DrawDie(list, d);
         if (_flight != null) DrawCard(list, _flight.Visual, 0);
-        if (_drag != null) { DrawCard(list, _drag, 0); _drawOrder.Add(_drag); }
+        if (_drag != null && IsShown(_drag)) { DrawCard(list, _drag, 0); _drawOrder.Add(_drag); }
     }
     private static float Ease(double value)
     {
@@ -313,7 +344,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
             float y = area.Bounds.MidY - 22 * lift - depth * (1 - square)
                 - 16 * MathF.Sin(feed * MathF.PI) * split;
             float angle = side * 13 * split * (1 - feed);
-            list.Rectangle(x + 5, y + 8, area.CardWidth, area.CardHeight, new SKColor(0, 0, 0, 65), cornerRadius: 8, rotation: angle);
+            list.Rectangle(x + 5, y + 8, area.CardWidth, area.CardHeight, new GfxColor(0, 0, 0, 65), cornerRadius: 8, rotation: angle);
             list.Image(Image(card.IsFaceUp ? card.Definition.Face : card.Definition.Back), x, y,
                 area.CardWidth, area.CardHeight, angle, fit: DrawImageFit.Stretch);
         }
@@ -324,8 +355,8 @@ public sealed partial class CardsAndDiceTable : IDisposable
         float x = v.Position.X + shuffle, y = v.Position.Y - lift;
         float sx = v.FlipLeft > 0 ? Math.Max(.015f, Math.Abs((float)Math.Cos((1 - v.FlipLeft / .3) * Math.PI))) : 1;
         float width = v.Width * sx;
-        list.Rectangle(x + 5, y + 8, width, v.Height, new SKColor(0, 0, 0, 90), cornerRadius: 8, rotation: v.Angle);
-        if (v.Card.IsSelected || v == _drag || Hit(v, _pointer)) list.Rectangle(x, y, width + 6, v.Height + 6, SKColors.Transparent, SKColors.Gold, 2, 8, rotation: v.Angle);
+        list.Rectangle(x + 5, y + 8, width, v.Height, new GfxColor(0, 0, 0, 90), cornerRadius: 8, rotation: v.Angle);
+        if (v.Card.IsSelected || v == _drag || Hit(v, _pointer)) list.Rectangle(x, y, width + 6, v.Height + 6, GfxColors.Transparent, GfxColors.Gold, 2, 8, rotation: v.Angle);
         list.Image(Image(v.Face ? v.Card.Definition.Face : v.Card.Definition.Back), x, y, width, v.Height, v.Angle, fit: DrawImageFit.Stretch);
     }
     private void DrawDie(DrawList list, TableDie d)
@@ -335,8 +366,8 @@ public sealed partial class CardsAndDiceTable : IDisposable
         var face = d.Die.Faces[index]; string shape = $"dice/d{d.Die.Faces.Count}.svg";
         if (!AssetCatalog.All.Any(a => a.Key == shape)) shape = "dice/numbered.svg";
         float angle = (float)(t * 700);
-        list.Circle(x + 4, d.Center.Y + d.Size * .35, d.Size * .38, new SKColor(0, 0, 0, 80));
-        if (d.Die.IsHeld) list.Circle(x, y, d.Size * .60, new SKColor(0, 0, 0, 0), SKColors.Gold, 3);
+        list.Circle(x + 4, d.Center.Y + d.Size * .35, d.Size * .38, new GfxColor(0, 0, 0, 80));
+        if (d.Die.IsHeld) list.Circle(x, y, d.Size * .60, new GfxColor(0, 0, 0, 0), GfxColors.Gold, 3);
         if (d.Die.HasPips)
         {
             float tumble = t > 0 ? 1 - .18f * MathF.Abs(MathF.Sin((float)t * 19)) : 1;
@@ -346,34 +377,35 @@ public sealed partial class CardsAndDiceTable : IDisposable
         {
             list.Image(Image(shape), x, y, d.Size, d.Size, angle);
             if (face.Artwork is { } artwork) list.Image(Image(artwork), x, y, d.Size * .44, d.Size * .44, angle);
-            else list.Text(d.Die.Result == null && t == 0 ? "?" : face.Label, x, y, SKTypeface.Default, d.Size * .29, SKColors.White, rotation: angle);
+            else list.Text(d.Die.Result == null && t == 0 ? "?" : face.Label, x, y, LabelTypeface ?? GfxTypeface.Default, d.Size * .29, GfxColors.White, rotation: angle);
         }
-        if (d.Die.IsHeld) list.Text("HELD", d.Center.X, d.Center.Y + d.Size * .78, SKTypeface.Default, 13, SKColors.Gold);
+        if (d.Die.IsHeld) list.Text("HELD", d.Center.X, d.Center.Y + d.Size * .78, LabelTypeface ?? GfxTypeface.Default, 13, GfxColors.Gold);
     }
     /// <summary>Gets a cached raster image of bundled or registered SVG. Table-owned; never dispose it yourself.</summary>
-    public SKImage Image(string key)
+    public GfxImage Image(string key)
     {
         Check(); if (_images.TryGetValue(key, out var image)) return image;
         using var stream = _custom.TryGetValue(key, out var svg) ? new MemoryStream(Encoding.UTF8.GetBytes(svg)) : AssetCatalog.Open(key);
         using var resource = SvgResource.Load(stream);
         image = Rasterize(resource, key); _images.Add(key, image); return image;
     }
-    internal static SKImage Rasterize(SvgResource resource, string key)
+    internal static GfxImage Rasterize(SvgResource resource, string key)
     {
         float ratio = resource.IntrinsicSize.Height / resource.IntrinsicSize.Width;
         int width = key.StartsWith("symbols/") ? 144 : 480;
         using var bitmap = resource.Rasterize(width, Math.Clamp((int)(width * ratio), 1, 840)).Copy();
-        return SKImage.FromBitmap(bitmap);
+        return GfxImage.FromBitmap(bitmap);
     }
     /// <summary>Handles pointer input in table coordinates. Returns whether the table consumed the event.</summary>
     public bool Pointer(Vector2 point, bool pressed = false, bool released = false, bool inspect = false)
     {
         Check(); if (!InputEnabled) { CancelDrag(); return false; }
         _pointer = point;
+        if (_drag != null && !IsShown(_drag)) CancelDrag();
         if (_drag != null)
         {
             if (DragEnabled && CanDrag?.Invoke(_drag.Card) != false && Vector2.Distance(point, _press) > 4) _dragMoved = true;
-            if (_dragMoved) { _drag.Position = point - _grab; _dropHighlight = _areas.LastOrDefault(a => a.AcceptsDrops && a.Bounds.Contains(point.X, point.Y)); }
+            if (_dragMoved) { _drag.Position = point - _grab; _dropHighlight = _areas.LastOrDefault(a => a.Visible && a.AcceptsDrops && a.Bounds.Contains(point.X, point.Y)); }
             if (released)
             {
                 var v = _drag; bool moved = _dragMoved; var target = _dropHighlight; CancelDrag();
@@ -386,7 +418,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
             }
             return true;
         }
-        var hit = _drawOrder.LastOrDefault(v => !ReferenceEquals(v, _flight?.Visual) && Hit(v, point));
+        var hit = _drawOrder.LastOrDefault(v => !ReferenceEquals(v, _flight?.Visual) && IsShown(v) && Hit(v, point));
         if (inspect && hit != null) { InspectRequested?.Invoke(hit.Card); return true; }
         if (!pressed) return false;
         if (hit != null)
@@ -399,6 +431,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
         if (die != null && die.RollLeft == 0) { die.Die.IsHeld = !die.Die.IsHeld; DieClicked?.Invoke(die.Die); return true; }
         return false;
     }
+    private bool IsShown(Visual v) => _areas.Any(a => a.Visible && ReferenceEquals(a.Pile, v.Card.Pile));
     private static bool Hit(Visual v, Vector2 p)
     {
         var d = p - (v.Position - new Vector2(0, v.Card.IsSelected ? 14 : 0)); double a = -v.Angle * Math.PI / 180;
@@ -432,18 +465,33 @@ public sealed partial class CardsAndDiceTable : IDisposable
         double now = _engine!.TotalSecondsEngineRunning; Update(Math.Max(0, now - _lastTime)); _lastTime = now;
         _list.Clear(); Draw(_list); _list.Publish();
     }
-    private void Play(string name)
+    /// <summary>
+    /// Plays one of the bundled sounds, for example for a button of the game. Nothing is played while
+    /// <see cref="SoundEnabled"/> is off.
+    /// </summary>
+    /// <param name="key">The key of the sound in <see cref="AssetCatalog"/>, such as "sounds/card-slide-1.ogg".</param>
+    /// <param name="volume">The volume, from 0 to 1. The table plays its own sounds at one half.</param>
+    /// <exception cref="ArgumentException">The catalog has no sound with this key.</exception>
+    public void PlaySound(string key, float volume = .5f)
+    {
+        Check(); ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (!float.IsFinite(volume) || volume < 0 || volume > 1) throw new ArgumentOutOfRangeException(nameof(volume));
+        if (!key.StartsWith(SoundFolder, StringComparison.Ordinal) || !AssetCatalog.All.Any(a => a.Key == key))
+            throw new ArgumentException($"No CardsAndDice sound named '{key}'.", nameof(key));
+        Play(key[SoundFolder.Length..], volume);
+    }
+    private void Play(string name, float volume = .5f)
     {
         if (!SoundEnabled) return;
         string key = _soundPrefix + name;
         try
         {
-            if (_sounds.Add(key)) { using var stream = AssetCatalog.Open("sounds/" + name); AudioResourceManager.Instance.LoadFromStream(key, stream, ".ogg"); }
-            AudioResourceManager.Instance.TryPlaySfx(key, .5f);
+            if (_sounds.Add(key)) { using var stream = AssetCatalog.Open(SoundFolder + name); AudioResourceManager.Instance.LoadFromStream(key, stream, ".ogg"); }
+            AudioResourceManager.Instance.TryPlaySfx(key, volume);
         }
         catch (Exception ex) { SoundEnabled = false; Engine.Logger.LogWarning(ex, "CardsAndDice sound disabled after audio failure."); }
     }
-    private static void ValidateRect(SKRect r)
+    private static void ValidateRect(GfxRect r)
     {
         if (!float.IsFinite(r.Left) || !float.IsFinite(r.Top) || !float.IsFinite(r.Right) || !float.IsFinite(r.Bottom) || r.Width <= 0 || r.Height <= 0) throw new ArgumentOutOfRangeException(nameof(r));
     }

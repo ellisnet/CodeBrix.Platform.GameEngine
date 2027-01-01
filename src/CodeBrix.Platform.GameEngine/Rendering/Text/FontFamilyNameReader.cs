@@ -1,6 +1,6 @@
 using System;
 using System.Text;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Rendering.Text;
 
@@ -10,7 +10,7 @@ namespace CodeBrix.Platform.GameEngine.Rendering.Text;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="SKTypeface.FamilyName"/> is NOT platform-neutral: it is whatever the platform's native font
+/// <see cref="GfxTypeface.FamilyName"/> is NOT platform-neutral: it is whatever the platform's native font
 /// back end reports. FreeType (Linux) reports the family name the file declares, while DirectWrite
 /// (Windows) re-derives a weight/width/slope family and moves style words out of the name - a font whose
 /// file declares "Kenney Future Narrow" is reported as "Kenney Future" there.
@@ -59,10 +59,10 @@ internal static class FontFamilyNameReader
     /// </summary>
     /// <param name="typeface">The typeface to name.</param>
     /// <returns>
-    /// The family name from the font's <c>name</c> table, or <see cref="SKTypeface.FamilyName"/> when the
+    /// The family name from the font's <c>name</c> table, or <see cref="GfxTypeface.FamilyName"/> when the
     /// font has no <c>name</c> table holding a readable family name.
     /// </returns>
-    public static string GetFamilyName(SKTypeface typeface)
+    public static string GetFamilyName(GfxTypeface typeface)
     {
         ArgumentNullException.ThrowIfNull(typeface);
 

@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
 using CodeBrix.Platform.GameEngine.Drawing.Sprites;
+using CodeBrix.Platform.GameEngine.Navigation;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Rendering;
 using System.Text.Json;
@@ -240,7 +241,7 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     /// Gets whether the scene's current host consumes dirty-region refresh queues.
     /// Unbound scenes retain invalidations for a future dirty-region (bitmap) host.
     /// </summary>
-    internal bool UsesDirtyRegionRendering => BoundRenderSurfaceHost?.Backbuffer?.IsGlThreadRendered != true;
+    internal bool UsesDirtyRegionRendering => BoundRenderSurfaceHost?.Backbuffer?.IsGpuThreadRendered != true;
 
     /// <summary>
     /// Gets or sets a value indicating whether the entire scene needs to be refreshed on the next render.
@@ -256,12 +257,29 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     /// </para>
     /// <para>
     /// When <c>true</c>, the rendering system will perform a full redraw rather than incremental
-    /// updates, ensuring all visual changes are properly reflected. The flag should be reset after
-    /// the full refresh is completed.
+    /// updates, ensuring all visual changes are properly reflected. The engine resets the flag when
+    /// it begins the frame that does so. A flag that is set while that frame is being rendered, on any
+    /// thread, therefore stays set and leads to one more full redraw in the next frame.
+    /// </para>
+    /// <para>
+    /// Change the scene first and set the flag afterwards.
     /// </para>
     /// </remarks>
     [JsonIgnore]
-    public bool FullRefreshNeeded { get; set; }
+    public bool FullRefreshNeeded
+    {
+        get => Volatile.Read(ref _fullRefreshNeeded) != 0;
+        set => Volatile.Write(ref _fullRefreshNeeded, value ? 1 : 0);
+    }
+
+    private int _fullRefreshNeeded;
+
+    /// <summary>
+    /// Reads and resets <see cref="FullRefreshNeeded"/> in one step. A frame does this before it looks at
+    /// anything of the scene, so that a request made during the frame is left for the next one.
+    /// </summary>
+    /// <returns><see langword="true"/> when this frame has to redraw the whole surface.</returns>
+    internal bool TakeFullRefreshRequest() => Interlocked.Exchange(ref _fullRefreshNeeded, 0) != 0;
 
     /// <summary>
     /// Gets a read-only collection of all layers in this scene, in their current order.
@@ -278,8 +296,11 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     [JsonIgnore]
     public ReadOnlyCollection<SceneLayer> SceneLayers => _sceneLayers.AsReadOnly();
 
-    private ReadOnlyCollection<SceneLayer>? _visibleSortedCache;
-    private bool _visibleSortedDirty = true;
+    // The sorted layers together with the version of the scene they were sorted for: a change that another
+    // thread makes during the sort raises the version, and the next read sorts again.
+    private sealed record SortedLayers(int Version, ReadOnlyCollection<SceneLayer> Layers);
+    private SortedLayers? _visibleSortedCache;
+    private int _visibleSortedVersion;
 
     /// <summary>
     /// Gets a read-only collection of visible layers sorted by z-order for rendering.
@@ -305,16 +326,20 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     {
         get
         {
-            if (_visibleSortedDirty || _visibleSortedCache == null)
+            int version = Volatile.Read(ref _visibleSortedVersion);
+            var cache = Volatile.Read(ref _visibleSortedCache);
+
+            if (cache is null || cache.Version != version)
             {
-                _visibleSortedCache = _sceneLayers
+                cache = new SortedLayers(version, _sceneLayers
                     .Where(sl => sl.Visible)
                     .OrderBy(sl => sl.ZOrder)
                     .ToList()
-                    .AsReadOnly();
-                _visibleSortedDirty = false;
+                    .AsReadOnly());
+                Volatile.Write(ref _visibleSortedCache, cache);
             }
-            return _visibleSortedCache;
+
+            return cache.Layers;
         }
     }
 
@@ -350,6 +375,16 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     [JsonInclude]
     public CollisionProfileRegistry CollisionProfiles { get; private set; } = new();
 
+    /// <summary>
+    /// Gets the named movement rules used by the sprites of this scene when they look for a way.
+    /// </summary>
+    /// <remarks>
+    /// The registry is empty at first and is not saved with the game, because its profiles may contain
+    /// functions. Define the profiles again after a saved game has been loaded.
+    /// </remarks>
+    [JsonIgnore]
+    public NavigationProfileRegistry NavigationProfiles { get; } = new();
+
     #endregion public properties
 
     #region internal properties and methods
@@ -383,7 +418,7 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
             _boundRenderSurfaceHost = host;
         }
 
-        // A full-frame (GL-thread-rendered) host redraws everything and never consumes
+        // A full-frame (GPU-rendered) host redraws everything and never consumes
         // RefreshQueue. Remove anything accumulated before binding; future additions are
         // rejected by the queue's scene-policy callback.
         if (!UsesDirtyRegionRendering)
@@ -429,9 +464,11 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     {
         get
         {
-            for (int i = 0; i < CountOfVisibleLayers; i++)
+            var layers = VisibleSceneLayers;
+
+            for (int i = 0; i < layers.Count; i++)
             {
-                if (VisibleSceneLayers[i].RefreshQueue.IsDirty)
+                if (layers[i].RefreshQueue.IsDirty)
                     return true;
             }
 
@@ -580,6 +617,7 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
 
         _sceneLayers.Clear();
 
+        Interlocked.Increment(ref _visibleSortedVersion);
         FullRefreshNeeded = true;
     }
 
@@ -708,7 +746,7 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
         sceneLayer.ParallaxChanged += parallaxChangedDel;
         sceneLayer.OriginPxChanged += originPxChangedDel;
 
-        _visibleSortedDirty = true;
+        Interlocked.Increment(ref _visibleSortedVersion);
         SceneLayerAdded?.Invoke(sceneLayer);
     }
 
@@ -746,7 +784,7 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
         sceneLayer.ParallaxChanged -= parallaxChangedDel;
         sceneLayer.OriginPxChanged -= originPxChangedDel;
 
-        _visibleSortedDirty = true;
+        Interlocked.Increment(ref _visibleSortedVersion);
         SceneLayerRemoved?.Invoke(sceneLayer);
     }
 
@@ -777,19 +815,20 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     private void SetSceneLayerEventDelegates()
     {
         sceneLayerDisposing = (sceneLayer) => RemoveLayer(sceneLayer);
-        visChgDel = (sceneLayer) => _SceneLayerVisibleChanged();
+        visChgDel = (sceneLayer) => _SceneLayerVisibleOrderChanged();
         sceneLayerTileSizeDel = (sceneLayer) => _SceneLayerTileSizeChanged();
         wrappingDel = (sceneLayer) => _SceneLayerWrappingChanged();
         gridLinesShowChanged = (sceneLayer) => _SceneLayerGridLinesShowChanged();
         showCollisionBoxesChanged = (sceneLayer) => _SceneLayerShowCollisionBoxChanged();
-        zOrderChangedDel = (sceneLayer) => _SceneLayerZOrderChanged();
+        zOrderChangedDel = (sceneLayer) => _SceneLayerVisibleOrderChanged();
         parallaxChangedDel = (sceneLayer) => _SceneLayerParallaxChanged();
         originPxChangedDel = (sceneLayer) => _SceneLayerZeroPixelChanged();
     }
 
-    private void _SceneLayerVisibleChanged()
+    // Which layers are drawn, and in which order.
+    private void _SceneLayerVisibleOrderChanged()
     {
-        _visibleSortedDirty = true;
+        Interlocked.Increment(ref _visibleSortedVersion);
         FullRefreshNeeded = true;
     }
 
@@ -800,8 +839,6 @@ public class Scene : IEnumerable<SceneLayer>, IDisposable
     private void _SceneLayerGridLinesShowChanged() => FullRefreshNeeded = true;
 
     private void _SceneLayerShowCollisionBoxChanged() => FullRefreshNeeded = true;
-
-    private void _SceneLayerZOrderChanged() => FullRefreshNeeded = true;
 
     private void _SceneLayerParallaxChanged() => FullRefreshNeeded = true;
 

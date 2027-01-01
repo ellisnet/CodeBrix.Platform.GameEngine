@@ -4,7 +4,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwana.Drawing.Direct;
 
@@ -24,12 +24,15 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// old and new bounds are marked dirty by the inherited <see cref="DirectDrawingBase.WorldBounds"/> setter.
 /// </para>
 /// <para>
-/// Rendering uses a Skia radial-gradient <see cref="SKShader"/> on an <see cref="SKPaint"/>. This keeps
+/// Rendering uses a Skia radial-gradient <see cref="GfxShader"/> on an <see cref="GfxPaint"/>. This keeps
 /// the first lighting primitive compatible with both bitmap and GPU-backed backbuffers while still
 /// exercising the same "shader during draw" idea that a later SkSL-backed implementation would use.
 /// </para>
+/// <para>
+/// The light shines through walls unless <see cref="Blockers"/> says what stops it.
+/// </para>
 /// </remarks>
-public sealed class DirectRadialLight : DirectDrawingBase
+public sealed class DirectRadialLight : DirectDrawingBase, ILitAreaOwner
 {
     private PointF _centerWorldPx;
     private float _radiusWorldPx;
@@ -39,7 +42,7 @@ public sealed class DirectRadialLight : DirectDrawingBase
     private float _midpointRadiusRatio = 0.55f;
     private float _midpointIntensityRatio = 0.35f;
     private bool _isAntialias = true;
-    private SKBlendMode _blendMode = SKBlendMode.Screen;
+    private GfxBlendMode _blendMode = GfxBlendMode.Screen;
 
     private bool _flickerEnabled;
     private float _flickerAmount = 0.08f;
@@ -48,13 +51,16 @@ public sealed class DirectRadialLight : DirectDrawingBase
     private float _flickerMultiplier = 1f;
     private long _lastFlickerRefreshTick;
 
+    private LitArea? _litArea;      // null as long as no blockers were set
+    private float? _sourceSizePx;
+
     /// <summary>
     /// Occurs when this light changes in a way tracked darkness overlays care about.
     /// </summary>
     /// <remarks>
     /// This event is primarily a synchronization hook for <see cref="DirectDarknessOverlay"/>
     /// and <see cref="DirectSceneLayerDarknessOverlay"/>. It is raised when the light's center,
-    /// radius, base intensity, or effective flicker intensity changes. It is not intended to be a
+    /// radius, blockers, base intensity, or effective flicker intensity changes. It is not intended to be a
     /// complete "any paint setting changed" notification for every cosmetic property.
     /// </remarks>
     public event Action<DirectRadialLight>? Changed;
@@ -180,8 +186,8 @@ public sealed class DirectRadialLight : DirectDrawingBase
     /// <summary>
     /// Gets or sets the blend mode used when compositing the light over scene content.
     /// </summary>
-    /// <value>The Skia blend mode; the default is <see cref="SKBlendMode.Screen"/>.</value>
-    public SKBlendMode BlendMode
+    /// <value>The Skia blend mode; the default is <see cref="GfxBlendMode.Screen"/>.</value>
+    public GfxBlendMode BlendMode
     {
         get => _blendMode;
         set
@@ -320,6 +326,70 @@ public sealed class DirectRadialLight : DirectDrawingBase
     }
 
     /// <summary>
+    /// Gets or sets what blocks this light.
+    /// </summary>
+    /// <value>The blockers, or <see langword="null"/>, the default, when the light passes through everything.</value>
+    /// <remarks>
+    /// The glow is drawn only where the light reaches: up to the nearest blockers and a little into them, so that
+    /// the walls are seen (<see cref="DirectLightBlockers.FaceDepthPx"/>). Darkness overlays that track the light
+    /// clear the same area.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The layer of the blockers has another <see cref="Scenes.SceneLayer.Parallax"/> than the layer of the light.
+    /// </exception>
+    public DirectLightBlockers? Blockers
+    {
+        get => _litArea?.Blockers;
+        set
+        {
+            LitArea.EnsureUsable(value, SceneLayer!);
+
+            if (value is null && _litArea is null)
+                return;
+
+            _litArea ??= new LitArea(this);
+
+            if (!_litArea.SetBlockers(value, SceneLayer!))
+                return;
+
+            ForceRefresh();
+            OnChanged();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the size of the light itself, which makes the edges of its shadows soft.
+    /// </summary>
+    /// <value>
+    /// The radius of the flame or lamp in world pixels, 0 for sharp edges, or <see langword="null"/>, the default, for
+    /// the value of its blockers (<see cref="DirectLightBlockers.SourceSizePx"/>).
+    /// </value>
+    /// <remarks>
+    /// It matters only when the light has <see cref="Blockers"/>, and it does not change how far the light reaches.
+    /// Darkness overlays that track the light clear an area with the same soft edges.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, infinite or not a number.</exception>
+    public float? SourceSizePx
+    {
+        get => _sourceSizePx;
+        set
+        {
+            LitArea.CheckSourceSize(value);
+
+            if (_sourceSizePx == value)
+                return;
+
+            _sourceSizePx = value;
+
+            if (Blockers is null)
+                return;
+
+            ForceRefresh();
+            OnChanged();
+        }
+    }
+
+    /// <summary>
     /// Moves the light center and returns this instance for chaining.
     /// </summary>
     /// <param name="centerWorldPx">The new center of the light in world pixels.</param>
@@ -371,7 +441,7 @@ public sealed class DirectRadialLight : DirectDrawingBase
         if (worldBounds.Width <= 0 || worldBounds.Height <= 0)
             return;
 
-        var rect = new SKRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom);
+        var rect = new GfxRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom);
         float scaleX = destRectScreen.Width / worldBounds.Width;
         float scaleY = destRectScreen.Height / worldBounds.Height;
 
@@ -379,7 +449,7 @@ public sealed class DirectRadialLight : DirectDrawingBase
         // WorldBounds midpoint. The bounds are intentionally pixel-aligned for dirty
         // rectangles, but the shader geometry should preserve sub-pixel light movement
         // so a moving torch does not pop by ~0.5px as its bounds floor/ceil change.
-        var center = new SKPoint(
+        var center = new GfxPoint(
             destRectScreen.Left + (_centerWorldPx.X - worldBounds.Left) * scaleX,
             destRectScreen.Top + (_centerWorldPx.Y - worldBounds.Top) * scaleY);
 
@@ -392,26 +462,56 @@ public sealed class DirectRadialLight : DirectDrawingBase
         var midpoint = Math.Clamp(_midpointRadiusRatio, hotspot + 0.001f, 0.999f);
         var effectiveIntensity = EffectiveIntensity;
 
-        var inner = ToSkColor(_lightColor, effectiveIntensity);
-        var middle = ToSkColor(_lightColor, effectiveIntensity * _midpointIntensityRatio);
-        var outer = ToSkColor(_lightColor, 0f);
+        var inner = ToGfxColor(_lightColor, effectiveIntensity);
+        var middle = ToGfxColor(_lightColor, effectiveIntensity * _midpointIntensityRatio);
+        var outer = ToGfxColor(_lightColor, 0f);
 
-        using var shader = SKShader.CreateRadialGradient(
-            center,
-            radius,
+        // The lit area is in world pixels around the center of the light, and so is its shader.
+        bool isLimited = _litArea?.Update() == true;
+
+        using var shader = GfxShader.CreateRadialGradient(
+            !isLimited ? center : new GfxPoint(0f, 0f),
+            !isLimited ? radius : _radiusWorldPx,
             new[] { inner, inner, middle, outer },
             new[] { 0f, hotspot, midpoint, 1f },
-            SKShaderTileMode.Clamp);
+            GfxShaderTileMode.Clamp);
 
-        using var paint = new SKPaint
+        using var paint = new GfxPaint
         {
             Shader = shader,
-            Style = SKPaintStyle.Fill,
+            Style = GfxPaintStyle.Fill,
             BlendMode = _blendMode,
             IsAntialias = _isAntialias
         };
 
-        canvas.DrawRect(rect, paint);
+        if (!isLimited)
+        {
+            canvas.DrawRect(rect, paint);
+            return;
+        }
+
+        canvas.Save();
+        canvas.ClipRect(rect);
+        canvas.Translate(center.X, center.Y);
+        canvas.Scale(scaleX, scaleY);
+        _litArea!.Draw(
+            backbuffer, paint, new RadialFalloff(inner, middle, outer, hotspot, midpoint, _radiusWorldPx));
+        canvas.Restore();
+    }
+
+    /// <summary>Gets the area between the blockers, for the reveal sources that follow this light.</summary>
+    internal LitArea? LitArea => _litArea;
+
+    /// <inheritdoc />
+    void ILitAreaOwner.OnLitAreaChanged() => ForceRefresh();
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _litArea?.Dispose();
+
+        base.Dispose(disposing);
     }
 
     /// <inheritdoc />
@@ -484,10 +584,10 @@ public sealed class DirectRadialLight : DirectDrawingBase
         return Rectangle.FromLTRB(left, top, right, bottom);
     }
 
-    private static SKColor ToSkColor(Color color, float intensity)
+    private static GfxColor ToGfxColor(Color color, float intensity)
     {
         var alpha = (byte)Math.Clamp(color.A * Clamp01(intensity), 0f, 255f);
-        return new SKColor(color.R, color.G, color.B, alpha);
+        return new GfxColor(color.R, color.G, color.B, alpha);
     }
 
     private static float Clamp01(float value) => Math.Clamp(value, 0f, 1f);

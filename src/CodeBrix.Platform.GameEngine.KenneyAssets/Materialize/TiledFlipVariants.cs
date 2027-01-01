@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 
@@ -39,7 +39,7 @@ internal static class TiledFlipVariants
     //(x, y) -> (y, x): the transpose the diagonal flip bit means. Written as an explicit matrix
     //  rather than a 90 degree rotation so every value is exact and a baked tile cannot land half a
     //  pixel off its slot.
-    private static readonly SKMatrix Transpose = new(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f);
+    private static readonly GfxMatrix Transpose = new(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f);
 
     /// <summary>
     /// Gets the name of the tilesheet region a tile with the given flip flags is assigned from.
@@ -78,17 +78,17 @@ internal static class TiledFlipVariants
     /// <returns>
     /// The matrix to set on the canvas before drawing the tile into a rectangle centred on the origin.
     /// </returns>
-    public static SKMatrix GetTileMatrix(uint flipFlags, float centerX, float centerY)
+    public static GfxMatrix GetTileMatrix(uint flipFlags, float centerX, float centerY)
     {
-        SKMatrix matrix = SKMatrix.CreateTranslation(centerX, centerY);
+        GfxMatrix matrix = GfxMatrix.CreateTranslation(centerX, centerY);
 
         float scaleX = (flipFlags & TiledGid.FlipHorizontallyFlag) != 0u ? -1f : 1f;
         float scaleY = (flipFlags & TiledGid.FlipVerticallyFlag) != 0u ? -1f : 1f;
-        matrix = SKMatrix.Concat(matrix, SKMatrix.CreateScale(scaleX, scaleY));
+        matrix = GfxMatrix.Concat(matrix, GfxMatrix.CreateScale(scaleX, scaleY));
 
         if ((flipFlags & TiledGid.FlipDiagonallyFlag) != 0u)
         {
-            matrix = SKMatrix.Concat(matrix, Transpose);
+            matrix = GfxMatrix.Concat(matrix, Transpose);
         }
 
         return matrix;

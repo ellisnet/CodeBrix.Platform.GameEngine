@@ -4,7 +4,7 @@ using System.Linq;
 using CodeBrix.Platform.GameEngine.Assets.Providers;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not from Gondwana)
 
@@ -34,7 +34,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not
 public sealed class DrawImageLibrary
 {
     private readonly Dictionary<string, Tilesheet?> _sheets = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string AssetKey, string? FrameName), SKImage?> _images = new();
+    private readonly Dictionary<(string AssetKey, string? FrameName), GfxImage?> _images = new();
     private readonly List<string> _missing = new();
     private readonly List<string> _warnings = new();
 
@@ -57,7 +57,7 @@ public sealed class DrawImageLibrary
     /// <param name="frameName">The frame (region) name, or null for the sheet's default region (a whole picture).</param>
     /// <returns>The picture, or <see langword="null"/> when the key or the frame cannot be found.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="assetKey"/> is null or whitespace.</exception>
-    public SKImage? Get(string assetKey, string? frameName = null)
+    public GfxImage? Get(string assetKey, string? frameName = null)
     {
         if (string.IsNullOrWhiteSpace(assetKey))
             throw new ArgumentException("An asset key is required.", nameof(assetKey));
@@ -123,7 +123,7 @@ public sealed class DrawImageLibrary
     /// <param name="image">The picture. It stays owned by the caller and must outlive every list that uses it.</param>
     /// <exception cref="ArgumentException">Thrown when <paramref name="assetKey"/> is null or whitespace.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="image"/> is null.</exception>
-    public void AddImage(string assetKey, string? frameName, SKImage image)
+    public void AddImage(string assetKey, string? frameName, GfxImage image)
     {
         if (string.IsNullOrWhiteSpace(assetKey))
             throw new ArgumentException("An asset key is required.", nameof(assetKey));
@@ -132,7 +132,7 @@ public sealed class DrawImageLibrary
         _images[(assetKey, frameName)] = image;
     }
 
-    private SKImage? Resolve(string assetKey, string? frameName)
+    private GfxImage? Resolve(string assetKey, string? frameName)
     {
         var sheet = GetSheet(assetKey);
         if (sheet == null)

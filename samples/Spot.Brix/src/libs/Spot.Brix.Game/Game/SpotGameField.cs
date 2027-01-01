@@ -23,7 +23,11 @@ internal partial class SpotGameField : SceneLayer
         internal Sprite? Sprite { get; set; } = null;
     }
 
-    private SpotGameField(int columns, int rows) : base(columns, rows, 64, 64) { }
+    private SpotGameField(int columns, int rows, int cellSize) : base(columns, rows, cellSize, cellSize) =>
+        SpotSize = new Size(SpotBoardLayout.GetSpotSize(cellSize), SpotBoardLayout.GetSpotSize(cellSize));
+
+    /// <summary>Gets the size of a spot at rest on this board.</summary>
+    internal Size SpotSize { get; }
 
     internal static (SpotGameField Field, SpotGameField BackgroundField) Create(int columns, int rows, Player[] players)
     {
@@ -39,11 +43,13 @@ internal partial class SpotGameField : SceneLayer
         if (columns > 12 || rows > 12)
             throw new ArgumentException("The game field cannot be larger than 12x12 in size.", nameof(columns));
 
-        var backgroundField = new SpotGameField(columns, rows);
+        int cellSize = SpotBoardLayout.GetCellSize(columns, rows);
+
+        var backgroundField = new SpotGameField(columns, rows, cellSize);
         backgroundField.ShowGridLines = true;
         backgroundField.ZOrder = 0;
 
-        var field = new SpotGameField(columns, rows);
+        var field = new SpotGameField(columns, rows, cellSize);
         field.ZOrder = 10;
 
         for (int x = 0; x < columns; x++)
@@ -62,7 +68,7 @@ internal partial class SpotGameField : SceneLayer
             cell.OccupiedBy = players[0];
             var sprite = SpriteManager.Instance.CreateSprite(field, players[0].DefaultFrame);
             sprite.SetPosition(new(0, 0));
-            sprite.RenderSize = new Size(56, 56);
+            sprite.RenderSize = field.SpotSize;
             sprite.VertAlign = VerticalAlignment.Middle;
             sprite.Visible = true;
             cell.Sprite = sprite;
@@ -75,7 +81,7 @@ internal partial class SpotGameField : SceneLayer
             cell.OccupiedBy = players[1];
             var sprite = SpriteManager.Instance.CreateSprite(field, players[1].DefaultFrame);
             sprite.SetPosition(new(columns - 1, rows - 1));
-            sprite.RenderSize = new Size(56, 56);
+            sprite.RenderSize = field.SpotSize;
             sprite.VertAlign = VerticalAlignment.Middle;
             sprite.Visible = true;
             cell.Sprite = sprite;
@@ -88,7 +94,7 @@ internal partial class SpotGameField : SceneLayer
             cell.OccupiedBy = players[2];
             var sprite = SpriteManager.Instance.CreateSprite(field, players[2].DefaultFrame);
             sprite.SetPosition(new(columns - 1, 0));
-            sprite.RenderSize = new Size(56, 56);
+            sprite.RenderSize = field.SpotSize;
             sprite.VertAlign = VerticalAlignment.Middle;
             sprite.Visible = true;
             cell.Sprite = sprite;
@@ -101,7 +107,7 @@ internal partial class SpotGameField : SceneLayer
             cell.OccupiedBy = players[3];
             var sprite = SpriteManager.Instance.CreateSprite(field, players[3].DefaultFrame);
             sprite.SetPosition(new(0, rows - 1));
-            sprite.RenderSize = new Size(56, 56);
+            sprite.RenderSize = field.SpotSize;
             sprite.VertAlign = VerticalAlignment.Middle;
             sprite.Visible = true;
             cell.Sprite = sprite;

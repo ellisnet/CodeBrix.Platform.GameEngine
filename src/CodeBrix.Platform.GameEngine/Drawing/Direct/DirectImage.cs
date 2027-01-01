@@ -3,8 +3,8 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
-using SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,7 +20,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// </summary>
 /// <remarks>
 /// <para>
-/// DirectImage provides a flexible way to display images (either <see cref="SKImage"/> or <see cref="SKBitmap"/>)
+/// DirectImage provides a flexible way to display images (either <see cref="GfxImage"/> or <see cref="GfxBitmap"/>)
 /// with extensive control over rendering appearance. It supports both world-space (scene-layer mode) and
 /// screen-space (view mode) positioning, making it suitable for both in-game sprites and UI elements.
 /// </para>
@@ -36,7 +36,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// </list>
 /// </para>
 /// <para>
-/// Important: DirectImage does not take ownership of the provided <see cref="SKImage"/> or <see cref="SKBitmap"/>.
+/// Important: DirectImage does not take ownership of the provided <see cref="GfxImage"/> or <see cref="GfxBitmap"/>.
 /// The caller is responsible for managing the lifetime of image resources and ensuring they remain valid
 /// while the DirectImage is in use. Dispose of image resources only after disposing the DirectImage.
 /// </para>
@@ -45,7 +45,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// marks the affected screen regions as dirty to trigger rerendering on the next frame.
 /// </para>
 /// <para>
-/// Thread safety: This class is not thread-safe. All operations should be performed on the UI thread.
+/// Thread safety: This class is not thread-safe. It is drawn on the engine thread; change it there too, through Engine.EngineDispatcher from any other thread.
 /// </para>
 /// </remarks>
 /// <example>
@@ -55,7 +55,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 ///     .SetScaleMode(DirectImage.ScaleMode.Fit)
 ///     .SetRotation(45f)
 ///     .SetAnchor(0.5f, 0.5f)
-///     .SetTint(new SKColor(255, 200, 200))
+///     .SetTint(new GfxColor(255, 200, 200))
 ///     .SetOpacity(200);
 /// 
 /// // Apply physics-based movement
@@ -109,22 +109,22 @@ public sealed class DirectImage : DirectDrawingMovableBase
         PixelPerfect
     }
 
-    private SKImage? _image;        // primary storage
-    private SKBitmap? _bitmap;      // optional if provided instead of SKImage
-    private SKRect? _src;           // source sprite region (in image pixels)
+    private GfxImage? _image;        // primary storage
+    private GfxBitmap? _bitmap;      // optional if provided instead of GfxImage
+    private GfxRect? _src;           // source sprite region (in image pixels)
     private ScaleMode _scale = ScaleMode.Stretch;
 
-    private readonly SKPaint _paint = new()
+    private readonly GfxPaint _paint = new()
     {
         IsAntialias = true,
-        BlendMode = SKBlendMode.SrcOver,
-        Color = SKColors.White // used for tint/alpha via color filter
+        BlendMode = GfxBlendMode.SrcOver,
+        Color = GfxColors.White // used for tint/alpha via color filter
     };
 
     private ImageFilterQuality _filterQuality = ImageFilterQuality.Medium;
 
     // visual modifiers
-    private SKColor? _tint;         // multiplied over image
+    private GfxColor? _tint;         // multiplied over image
     private byte _opacity = 255;    // 0..255
 
     // rotation
@@ -133,7 +133,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
     // normalized anchor (0..1) where 0,0 = top-left of dest rect
     private float _anchorX = 0.5f, _anchorY = 0.5f;
 
-    private DirectImage(SKBitmap bitmap,
+    private DirectImage(GfxBitmap bitmap,
                        RenderSurfaceHostBase renderSurfaceHost,
                        DirectDrawingMode mode,
                        SceneLayer? sceneLayer,
@@ -146,7 +146,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
         SetBitmap(bitmap);
     }
 
-    private DirectImage(SKImage image,
+    private DirectImage(GfxImage image,
                         RenderSurfaceHostBase renderSurfaceHost,
                         DirectDrawingMode mode,
                         SceneLayer? sceneLayer,
@@ -175,11 +175,11 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// and other world-space visuals.
     /// </para>
     /// <para>
-    /// The bitmap is converted to <see cref="SKImage"/> during rendering for optimal performance. The caller
+    /// The bitmap is converted to <see cref="GfxImage"/> during rendering for optimal performance. The caller
     /// must ensure the bitmap remains valid for the lifetime of this DirectImage instance.
     /// </para>
     /// </remarks>
-    public DirectImage (SKBitmap bitmap,
+    public DirectImage (GfxBitmap bitmap,
                         RenderSurfaceHostBase renderSurfaceHost,
                         SceneLayer sceneLayer,
                         Rectangle worldBounds,
@@ -200,11 +200,11 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// regardless of camera movement. Use this for UI elements, HUD overlays, menus, and other screen-space visuals.
     /// </para>
     /// <para>
-    /// The bitmap is converted to <see cref="SKImage"/> during rendering for optimal performance. The caller
+    /// The bitmap is converted to <see cref="GfxImage"/> during rendering for optimal performance. The caller
     /// must ensure the bitmap remains valid for the lifetime of this DirectImage instance.
     /// </para>
     /// </remarks>
-    public DirectImage (SKBitmap bitmap,
+    public DirectImage (GfxBitmap bitmap,
                         RenderSurfaceHostBase renderSurfaceHost,
                         View view,
                         Rectangle screenBounds,
@@ -226,12 +226,12 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// and other world-space visuals.
     /// </para>
     /// <para>
-    /// Using <see cref="SKImage"/> directly is more efficient than <see cref="SKBitmap"/> for rendering,
+    /// Using <see cref="GfxImage"/> directly is more efficient than <see cref="GfxBitmap"/> for rendering,
     /// especially when the same image is used multiple times. The caller must ensure the image remains
     /// valid for the lifetime of this DirectImage instance.
     /// </para>
     /// </remarks>
-    public DirectImage(SKImage image,
+    public DirectImage(GfxImage image,
                        RenderSurfaceHostBase renderSurfaceHost,
                        SceneLayer sceneLayer,
                        Rectangle worldBounds,
@@ -252,12 +252,12 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// regardless of camera movement. Use this for UI elements, HUD overlays, menus, and other screen-space visuals.
     /// </para>
     /// <para>
-    /// Using <see cref="SKImage"/> directly is more efficient than <see cref="SKBitmap"/> for rendering,
+    /// Using <see cref="GfxImage"/> directly is more efficient than <see cref="GfxBitmap"/> for rendering,
     /// especially when the same image is used multiple times. The caller must ensure the image remains
     /// valid for the lifetime of this DirectImage instance.
     /// </para>
     /// </remarks>
-    public DirectImage(SKImage image,
+    public DirectImage(GfxImage image,
                         RenderSurfaceHostBase renderSurfaceHost,
                         View view,
                         Rectangle screenBounds,
@@ -272,7 +272,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// <remarks>
     /// <para>
     /// This method replaces the current image source with the specified bitmap. The bitmap is converted
-    /// to <see cref="SKImage"/> during rendering for optimal performance. Any previously set <see cref="SKImage"/>
+    /// to <see cref="GfxImage"/> during rendering for optimal performance. Any previously set <see cref="GfxImage"/>
     /// is discarded (but not disposed, as ownership remains with the caller).
     /// </para>
     /// <para>
@@ -280,7 +280,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// The caller retains ownership of the bitmap and must ensure it remains valid while in use.
     /// </para>
     /// </remarks>
-    public DirectImage SetBitmap(SKBitmap bitmap)
+    public DirectImage SetBitmap(GfxBitmap bitmap)
     {
         _bitmap = bitmap ?? throw new ArgumentNullException(nameof(bitmap));
         _image = null;
@@ -296,16 +296,16 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="image"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// This method replaces the current image source with the specified <see cref="SKImage"/>. Any previously
-    /// set <see cref="SKBitmap"/> is discarded. Using <see cref="SKImage"/> directly is more efficient for
-    /// rendering than converting from <see cref="SKBitmap"/>.
+    /// This method replaces the current image source with the specified <see cref="GfxImage"/>. Any previously
+    /// set <see cref="GfxBitmap"/> is discarded. Using <see cref="GfxImage"/> directly is more efficient for
+    /// rendering than converting from <see cref="GfxBitmap"/>.
     /// </para>
     /// <para>
     /// The affected screen regions are automatically marked as dirty to trigger rerendering on the next frame.
     /// The caller retains ownership of the image and must ensure it remains valid while in use.
     /// </para>
     /// </remarks>
-    public DirectImage SetImage(SKImage image)
+    public DirectImage SetImage(GfxImage image)
     {
         _image = image ?? throw new ArgumentNullException(nameof(image));
         _bitmap = null;
@@ -334,7 +334,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// The affected screen regions are automatically marked as dirty to trigger rerendering on the next frame.
     /// </para>
     /// </remarks>
-    public DirectImage SetSourceRect(SKRect? srcPixels)
+    public DirectImage SetSourceRect(GfxRect? srcPixels)
     {
         _src = srcPixels;
         ForceRefresh();
@@ -378,8 +378,8 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// <returns>This <see cref="DirectImage"/> instance for method chaining.</returns>
     /// <remarks>
     /// <para>
-    /// The tint color is multiplied with each pixel of the source image using <see cref="SKBlendMode.Modulate"/>.
-    /// White (<c>SKColors.White</c>) produces no color change, while other colors shift the image's hue.
+    /// The tint color is multiplied with each pixel of the source image using <see cref="GfxBlendMode.Modulate"/>.
+    /// White (<c>GfxColors.White</c>) produces no color change, while other colors shift the image's hue.
     /// Black will result in a completely black image.
     /// </para>
     /// <para>
@@ -390,7 +390,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// The affected screen regions are automatically marked as dirty to trigger rerendering on the next frame.
     /// </para>
     /// </remarks>
-    public DirectImage SetTint(SKColor color)
+    public DirectImage SetTint(GfxColor color)
     {
         _tint = color;
         ForceRefresh();
@@ -445,24 +445,24 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// <summary>
     /// Sets the Skia blend mode used when compositing this image onto the backbuffer.
     /// </summary>
-    /// <param name="mode">The blend mode to apply. See <see cref="SKBlendMode"/> for available options.</param>
+    /// <param name="mode">The blend mode to apply. See <see cref="GfxBlendMode"/> for available options.</param>
     /// <returns>This <see cref="DirectImage"/> instance for method chaining.</returns>
     /// <remarks>
     /// <para>
     /// The blend mode determines how the image's pixels are combined with the existing backbuffer contents.
     /// Common modes include:
     /// <list type="bullet">
-    /// <item><description><see cref="SKBlendMode.SrcOver"/> (default) - Standard alpha blending.</description></item>
-    /// <item><description><see cref="SKBlendMode.Screen"/> - Brightening effect, useful for light effects.</description></item>
-    /// <item><description><see cref="SKBlendMode.Multiply"/> - Darkening effect, useful for shadows.</description></item>
-    /// <item><description><see cref="SKBlendMode.Plus"/> - Additive blending for glow effects.</description></item>
+    /// <item><description><see cref="GfxBlendMode.SrcOver"/> (default) - Standard alpha blending.</description></item>
+    /// <item><description><see cref="GfxBlendMode.Screen"/> - Brightening effect, useful for light effects.</description></item>
+    /// <item><description><see cref="GfxBlendMode.Multiply"/> - Darkening effect, useful for shadows.</description></item>
+    /// <item><description><see cref="GfxBlendMode.Plus"/> - Additive blending for glow effects.</description></item>
     /// </list>
     /// </para>
     /// <para>
     /// The affected screen regions are automatically marked as dirty to trigger rerendering on the next frame.
     /// </para>
     /// </remarks>
-    public DirectImage SetBlendMode(SKBlendMode mode)
+    public DirectImage SetBlendMode(GfxBlendMode mode)
     {
         _paint.BlendMode = mode;
         ForceRefresh();
@@ -569,13 +569,13 @@ public sealed class DirectImage : DirectDrawingMovableBase
     /// <para>
     /// This method is called automatically by the rendering pipeline. It performs the following operations:
     /// <list type="number">
-    /// <item><description>Converts the source bitmap to <see cref="SKImage"/> if necessary.</description></item>
+    /// <item><description>Converts the source bitmap to <see cref="GfxImage"/> if necessary.</description></item>
     /// <item><description>Determines the source rectangle (full image or specified sub-rect).</description></item>
     /// <item><description>Computes the destination rectangle based on the scale mode.</description></item>
     /// <item><description>Applies tint and opacity via color filter.</description></item>
     /// <item><description>Applies rotation transformation around the anchor point if rotation is non-zero.</description></item>
     /// <item><description>Draws the image to the canvas with all effects applied.</description></item>
-    /// <item><description>Disposes temporary <see cref="SKImage"/> instances created from bitmaps.</description></item>
+    /// <item><description>Disposes temporary <see cref="GfxImage"/> instances created from bitmaps.</description></item>
     /// </list>
     /// </para>
     /// <para>
@@ -587,22 +587,22 @@ public sealed class DirectImage : DirectDrawingMovableBase
     {
         var canvas = backbuffer.Canvas;
 
-        // get SKImage to draw
-        var img = _image ?? (_bitmap != null ? SKImage.FromBitmap(_bitmap) : null);
+        // get GfxImage to draw
+        var img = _image ?? (_bitmap != null ? GfxImage.FromBitmap(_bitmap) : null);
         if (img is null)
             return;
 
         // source rect (pixels in image space)
-        SKRect src = _src ?? new SKRect(0, 0, img.Width, img.Height);
+        GfxRect src = _src ?? new GfxRect(0, 0, img.Width, img.Height);
 
         // destination rect (screen space), computed by scale mode
-        SKRect dst = ComputeDestRect(destRectScreen.ToPixelAlignedRect(), src, _scale);
+        GfxRect dst = ComputeDestRect(destRectScreen.ToPixelAlignedRect(), src, _scale);
 
         // apply tint/opacity via color filter
         // combine tint with opacity (multiply in linear-ish sRGB)
-        var tint = _tint ?? SKColors.White;
-        var withAlpha = new SKColor(tint.Red, tint.Green, tint.Blue, _opacity);
-        using var cf = SKColorFilter.CreateBlendMode(withAlpha, SKBlendMode.Modulate);
+        var tint = _tint ?? GfxColors.White;
+        var withAlpha = new GfxColor(tint.Red, tint.Green, tint.Blue, _opacity);
+        using var cf = GfxColorFilter.CreateBlendMode(withAlpha, GfxBlendMode.Modulate);
         _paint.ColorFilter = cf;
 
         // rotation about anchor inside dst
@@ -620,14 +620,49 @@ public sealed class DirectImage : DirectDrawingMovableBase
         if (_rotationDeg != 0f)
             canvas.Restore();
 
-        // if we created a transient SKImage from a bitmap, dispose it now
+        // if we created a transient GfxImage from a bitmap, dispose it now
         if (_image is null && img is not null)
             img.Dispose();
     }
 
-    private static SKRect ComputeDestRect(Rectangle bounds, SKRect src, ScaleMode mode)
+    //CodeBrix (not from Gondwana)
+    /// <inheritdoc />
+    internal override bool PaintsOutsideBounds =>
+        _rotationDeg != 0f || _scale is ScaleMode.Fill or ScaleMode.PixelPerfect;
+
+    //CodeBrix (not from Gondwana)
+    /// <summary>
+    /// Adds what a turned image, or one whose scale mode makes it larger than the rectangle, covers outside.
+    /// One pixel more covers smoothed edges and the rounding to whole pixels.
+    /// </summary>
+    /// <param name="destRectScreen">The destination rectangle, in screen pixels.</param>
+    /// <returns>The rectangle with everything the image covers.</returns>
+    internal override RectangleF GetPaintedBounds(RectangleF destRectScreen)
     {
-        var dst = bounds.ToSKRect();
+        float width = _src?.Width ?? _image?.Width ?? _bitmap?.Width ?? 0f;
+        float height = _src?.Height ?? _image?.Height ?? _bitmap?.Height ?? 0f;
+
+        if (width <= 0f || height <= 0f)
+            return destRectScreen;
+
+        var painted = ComputeDestRect(destRectScreen.ToPixelAlignedRect(), new GfxRect(0f, 0f, width, height), _scale);
+
+        if (_rotationDeg != 0f)
+        {
+            painted = GfxMatrix.CreateRotationDegrees(
+                _rotationDeg,
+                painted.Left + (_anchorX * painted.Width),
+                painted.Top + (_anchorY * painted.Height)).MapRect(painted);
+        }
+
+        return RectangleF.Union(
+            destRectScreen,
+            RectangleF.FromLTRB(painted.Left - 1f, painted.Top - 1f, painted.Right + 1f, painted.Bottom + 1f));
+    }
+
+    private static GfxRect ComputeDestRect(Rectangle bounds, GfxRect src, ScaleMode mode)
+    {
+        var dst = bounds.ToGfxRect();
 
         if (mode == ScaleMode.Stretch)
             return dst;
@@ -638,7 +673,7 @@ public sealed class DirectImage : DirectDrawingMovableBase
             float h = MathF.Min(dst.Height, src.Height);
             float dx = dst.MidX - w * 0.5f, dy = dst.MidY - h * 0.5f;
 
-            return new SKRect(dx, dy, dx + w, dy + h);
+            return new GfxRect(dx, dy, dx + w, dy + h);
         }
 
         float srcW = src.Width, srcH = src.Height;
@@ -658,14 +693,14 @@ public sealed class DirectImage : DirectDrawingMovableBase
         float x = dst.MidX - w2 * 0.5f;
         float y = dst.MidY - h2 * 0.5f;
 
-        return new SKRect(x, y, x + w2, y + h2);
+        return new GfxRect(x, y, x + w2, y + h2);
     }
 
     private bool _paintDisposed;
 
     /// <summary>
-    /// Releases the cached <see cref="SKPaint"/> deterministically. The <see cref="SKImage"/> or
-    /// <see cref="SKBitmap"/> handed to the constructor stays caller-owned and is never disposed here.
+    /// Releases the cached <see cref="GfxPaint"/> deterministically. The <see cref="GfxImage"/> or
+    /// <see cref="GfxBitmap"/> handed to the constructor stays caller-owned and is never disposed here.
     /// </summary>
     /// <param name="disposing"><see langword="true"/> when called from <see cref="DirectDrawingBase.Dispose()"/>.</param>
     protected override void Dispose(bool disposing)

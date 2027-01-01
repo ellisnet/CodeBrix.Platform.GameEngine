@@ -1,3 +1,4 @@
+using CodeBrix.Platform.GameEngine.Drawing.Sprites;
 using CodeBrix.Platform.GameEngine.Timers;
 using System;
 using System.Collections.Generic;
@@ -11,7 +12,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Animation; //was previously: Gond
 /// <summary>
 /// Manages animation playback for a <see cref="Tile"/>, controlling animation cycles, frame timing, and raising events during the animation lifecycle.
 /// </summary>
-public class Animator : IDisposable
+public partial class Animator : IDisposable
 {
     #region events
 
@@ -21,7 +22,9 @@ public class Animator : IDisposable
     public event Action<AnimatorEventArgs> Started;
 
     /// <summary>
-    /// Occurs when an animation stops playing.
+    /// Occurs when an animation stops playing. The stopped cycle is still current during the event,
+    /// and an animation a handler starts from here is kept. <see cref="AnimatorEventArgs.StopReason"/>
+    /// tells why it stopped.
     /// </summary>
     public event Action<AnimatorEventArgs> Stopped;
 
@@ -37,6 +40,21 @@ public class Animator : IDisposable
     private readonly Tile parent;
     private bool cycling = false;
     private long LastTick = EngineSimulationClock.GetCurrentTick();
+    private Cycle _currentCycle;
+    private bool _disposed;
+
+    // The animation was started while the tile's animation was paused, so its first frame is still to be shown.
+    private bool _firstFramePending;
+
+    // Changes with every start, stop and change of cycle, so code that has just called an event handler
+    // can tell whether the handler replaced what was playing.
+    private int _playbackVersion;
+
+    // A host that was suspended, or a very short frame time, must not turn one update into an endless
+    // run of frames and events; the clock is set to the present after this many.
+    private const int MaxFramesPerUpdate = 256;
+
+    private bool IsParentGone => _disposed || parent is Sprite { _pendingDispose: true };
 
     #endregion private/internal fields
 
@@ -56,7 +74,7 @@ public class Animator : IDisposable
     /// </summary>
     ~Animator()
     {
-        Dispose();
+        ReleaseHandlers();
     }
 
     #endregion constructors / finalizer
@@ -72,9 +90,41 @@ public class Animator : IDisposable
     }
 
     /// <summary>
-    /// Gets or sets the current animation cycle being played.
+    /// Gets or sets the current animation cycle.
     /// </summary>
-    public Cycle CurrentCycle { get; set; }
+    /// <remarks>
+    /// Setting another cycle while the animation plays goes on with the first frame of that cycle; setting
+    /// <see langword="null"/> ends playback without a <see cref="Stopped"/> event. Neither starts an
+    /// animation that is not playing. A state machine the sprite is bound to is taken off.
+    /// </remarks>
+    public Cycle CurrentCycle
+    {
+        get { return _currentCycle; }
+        set
+        {
+            if (ReferenceEquals(_currentCycle, value))
+                return;
+
+            if (!ReleaseStateMachine())
+                return;
+
+            _currentCycle = value;
+            _firstFramePending = false;
+            _playbackVersion++;
+
+            if (!cycling)
+                return;
+
+            if (value is null || value.Sequence.FrameCount == 0)
+            {
+                cycling = false;
+                Tile.TilesAnimating.Remove(parent);
+                return;
+            }
+
+            RewindCurrentCycle(EngineSimulationClock.GetCurrentTick());
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether the animation is currently cycling.
@@ -111,57 +161,129 @@ public class Animator : IDisposable
     }
 
     /// <summary>
-    /// Starts playing the current animation cycle.
-    /// If no cycle is set, this method has no effect.
+    /// Starts playing the current animation cycle from its first frame, which is shown at once.
+    /// If no cycle is set, or the cycle has no frames, this method has no effect.
     /// Raises the <see cref="Started"/> event when the animation begins.
     /// </summary>
+    /// <remarks>
+    /// Every call starts the cycle again, also while it plays. Test <see cref="IsCycling"/> first to
+    /// leave a running animation alone. For a sprite that is bound to a state machine this plays the
+    /// animation of its state.
+    /// </remarks>
     public void StartAnimation()
     {
-        if (CurrentCycle != null)
-        {
-            cycling = true;
+        if (StateMachine is { } machine && !IsParentGone)
+            RestartState(machine);
+        else
+            StartCurrentCycle(EngineSimulationClock.GetCurrentTick());
+    }
 
-            if (Tile.TilesAnimating.IndexOf(parent) == -1)
-                Tile.TilesAnimating.Add(parent);
+    // True when the cycle is playing and no event handler has replaced it.
+    private bool StartCurrentCycle(long tick)
+    {
+        if (IsParentGone || _currentCycle is null || _currentCycle.Sequence.FrameCount == 0)
+            return false;
 
-            if (Started != null)
-                Started(new AnimatorEventArgs(parent, this));
-        }
+        cycling = true;
+        int version = ++_playbackVersion;
+
+        if (Tile.TilesAnimating.IndexOf(parent) == -1)
+            Tile.TilesAnimating.Add(parent);
+
+        RewindCurrentCycle(tick);
+
+        if (StateMachine is null || CanContinuePlayback(version))
+            Started?.Invoke(new AnimatorEventArgs(parent, this));
+
+        return CanContinuePlayback(version);
+    }
+
+    private void RewindCurrentCycle(long tick)
+    {
+        LastTick = tick;
+        _currentCycle.Sequence.Reset();
+
+        _firstFramePending = parent.PauseAnimation;
+        if (!_firstFramePending)
+            parent.CurrentFrame = _currentCycle.Sequence.CurrentFrame;
     }
 
     /// <summary>
     /// Sets the current animation cycle and starts playing it.
     /// </summary>
     /// <param name="cycleKey">The key identifying the animation cycle to play.</param>
+    /// <remarks>
+    /// A state machine the sprite is bound to is taken off.
+    /// </remarks>
     public void StartAnimation(string cycleKey)
     {
-        CurrentCycle = Cycle.GetAnimationCycle(cycleKey);
-        StartAnimation();
+        var cycle = Cycle.GetAnimationCycle(cycleKey);
+
+        if (!ReleaseStateMachine())
+            return;
+
+        CurrentCycle = cycle;
+
+        // a handler may have bound a state machine, which has begun to play then
+        if (StateMachine is null)
+            StartAnimation();
     }
 
     /// <summary>
     /// Stops the current animation cycle.
-    /// Raises the <see cref="Stopped"/> event and advances to the next cycle if one is configured.
-    /// If the next cycle is configured to hide the tile on cycle end, the parent tile will be hidden.
+    /// Raises the <see cref="Stopped"/> event and selects the next cycle if one is configured.
+    /// If the cycle is configured to hide the tile and has no next cycle, the parent tile is hidden.
     /// </summary>
-    public void StopAnimation()
+    /// <remarks>
+    /// A cycle that ends by itself hides the tile, when it is configured to, also if it is its own next
+    /// cycle, which is what a new <see cref="Cycle"/> starts with. A sprite that is bound to a state machine
+    /// keeps its state and is never hidden; its state can still change by itself.
+    /// </remarks>
+    public void StopAnimation() => EndCycle(completed: false);
+
+    // True when a state machine has begun another cycle, which goes on without a break.
+    private bool EndCycle(bool completed)
     {
         // only perform action if actually cycling
-        if (cycling)
-        {
-            cycling = false;
-            CurrentCycle.Sequence.StopCycle();
+        if (!cycling)
+            return false;
 
+        if (parent is Sprite { StateMachine: { } machine } sprite)
+            return EndStateCycle(sprite, machine, completed);
+
+        var stoppedCycle = _currentCycle;
+
+        // a handler that started something else, or removed the tile, has the last word
+        if (!NotifyStopped(completed ? AnimationStopReason.Completed : AnimationStopReason.Stopped) || stoppedCycle is null)
+            return false;
+
+        var nextCycle = stoppedCycle.NextCycle;
+
+        if (nextCycle is not null && !ReferenceEquals(nextCycle, stoppedCycle))
+            // a cycle fetched by key goes on with a copy too, so tiles that play it do not share a position
+            _currentCycle = stoppedCycle._isClone ? (Cycle)nextCycle.Clone() : nextCycle;
+        else if (stoppedCycle.HideTileOnCycleEnd && (completed || nextCycle is null))
+            parent.Visible = false;
+
+        return false;
+    }
+
+    // True when no handler started something else or removed the tile.
+    private bool NotifyStopped(AnimationStopReason reason)
+    {
+        cycling = false;
+        _firstFramePending = false;
+        int version = ++_playbackVersion;
+
+        _currentCycle?.Sequence.StopCycle();
+
+        // with a state machine another cycle often follows at once, see UpdateRegistration
+        if (StateMachine is null)
             Tile.TilesAnimating.Remove(parent);
 
-            if (Stopped != null)
-                Stopped(new AnimatorEventArgs(parent, this));
+        Stopped?.Invoke(new AnimatorEventArgs(parent, this, reason));
 
-            if (CurrentCycle?.NextCycle != null)
-                CurrentCycle = CurrentCycle.NextCycle;
-            else if (CurrentCycle?.HideTileOnCycleEnd == true)
-                parent.Visible = false;
-        }
+        return CanContinuePlayback(version);
     }
 
     /// <summary>
@@ -176,12 +298,43 @@ public class Animator : IDisposable
         LastTick = HighResTimer.ShiftBaselineForResume(LastTick, pausedTicks, resumeTick);
     }
 
+    /// <summary>
+    /// Restarts the clock at the present, so the time the tile's animation was paused does not count.
+    /// </summary>
+    internal void ResumeClock() => LastTick = EngineSimulationClock.GetCurrentTick();
+
     internal void CycleAnimation(long currentTick)
     {
-        if (CurrentCycle is null)
+        if (IsParentGone)
             return;
 
-        var throttle = CurrentCycle.CurrentFrameThrottle;
+        if (parent is Sprite { StateMachine: { EvaluatesAutomatically: true } machine } sprite)
+        {
+            string previousState = machine.CurrentState;
+
+            if (machine.Evaluate(currentTick))
+            {
+                PlayStateChange(sprite, previousState, machine.TakeNextCycle(), currentTick);
+                return;
+            }
+        }
+
+        if (!cycling || _currentCycle is null)
+            return;
+
+        // do not change image if animation is paused
+        if (parent.PauseAnimation)
+            return;
+
+        if (_firstFramePending)
+        {
+            _firstFramePending = false;
+            LastTick = currentTick;
+            parent.CurrentFrame = _currentCycle.Sequence.CurrentFrame;
+            return;
+        }
+
+        var throttle = _currentCycle.CurrentFrameThrottle;
 
         // if throttle is 0 or negative, stop the animation so loop doesn't hang
         if (throttle <= 0)
@@ -190,31 +343,42 @@ public class Animator : IDisposable
             return;
         }
 
+        int version = _playbackVersion;
+        int advanced = 0;
+
         //if "throttle" time has passed
-        while (currentTick >= LastTick + throttle)
+        while (currentTick - LastTick >= throttle)
         {
+            if (parent.PauseAnimation || advanced++ == MaxFramesPerUpdate)
+            {
+                LastTick = currentTick;
+                return;
+            }
+
             // capture the LastTick value
             LastTick += throttle;
 
-            // do not change image if animation is paused
-            if (parent.PauseAnimation)
-                return;
-
             // cycle the frame and set the sprite image; this will add it to RefreshQueue
-            parent.CurrentFrame = CurrentCycle.Sequence.AdvanceFrame();
+            parent.CurrentFrame = _currentCycle.Sequence.AdvanceFrame();
 
             // raise the event
             Cycled?.Invoke(new AnimatorEventArgs(parent, this));
 
-            // if terminating cycle is done, stop the animation
-            if (CurrentCycle.Sequence.CycleFinished)
-            {
-                StopAnimation();
+            // a handler stopped or replaced the animation, or removed the tile
+            if (_playbackVersion != version || IsParentGone)
                 return;
+
+            // if terminating cycle is done, stop the animation
+            if (_currentCycle.Sequence.CycleFinished)
+            {
+                if (!EndCycle(completed: true))
+                    return;
+
+                version = _playbackVersion;
             }
 
             // recalculate throttle for the new current frame
-            throttle = CurrentCycle.CurrentFrameThrottle;
+            throttle = _currentCycle.CurrentFrameThrottle;
             if (throttle <= 0)
             {
                 StopAnimation();
@@ -228,15 +392,24 @@ public class Animator : IDisposable
     #region IDisposable Members
 
     /// <summary>
-    /// Releases all event handlers and suppresses finalization.
+    /// Ends playback, releases all event handlers and suppresses finalization.
     /// *** DO NOT CALL DIRECTLY! ***
     /// </summary>
     public void Dispose()
     {
+        cycling = false;
+        _playbackVersion++;
+        Tile.TilesAnimating.Remove(parent);
+        ReleaseHandlers();
+        GC.SuppressFinalize(this);
+    }
+
+    private void ReleaseHandlers()
+    {
+        _disposed = true;
         Started = null;
         Stopped = null;
         Cycled = null;
-        GC.SuppressFinalize(this);
     }
 
     #endregion IDisposable Members

@@ -9,7 +9,7 @@
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
       </ResourceDictionary.MergedDictionaries>
       <!-- Open Sans font - reference the .ttf file directly (the Fonts.xaml
-           merge does not work on Skia targets). The application chrome uses this;
+           merge does not work on the desktop and frame buffer targets). The application chrome uses this;
            the text the game draws uses the Kenney fonts from the asset bundles. -->
       <FontFamily x:Key="OpenSansFont">ms-appx:///CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf</FontFamily>
     </ResourceDictionary>

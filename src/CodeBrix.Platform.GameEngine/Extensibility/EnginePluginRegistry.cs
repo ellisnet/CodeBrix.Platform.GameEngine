@@ -1,6 +1,6 @@
 using CodeBrix.Platform.GameEngine.Rendering;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -79,7 +79,7 @@ public static class EnginePluginRegistry
     internal static void InvokePostFrameRender(Engine engine, double deltaSeconds) =>
         Invoke(engine, p => p.OnPostFrameRender(engine, deltaSeconds), "OnPostFrameRender");
 
-    internal static void InvokePostRenderCanvas(Engine engine, RenderSurfaceHostBase host, SKCanvas canvas) =>
+    internal static void InvokePostRenderCanvas(Engine engine, RenderSurfaceHostBase host, GfxCanvas canvas) =>
         Invoke(engine, p => p.OnPostRenderCanvas(engine, host, canvas), "OnPostRenderCanvas");
 
     internal static void InvokePostCycle(Engine engine, double deltaSeconds) =>

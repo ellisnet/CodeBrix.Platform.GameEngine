@@ -7,7 +7,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 
@@ -216,7 +216,7 @@ internal sealed class TilesheetMaterializer
             throw new UnsupportedGameAssetException(entry.Kind, registryKey);
         }
 
-        SKBitmap bitmap;
+        GfxBitmap bitmap;
 
         using (Stream stream = entry.Open())
         {
@@ -299,7 +299,7 @@ internal sealed class TilesheetMaterializer
 
         //A freshly loaded sheet's default region covers the whole image but has no tile size, so it
         //  holds no tiles at all; one tile the size of the image is what makes sheet[0, 0] the picture
-        region.TileSize = new Size(sheet.SkBitmap.Width, sheet.SkBitmap.Height);
+        region.TileSize = new Size(sheet.GfxBitmap.Width, sheet.GfxBitmap.Height);
 
         ApplyCollisionOptions(region, options);
     }
@@ -334,7 +334,7 @@ internal sealed class TilesheetMaterializer
 
         TilesheetRegion grid = sheet.AddRegion(
             GridRegionName,
-            new Rectangle(0, 0, sheet.SkBitmap.Width, sheet.SkBitmap.Height),
+            new Rectangle(0, 0, sheet.GfxBitmap.Width, sheet.GfxBitmap.Height),
             tileSize,
             options.Padding,
             options.Margin,
@@ -347,8 +347,8 @@ internal sealed class TilesheetMaterializer
             AddWarning(
                 registryKey,
                 $"the tile size asked for ({tileSize.Width}x{tileSize.Height}), with the padding and " +
-                $"margin given, leaves no whole tile in the {sheet.SkBitmap.Width}x" +
-                $"{sheet.SkBitmap.Height} image, so the '{GridRegionName}' region is empty.");
+                $"margin given, leaves no whole tile in the {sheet.GfxBitmap.Width}x" +
+                $"{sheet.GfxBitmap.Height} image, so the '{GridRegionName}' region is empty.");
         }
     }
 
@@ -359,7 +359,7 @@ internal sealed class TilesheetMaterializer
         TilesheetMaterializeOptions? options)
     {
         bool stripFrameExtension = options?.StripFrameExtension ?? true;
-        Rectangle imageBounds = new(0, 0, sheet.SkBitmap.Width, sheet.SkBitmap.Height);
+        Rectangle imageBounds = new(0, 0, sheet.GfxBitmap.Width, sheet.GfxBitmap.Height);
 
         foreach (SpriteAtlasFrame frame in atlas.Frames)
         {

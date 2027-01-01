@@ -12,7 +12,7 @@ using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -68,12 +68,12 @@ public class TilesheetMaterializerTests : IDisposable
         sheet.Name.Should().Be(key);
         TilesheetRegistry.Instance.TryGet(key, out Tilesheet? registered).Should().BeTrue();
         registered.Should().BeSameAs(sheet);
-        sheet.SkBitmap.Width.Should().Be(44);
-        sheet.SkBitmap.Height.Should().Be(44);
+        sheet.GfxBitmap.Width.Should().Be(44);
+        sheet.GfxBitmap.Height.Should().Be(44);
         sheet.DefaultRegion.TileSize.Should().Be(new Size(44, 44));
         sheet.DefaultRegion.Columns.Should().Be(1);
         sheet.DefaultRegion.Rows.Should().Be(1);
-        sheet[0, 0].SkBitmap!.Width.Should().Be(44);
+        sheet[0, 0].GfxBitmap!.Width.Should().Be(44);
         _materializer.Warnings.Should().BeEmpty();
     }
 
@@ -95,7 +95,7 @@ public class TilesheetMaterializerTests : IDisposable
         grid.Columns.Should().Be(4);
         grid.Rows.Should().Be(2);
         grid.Area.Should().Be(new Rectangle(0, 0, 64, 32));
-        sheet[TilesheetMaterializer.GridRegionName, 3, 1].SkBitmap!.Width.Should().Be(16);
+        sheet[TilesheetMaterializer.GridRegionName, 3, 1].GfxBitmap!.Width.Should().Be(16);
         //The whole-image tile is still there, so both addressings work on the one sheet
         sheet.DefaultRegion.TileSize.Should().Be(new Size(64, 32));
         _materializer.Warnings.Should().BeEmpty();
@@ -220,7 +220,7 @@ public class TilesheetMaterializerTests : IDisposable
         Tilesheet sheet = _materializer.MaterializeTilesheet(entry, key);
 
         //Assert
-        sheet.SkBitmap.Width.Should().Be(364);
+        sheet.GfxBitmap.Width.Should().Be(364);
         sheet.Regions.Count(r => r.Name != TilesheetRegion.DefaultRegionName)
             .Should().Be(entry.SpriteAtlas!.Frames.Count);
 
@@ -231,7 +231,7 @@ public class TilesheetMaterializerTests : IDisposable
         ball.TileSize.Should().Be(new Size(22, 22));
         ball.Columns.Should().Be(1);
         ball.Rows.Should().Be(1);
-        sheet["ballBlue", 0, 0].SkBitmap!.Width.Should().Be(22);
+        sheet["ballBlue", 0, 0].GfxBitmap!.Width.Should().Be(22);
         _materializer.Warnings.Should().BeEmpty();
     }
 
@@ -329,7 +329,7 @@ public class TilesheetMaterializerTests : IDisposable
                 "<TextureAtlas imagePath=\"sprites.png\">" +
                 "<SubTexture name=\"hero.png\" x=\"0\" y=\"0\" width=\"8\" height=\"8\"/>" +
                 "</TextureAtlas>"),
-            ["Spritesheet/spritesheet_characters.png"] = SolidPng(24, 24, SKColors.Orange),
+            ["Spritesheet/spritesheet_characters.png"] = SolidPng(24, 24, GfxColors.Orange),
         });
         KenneyAssetEntry entry = EntryOf(
             IndexOf(zipPath), "stale-atlas/Spritesheet/spritesheet_characters");
@@ -338,9 +338,9 @@ public class TilesheetMaterializerTests : IDisposable
         Tilesheet sheet = _materializer.MaterializeTilesheet(entry, entry.GetKey(ProviderId));
 
         //Assert
-        sheet.SkBitmap.Width.Should().Be(24);
+        sheet.GfxBitmap.Width.Should().Be(24);
         sheet.GetRegion("hero").Should().NotBeNull();
-        sheet["hero", 0, 0].SkBitmap!.Width.Should().Be(8);
+        sheet["hero", 0, 0].GfxBitmap!.Width.Should().Be(8);
     }
 
     [Fact]
@@ -393,8 +393,8 @@ public class TilesheetMaterializerTests : IDisposable
 
         //Assert
         folderSheet.Should().NotBeSameAs(zipSheet);
-        folderSheet.SkBitmap.Width.Should().Be(zipSheet.SkBitmap.Width);
-        folderSheet.SkBitmap.Height.Should().Be(zipSheet.SkBitmap.Height);
+        folderSheet.GfxBitmap.Width.Should().Be(zipSheet.GfxBitmap.Width);
+        folderSheet.GfxBitmap.Height.Should().Be(zipSheet.GfxBitmap.Height);
         folderSheet.Regions.Count.Should().Be(zipSheet.Regions.Count);
         folderSheet.GetRegion("ballBlue")!.Area.Should().Be(zipSheet.GetRegion("ballBlue")!.Area);
         _materializer.Warnings.Should().BeEmpty();
@@ -412,11 +412,11 @@ public class TilesheetMaterializerTests : IDisposable
 
         //Assert
         // The document declares 800 by 480.
-        sheet.SkBitmap.Width.Should().Be(800);
-        sheet.SkBitmap.Height.Should().Be(480);
+        sheet.GfxBitmap.Width.Should().Be(800);
+        sheet.GfxBitmap.Height.Should().Be(480);
         sheet.DefaultRegion.TileSize.Should().Be(new Size(800, 480));
         sheet.DefaultRegion.Columns.Should().Be(1);
-        HasAnyVisiblePixel(sheet.SkBitmap).Should().BeTrue();
+        HasAnyVisiblePixel(sheet.GfxBitmap).Should().BeTrue();
     }
 
     [Fact]
@@ -433,9 +433,9 @@ public class TilesheetMaterializerTests : IDisposable
             new TilesheetMaterializeOptions { VectorScale = 0.25f });
 
         //Assert
-        sheet.SkBitmap.Width.Should().Be(200);
-        sheet.SkBitmap.Height.Should().Be(120);
-        HasAnyVisiblePixel(sheet.SkBitmap).Should().BeTrue();
+        sheet.GfxBitmap.Width.Should().Be(200);
+        sheet.GfxBitmap.Height.Should().Be(120);
+        HasAnyVisiblePixel(sheet.GfxBitmap).Should().BeTrue();
     }
 
     [Fact]
@@ -457,10 +457,10 @@ public class TilesheetMaterializerTests : IDisposable
             });
 
         //Assert
-        sheet.SkBitmap.Width.Should().Be(256);
-        sheet.SkBitmap.Height.Should().Be(128);
+        sheet.GfxBitmap.Width.Should().Be(256);
+        sheet.GfxBitmap.Height.Should().Be(128);
         sheet.DefaultRegion.TileSize.Should().Be(new Size(256, 128));
-        HasAnyVisiblePixel(sheet.SkBitmap).Should().BeTrue();
+        HasAnyVisiblePixel(sheet.GfxBitmap).Should().BeTrue();
     }
 
     [Fact]
@@ -477,10 +477,10 @@ public class TilesheetMaterializerTests : IDisposable
             new TilesheetMaterializeOptions { VectorRasterSize = new Size(16_000, 9_600) });
 
         //Assert
-        sheet.SkBitmap.Width.Should().Be(SvgRasterizer.MaxDimension);
+        sheet.GfxBitmap.Width.Should().Be(SvgRasterizer.MaxDimension);
         //16000 by 9600 is 5:3, and the cap keeps that to within a rounded pixel
-        sheet.SkBitmap.Height.Should().BeGreaterThanOrEqualTo(2457);
-        sheet.SkBitmap.Height.Should().BeLessThanOrEqualTo(2458);
+        sheet.GfxBitmap.Height.Should().BeGreaterThanOrEqualTo(2457);
+        sheet.GfxBitmap.Height.Should().BeLessThanOrEqualTo(2458);
     }
 
     [Fact]
@@ -556,7 +556,7 @@ public class TilesheetMaterializerTests : IDisposable
         blankKey.Should().Throw<ArgumentException>();
     }
 
-    private static bool HasAnyVisiblePixel(SKBitmap bitmap)
+    private static bool HasAnyVisiblePixel(GfxBitmap bitmap)
     {
         //A rasterized vector is mostly transparent, so a handful of sample rows is not enough; walk it
         for (int y = 0; y < bitmap.Height; y++)
@@ -570,16 +570,16 @@ public class TilesheetMaterializerTests : IDisposable
         return false;
     }
 
-    private static byte[] SolidPng(int width, int height, SKColor color)
+    private static byte[] SolidPng(int width, int height, GfxColor color)
     {
-        using SKBitmap bitmap = new(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
-        using (SKCanvas canvas = new(bitmap))
+        using GfxBitmap bitmap = new(new GfxImageInfo(width, height, GfxColorType.Rgba8888, GfxAlphaType.Premul));
+        using (GfxCanvas canvas = new(bitmap))
         {
             canvas.Clear(color);
         }
 
-        using SKImage image = SKImage.FromBitmap(bitmap);
-        using SKData encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        using GfxImage image = GfxImage.FromBitmap(bitmap);
+        using GfxData encoded = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         return encoded.ToArray();
     }
@@ -598,7 +598,7 @@ public class TilesheetMaterializerTests : IDisposable
         string zipPath = BuildBundle(purpose, new Dictionary<string, byte[]>
         {
             ["License.txt"] = Utf8(TestFixtures.LicenseText(purpose, "1.0")),
-            ["PNG/sheet.png"] = SolidPng(width, height, SKColors.CornflowerBlue),
+            ["PNG/sheet.png"] = SolidPng(width, height, GfxColors.CornflowerBlue),
         });
 
         return EntryOf(IndexOf(zipPath), $"{KenneyNames.Slugify(purpose)}/PNG/sheet");
@@ -612,7 +612,7 @@ public class TilesheetMaterializerTests : IDisposable
             ["License.txt"] = Utf8(TestFixtures.LicenseText(purpose, "1.0")),
             ["Spritesheet/sheet.xml"] = Utf8(
                 $"<TextureAtlas imagePath=\"sheet.png\">{subTextures}</TextureAtlas>"),
-            ["Spritesheet/sheet.png"] = SolidPng(width, height, SKColors.SeaGreen),
+            ["Spritesheet/sheet.png"] = SolidPng(width, height, GfxColors.SeaGreen),
         });
 
         return EntryOf(IndexOf(zipPath), $"{KenneyNames.Slugify(purpose)}/Spritesheet/sheet");

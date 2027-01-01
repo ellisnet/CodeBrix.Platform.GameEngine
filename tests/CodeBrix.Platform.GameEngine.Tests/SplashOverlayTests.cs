@@ -10,7 +10,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 using EngineTimer = CodeBrix.Platform.GameEngine.Timers.Timer;
@@ -76,13 +76,13 @@ public class SplashOverlayTests : IDisposable
     private static View ViewOf(TestRenderSurfaceHost host, Rectangle viewBounds) =>
         host.ViewManager.Views.Single(view => view.Viewport.TargetRectPx == viewBounds);
 
-    private static MemoryStream NewPngStream(SKColor color, int size = 8)
+    private static MemoryStream NewPngStream(GfxColor color, int size = 8)
     {
-        using var bitmap = new SKBitmap(size, size);
+        using var bitmap = new GfxBitmap(size, size);
         bitmap.Erase(color);
 
-        using SKImage image = SKImage.FromBitmap(bitmap);
-        using SKData data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using GfxImage image = GfxImage.FromBitmap(bitmap);
+        using GfxData data = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         return new MemoryStream(data.ToArray());
     }
@@ -137,7 +137,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 48);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
 
         //Act
         var splash = SplashOverlay.TryCreate(stream, host, ViewOf(host, viewBounds), nickname: "splash-covers");
@@ -158,7 +158,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
 
         //Act
         var act = () => SplashOverlay.TryCreate(stream, host, ViewOf(host, viewBounds), holdSeconds: -1f);
@@ -173,7 +173,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
         var order = new List<string>();
 
         var splash = SplashOverlay.TryCreate(
@@ -222,7 +222,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
 
         var splash = SplashOverlay.TryCreate(
             stream,
@@ -260,7 +260,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
         var work = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var splash = SplashOverlay.TryCreate(
@@ -302,7 +302,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
         bool completed = false;
 
         var splash = SplashOverlay.TryCreate(
@@ -334,7 +334,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
         bool completed = false;
 
         var splash = SplashOverlay.TryCreate(
@@ -368,7 +368,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 64, 64);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(SKColors.Fuchsia);
+        using var stream = NewPngStream(GfxColors.Fuchsia);
         View view = ViewOf(host, viewBounds);
 
         var splash = SplashOverlay.TryCreate(stream, host, view, nickname: "splash-resize");
@@ -387,7 +387,7 @@ public class SplashOverlayTests : IDisposable
         //Arrange
         var viewBounds = new Rectangle(0, 0, 32, 32);
         var host = NewHost(viewBounds);
-        using var stream = NewPngStream(new SKColor(20, 40, 200));
+        using var stream = NewPngStream(new GfxColor(20, 40, 200));
         using var backbuffer = new BitmapBackbuffer(32, 32);
 
         var splash = SplashOverlay.TryCreate(
@@ -403,13 +403,13 @@ public class SplashOverlayTests : IDisposable
         AdvanceFade(splash!, 0.5);
 
         //Act
-        backbuffer.Canvas.Clear(SKColors.White);
+        backbuffer.Canvas.Clear(GfxColors.White);
         splash!.Image.Draw(backbuffer, new RectangleF(0f, 0f, 32f, 32f));
 
         //Assert - the fully opaque splash covers the middle of the view
-        using SKImage snapshot = backbuffer.Snapshot();
-        using SKBitmap result = SKBitmap.FromImage(snapshot);
-        SKColor center = result.GetPixel(16, 16);
+        using GfxImage snapshot = backbuffer.Snapshot();
+        using GfxBitmap result = GfxBitmap.FromImage(snapshot);
+        GfxColor center = result.GetPixel(16, 16);
 
         center.Blue.Should().BeGreaterThan(center.Red);
         center.Blue.Should().BeGreaterThan(150);

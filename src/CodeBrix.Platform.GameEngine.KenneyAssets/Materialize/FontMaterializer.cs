@@ -3,12 +3,12 @@ using System.IO;
 using CodeBrix.Platform.GameEngine.Assets.Providers;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
-/// Turns a font file inside a Kenney pack into an <see cref="SKTypeface"/> registered with the engine's
+/// Turns a font file inside a Kenney pack into an <see cref="GfxTypeface"/> registered with the engine's
 /// <see cref="FontManager"/>, so the key resolves wherever the engine looks a font up and the typeface
 /// itself can go straight to a text element's font.
 /// </summary>
@@ -44,7 +44,7 @@ internal sealed class FontMaterializer
     /// <param name="entry">The catalogued font asset to load.</param>
     /// <param name="key">The key to register the typeface under, which is the asset's key unless the caller overrode it.</param>
     /// <returns>
-    /// The registered <see cref="SKTypeface"/>: the one this call loaded, or the one the font manager
+    /// The registered <see cref="GfxTypeface"/>: the one this call loaded, or the one the font manager
     /// already held for the key. The font manager owns it; callers do not dispose it.
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="entry"/> is null.</exception>
@@ -53,7 +53,7 @@ internal sealed class FontMaterializer
     /// <exception cref="InvalidDataException">Thrown when the asset's bytes are not a loadable font; the message names the key and the asset's path, and the original failure is the inner exception.</exception>
     /// <exception cref="FileNotFoundException">Thrown when the asset is no longer in its pack's archive.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the pack's archive or the font manager has been disposed.</exception>
-    public SKTypeface Materialize(KenneyAssetEntry entry, string key)
+    public GfxTypeface Materialize(KenneyAssetEntry entry, string key)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -67,7 +67,7 @@ internal sealed class FontMaterializer
 
         lock (_gate)
         {
-            if (fonts.TryGet(key, out SKTypeface? registered) && registered is not null)
+            if (fonts.TryGet(key, out GfxTypeface? registered) && registered is not null)
             {
                 return registered;
             }

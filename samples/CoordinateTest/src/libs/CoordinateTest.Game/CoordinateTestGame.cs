@@ -17,7 +17,7 @@ using CodeBrix.Platform.GameEngine.Logging;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Windows.System;
 
 namespace CoordinateTest.Game;
@@ -64,7 +64,7 @@ public class CoordinateTestGame : IDisposable
         // create initial scene here and bind to render surface
         Scene = CreateInitialScene();
         RenderSurface.Host.Bind(Scene, false);
-        RenderSurface.Host.Backbuffer.FogPaint.Color = new SKColor(220, 230, 255, 120);
+        RenderSurface.Host.Backbuffer.FogPaint.Color = new GfxColor(220, 230, 255, 120);
 
         RenderSurface.Host.ViewManager.AddView(new Rectangle(800, 0, 800, 300), 1f, 10);
         RenderSurface.Host.ViewManager.Views[0].Camera.SnapTo(new PointF(-800, -100));
@@ -92,11 +92,11 @@ public class CoordinateTestGame : IDisposable
     {
         var tilesheet = TilesheetRegistry.Instance.LoadFromImageFile("rooster", AssetPath("rooster.bmp"));
         tilesheet.DefaultRegion.TileSize = new Size(50, 50);
-        tilesheet.ApplyMask(SKColors.Black, 60);
+        tilesheet.ApplyMask(GfxColors.Black, 60);
 
         var tilesheet2 = TilesheetRegistry.Instance.LoadFromImageFile("tiles", AssetPath("original.bmp"));
         tilesheet2.DefaultRegion.TileSize = new Size(64, 32);
-        tilesheet2.DefaultRegion.Area = new Rectangle(1, 1, tilesheet2.SkBitmap.Width - 2, tilesheet2.SkBitmap.Height - 2);
+        tilesheet2.DefaultRegion.Area = new Rectangle(1, 1, tilesheet2.GfxBitmap.Width - 2, tilesheet2.GfxBitmap.Height - 2);
     }
 
     private static string AssetPath(string fileName)
@@ -199,7 +199,7 @@ public class CoordinateTestGame : IDisposable
             VelocityRangeY = (-280f, 280f),
             SizeRange = (2f, 5f),
 
-            Color = SKColors.OrangeRed,
+            Color = GfxColors.OrangeRed,
             MaxVelocity = 400f,
 
             JitterX = 40,

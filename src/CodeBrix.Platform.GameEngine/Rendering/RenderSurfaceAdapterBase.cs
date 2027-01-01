@@ -1,4 +1,4 @@
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -82,7 +82,7 @@ public abstract class RenderSurfaceAdapterBase
     /// <param name="canvas">The adapter canvas to draw on.</param>
     /// <param name="image">The complete logical Backbuffer image.</param>
     /// <param name="clearColor">The color the letterbox or pillarbox margins are cleared to.</param>
-    public void DrawImage(SKCanvas canvas, SKImage image, SKColor clearColor)
+    public void DrawImage(GfxCanvas canvas, GfxImage image, GfxColor clearColor)
     {
         var state = Volatile.Read(ref _presentation);
 
@@ -100,10 +100,10 @@ public abstract class RenderSurfaceAdapterBase
         canvas.DrawImage(image, transform.DestinationRect, PresentationSampling);
     }
 
-    internal static SKSamplingOptions PresentationSampling => new(
+    internal static GfxSamplingOptions PresentationSampling => new(
         Engine.Instance.Configuration.RenderScalingFilter == RenderScalingFilter.NearestNeighbor
-            ? SKFilterMode.Nearest
-            : SKFilterMode.Linear);
+            ? GfxFilterMode.Nearest
+            : GfxFilterMode.Linear);
 
     /// <summary>
     /// Occurs when the render surface adapter is resized.
@@ -200,30 +200,26 @@ public abstract class RenderSurfaceAdapterBase
     /// <param name="bufferImage">The source image from which to present. Cannot be <see langword="null"/>.</param>
     /// <param name="bufferRect">The rectangular region of the buffer image to present. Coordinates are in the buffer image's space.</param>
     /// <param name="destRect">The rectangular region in the destination space where the presented content will be drawn.</param>
-    public abstract void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect);
+    public abstract void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect);
 
     /// <summary>
-    /// Returns an independent CPU copy of the most recent frame this adapter presented, or
-    /// <see langword="null"/> when the adapter keeps no presented-frame copy (the base
-    /// implementation). The engine calls this during <see cref="Engine.Pause"/> for
-    /// GL-thread-rendered (GPU) surfaces — whose backbuffers cannot be snapshotted off the GL
-    /// thread — so <see cref="RenderSurfaceHostBase.LastFrameBeforePause"/> can be captured for
-    /// them too. The returned image's ownership transfers to the caller, which is responsible
-    /// for disposing it; implementations must therefore return a copy that stays valid after
+    /// Returns an independent CPU image of the newest frame, or <see langword="null"/> when the adapter has none
+    /// (the base implementation). The engine calls this during <see cref="Engine.Pause"/> for GPU surfaces -
+    /// whose pixels cannot be read on the engine thread - so that
+    /// <see cref="RenderSurfaceHostBase.LastFrameBeforePause"/> can be captured for them too. The caller owns
+    /// the returned image and disposes it; implementations must therefore return a copy that stays valid after
     /// the adapter presents its next frame.
     /// </summary>
-    /// <returns>A caller-owned copy of the latest presented frame, or <see langword="null"/>.</returns>
-    public virtual SKImage? CaptureLatestPresentedFrame() => null;
+    /// <returns>A caller-owned image of the newest frame, or <see langword="null"/>.</returns>
+    public virtual GfxImage? CaptureLatestPresentedFrame() => null;
 
     /// <summary>
-    /// Requests that this adapter render and present one frame for a surface whose rendering it
-    /// drives itself (a GL-thread-rendered surface), while the engine is paused. The engine posts
-    /// this to the UI thread at the end of the pause transition — after the
-    /// <see cref="Engine.Paused"/> event handlers have run — so scene changes those handlers made
-    /// (for example, a pause overlay) become visible, matching the final-frame behaviour CPU
-    /// surfaces get from the engine's own pause path. The base implementation does nothing;
-    /// adapters that do not drive their own rendering never need this.
+    /// Asks the adapter of a GPU-rendered surface to draw the newest recorded frame while the engine is
+    /// paused. The engine records that frame at the end of the pause transition, after the
+    /// <see cref="Engine.Paused"/> event handlers have run, and posts this call to the UI thread, so that
+    /// scene changes those handlers made (for example, a pause overlay) become visible, as they do on CPU
+    /// surfaces. The base implementation does nothing; an adapter for CPU surfaces never needs this.
     /// </summary>
-    /// <param name="host">The render-surface host to render the paused frame for.</param>
+    /// <param name="host">The render-surface host whose frame is to be shown.</param>
     public virtual void PresentPausedFrame(RenderSurfaceHostBase host) { }
 }

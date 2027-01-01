@@ -5,7 +5,7 @@
   <Project Path="src/SoftRender.UI/SoftRender.UI.shproj" />
   <Project Path="src/libs/SoftRender.Game/SoftRender.Game.csproj" />
   <Project Path="src/SoftRender.Core/SoftRender.Core.csproj" />
-  <Project Path="src/SoftRender.LinuxX11/SoftRender.LinuxX11.csproj" />
+  <Project Path="src/SoftRender.Linux/SoftRender.Linux.csproj" />
   <Project Path="src/SoftRender.MacOS/SoftRender.MacOS.csproj" />
-  <Project Path="src/SoftRender.Win32Skia/SoftRender.Win32Skia.csproj" />
+  <Project Path="src/SoftRender.Windows/SoftRender.Windows.csproj" />
 </Solution>

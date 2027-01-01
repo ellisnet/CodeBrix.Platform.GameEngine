@@ -8,11 +8,13 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <!-- The game logic owns the CardsAndDice references; the app's .Core project depends on this
-       library rather than referencing the add-on directly. The CardsAndDice project brings the
-       engine (the published package by default; see UseLocalEngineProject in MAINTAINER-README.txt).
+       library rather than referencing the add-on directly. The engine is referenced from this
+       repository's sources, like in the other samples.
        The Assets project is referenced explicitly because the sample uses AssetCatalog and the
        library's own reference to it is private (it is packed INTO the library's package). -->
   <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.Host\CodeBrix.Platform.GameEngine.Host.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.CardsAndDice\CodeBrix.Platform.GameEngine.CardsAndDice.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.CardsAndDice.Assets\CodeBrix.Platform.GameEngine.CardsAndDice.Assets.csproj" />
   </ItemGroup>

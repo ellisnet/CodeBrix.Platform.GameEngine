@@ -6,7 +6,7 @@ using CodeBrix.Platform.GameEngine.Audio;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 using Timer = CodeBrix.Platform.GameEngine.Timers.Timer;
 
@@ -446,7 +446,7 @@ public class EnginePauseTests
             presenter.LastFrameBeforePause.Height.Should().Be(4);
             Engine.Instance.LastFrameBeforePause.Should().NotBeNull();
 
-            using var pixels = new SKBitmap(presenter.LastFrameBeforePause.Info);
+            using var pixels = new GfxBitmap(presenter.LastFrameBeforePause.Info);
             presenter.LastFrameBeforePause.ReadPixels(pixels.Info, pixels.GetPixels(), pixels.RowBytes, 0, 0);
             pixels.GetPixel(2, 2).Red.Should().Be((byte)255);
 

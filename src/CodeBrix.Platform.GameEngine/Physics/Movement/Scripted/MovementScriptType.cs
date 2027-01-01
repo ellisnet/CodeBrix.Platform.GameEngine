@@ -34,5 +34,11 @@ public enum MovementScriptType
     /// Movement continues until the object reaches the target or the script is cancelled.
     /// Useful for chase behaviors, homing projectiles, or AI pathfinding.
     /// </summary>
-    Toward
+    Toward,
+
+    /// <summary>
+    /// Movement from cell to cell along a way over the map, at a constant speed.
+    /// Movement ends at the destination, or before it when the way is blocked.
+    /// </summary>
+    FollowPath
 }

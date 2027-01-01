@@ -1,5 +1,5 @@
 using System.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,7 +27,7 @@ public sealed class ImageInstance
     /// <summary>
     /// Gets or sets the bitmap rendered for this instance.
     /// </summary>
-    public required SKBitmap Bitmap { get; set; }
+    public required GfxBitmap Bitmap { get; set; }
 
     /// <summary>
     /// Gets or sets the destination bounds of the image in the coordinate space used by
@@ -65,7 +65,7 @@ public sealed class ImageInstance
     /// Defaults to white, which leaves the bitmap colors unchanged.
     /// Alpha may be used to apply transparency.
     /// </remarks>
-    public SKColor Tint { get; set; } = SKColors.White;
+    public GfxColor Tint { get; set; } = GfxColors.White;
 
     /// <summary>
     /// Gets or sets an optional user-defined tag associated with this instance.

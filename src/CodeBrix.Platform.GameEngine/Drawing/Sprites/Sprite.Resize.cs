@@ -1,5 +1,4 @@
 using System.Drawing;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,10 +38,6 @@ public partial class Sprite
     private float _pulseGrowDurationSeconds;
     private float _pulseShrinkDurationSeconds;
 
-    // --- Collision adjustment tween baseline ---
-    private CollisionAdjust _resizeStartCollisionAdjust;
-    private Size _resizeStartSizeForCollision;
-
     internal void AdvanceResize(float deltaSeconds)
     {
         if (!_isResizing)
@@ -51,7 +46,6 @@ public partial class Sprite
         if (_resizeDurationSeconds <= 0f)
         {
             RenderSize = _resizeTarget;
-            ApplyScaledCollisionAdjust(RenderSize);
             CompleteResizeLeg();
             return;
         }
@@ -70,7 +64,6 @@ public partial class Sprite
         if (next != _renderSize)
         {
             RenderSize = next;                // invalidation happens in setter
-            ApplyScaledCollisionAdjust(next); // physical pulse: collision scales too
         }
 
         if (t >= 1f)
@@ -83,7 +76,6 @@ public partial class Sprite
     {
         // Snap exactly to the target at the end of the leg
         RenderSize = _resizeTarget;
-        ApplyScaledCollisionAdjust(RenderSize);
 
         if (_isPulseMode)
         {
@@ -152,32 +144,12 @@ public partial class Sprite
 
         _resizeReturnToStart = returnToStart;
         _resizeReturnDurationSeconds = Math.Max(0f, returnDurationSeconds);
-
-        // Re-baseline collision scaling for this leg so proportional adjustment
-        // stays correct in both directions.
-        _resizeStartCollisionAdjust = AdjustCollisionArea;
-        _resizeStartSizeForCollision = start;
-    }
-
-    private void ApplyScaledCollisionAdjust(Size currentSize)
-    {
-        if (_resizeStartSizeForCollision.Width <= 0 || _resizeStartSizeForCollision.Height <= 0)
-            return;
-
-        float sx = (float)currentSize.Width / _resizeStartSizeForCollision.Width;
-        float sy = (float)currentSize.Height / _resizeStartSizeForCollision.Height;
-
-        AdjustCollisionArea = new CollisionAdjust(
-            top: (int)MathF.Round(_resizeStartCollisionAdjust.Top * sy),
-            bottom: (int)MathF.Round(_resizeStartCollisionAdjust.Bottom * sy),
-            left: (int)MathF.Round(_resizeStartCollisionAdjust.Left * sx),
-            right: (int)MathF.Round(_resizeStartCollisionAdjust.Right * sx)
-        );
     }
 
     /// <summary>
     /// Smoothly resize the sprite to an absolute pixel size over the given duration (seconds).
-    /// This is a one-way resize only.
+    /// This is a one-way resize only. The collision area follows the drawn size;
+    /// <see cref="Tile.AdjustCollisionArea"/> keeps its values.
     /// </summary>
     /// <param name="targetSize">The target size in pixels to resize to.</param>
     /// <param name="durationSeconds">The duration of the resize animation in seconds.</param>
@@ -220,7 +192,7 @@ public partial class Sprite
     /// <summary>
     /// Perform a full pulse: resize to the specified absolute target size, then return to the original size.
     /// If loop is true, this continues indefinitely until stopped.
-    /// Collision adjustment scales physically during both legs.
+    /// The collision area follows the drawn size during both legs.
     /// </summary>
     /// <param name="targetSize">The peak size in pixels.</param>
     /// <param name="growDurationSeconds">Seconds to reach the peak size.</param>
@@ -278,7 +250,6 @@ public partial class Sprite
     public void StopPulse(bool snapBack = true, float returnDuration = 0f)
     {
         Size originalSize = _resizeOriginalStart;
-        var originalCollisionAdjust = _resizeStartCollisionAdjust;
 
         CancelResize();
 
@@ -287,7 +258,6 @@ public partial class Sprite
             if (returnDuration <= 0f)
             {
                 RenderSize = originalSize;
-                AdjustCollisionArea = originalCollisionAdjust;
             }
             else
             {

@@ -269,6 +269,57 @@ public class TimerTests : IDisposable
         }
     }
 
+    [Fact]
+    public void RaiseTimerEvents_keeps_a_timer_a_once_timer_adds_again_under_its_own_id()
+    {
+        //Arrange
+        var first = EngineTimer.Add("again", TimerType.PreCycle, TimerCycles.Once, 0.01);
+        EngineTimer? second = null;
+        first.Tick += () => second = EngineTimer.Add("again", TimerType.PreCycle, TimerCycles.Once, 0.01);
+
+        //Act
+        EngineTimer.RaiseTimerEvents(TimerType.PreCycle, GetLastEventTick(first) + first.Length);
+
+        //Assert
+        second.Should().NotBeNull();
+        EngineTimer.TimerIDs.Should().Contain("again");
+        EngineTimer.Get("again").Should().BeSameAs(second);
+    }
+
+    [Fact]
+    public void Dispose_of_a_replaced_timer_leaves_the_timer_that_took_its_id()
+    {
+        //Arrange
+        var replaced = EngineTimer.Add("shared", TimerType.PreCycle, TimerCycles.Repeating, 0.01);
+        var current = EngineTimer.Add("shared", TimerType.PreCycle, TimerCycles.Repeating, 0.01);
+
+        //Act
+        replaced.Dispose();
+
+        //Assert
+        EngineTimer.TimerIDs.Should().Contain("shared");
+        EngineTimer.Get("shared").Should().BeSameAs(current);
+    }
+
+    [Fact]
+    public void RaiseTimerEvents_does_not_raise_a_repeating_timer_again_once_it_was_replaced()
+    {
+        //Arrange - far enough behind for three events, but the first one hands the ID to another timer.
+        var timer = EngineTimer.Add("handed-over", TimerType.PreCycle, TimerCycles.Repeating, 0.01);
+        int ticks = 0;
+        timer.Tick += () =>
+        {
+            ticks++;
+            EngineTimer.Add("handed-over", TimerType.PreCycle, TimerCycles.Repeating, 60);
+        };
+
+        //Act
+        EngineTimer.RaiseTimerEvents(TimerType.PreCycle, GetLastEventTick(timer) + (timer.Length * 3));
+
+        //Assert
+        ticks.Should().Be(1);
+    }
+
     private static long GetLastEventTick(EngineTimer timer)
     {
         var property = typeof(EngineTimer).GetProperty("_lastEventTick",

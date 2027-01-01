@@ -1,6 +1,6 @@
 using System.Drawing;
-using SkiaSharp;
-using CodeBrix.SkiaSvg; //was previously: using Svg.Skia;
+using CodeBrix.GraphicsCore.Skia;
+using CodeBrix.GraphicsCore.Svg; //was previously: using Svg.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,12 +15,12 @@ namespace CodeBrix.Platform.GameEngine.Drawing; //was previously: Gondwana.Drawi
 /// </summary>
 public sealed class SvgResource : IDisposable
 {
-    private readonly SKPicture _picture;
+    private readonly GfxPicture _picture;
     private readonly object _cacheLock = new();
-    private readonly Dictionary<(int Width, int Height), SKBitmap> _cachedBitmaps = new();
+    private readonly Dictionary<(int Width, int Height), GfxBitmap> _cachedBitmaps = new();
     private bool _disposed;
 
-    private SvgResource(SKPicture picture, SizeF intrinsicSize)
+    private SvgResource(GfxPicture picture, SizeF intrinsicSize)
     {
         _picture = picture;
         IntrinsicSize = intrinsicSize;
@@ -54,7 +54,7 @@ public sealed class SvgResource : IDisposable
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        var svg = new SKSvg();
+        var svg = new GfxSvg();
         svg.Load(stream);
 
         if (svg.Picture is null)
@@ -86,7 +86,7 @@ public sealed class SvgResource : IDisposable
     /// away from (0, 0) fills the requested size rather than coming out clipped, or empty when that
     /// content sits at negative coordinates.
     /// </remarks>
-    public SKBitmap Rasterize(int width, int height)
+    public GfxBitmap Rasterize(int width, int height)
     {
         ThrowIfDisposed();
 
@@ -101,14 +101,14 @@ public sealed class SvgResource : IDisposable
             if (_cachedBitmaps.TryGetValue((width, height), out var cachedBitmap))
                 return cachedBitmap;
 
-            var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-            using var canvas = new SKCanvas(bitmap);
-            canvas.Clear(SKColors.Transparent);
+            var bitmap = new GfxBitmap(width, height, GfxColorType.Bgra8888, GfxAlphaType.Premul);
+            using var canvas = new GfxCanvas(bitmap);
+            canvas.Clear(GfxColors.Transparent);
 
             var src = _picture.CullRect;
             if (src.Width <= 0 || src.Height <= 0)
             {
-                src = new SKRect(0, 0, Math.Max(1f, IntrinsicSize.Width), Math.Max(1f, IntrinsicSize.Height));
+                src = new GfxRect(0, 0, Math.Max(1f, IntrinsicSize.Width), Math.Max(1f, IntrinsicSize.Height));
             }
 
             // An SVG document is not always anchored at the origin: content an exporter left away from
@@ -132,7 +132,7 @@ public sealed class SvgResource : IDisposable
     /// </summary>
     /// <param name="scale">Scale factor where 1.0 maps to intrinsic size.</param>
     /// <returns>A cached rasterized bitmap for the requested scale.</returns>
-    public SKBitmap Rasterize(float scale = 1.0f)
+    public GfxBitmap Rasterize(float scale = 1.0f)
     {
         ThrowIfDisposed();
 

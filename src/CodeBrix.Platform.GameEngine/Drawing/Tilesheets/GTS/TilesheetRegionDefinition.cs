@@ -1,4 +1,5 @@
 using System.Drawing;
+using CodeBrix.Platform.GameEngine.Navigation;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using System;
 using System.Collections.Generic;
@@ -77,7 +78,7 @@ public sealed class TilesheetRegionDefinition
 
     /// <summary>
     /// Gets or sets the region-level collision adjustment applied to every frame in the region
-    /// that has no explicit override.
+    /// that has no explicit override, in pixels of the picture.
     /// </summary>
     /// <value>Defaults to <see cref="Physics.Collisions.CollisionAdjust.None"/>.</value>
     /// <remarks>
@@ -98,7 +99,15 @@ public sealed class TilesheetRegionDefinition
     public TileCollisionType CollisionType { get; set; } = TileCollisionType.None;
 
     /// <summary>
-    /// Gets or sets the per-frame collision metadata for this region.
+    /// Gets or sets the navigation settings inherited by every frame in the region.
+    /// </summary>
+    /// <value>
+    /// Defaults to <see langword="null"/>, which is not written to the file: open, at a cost of 1.
+    /// </value>
+    public NavigationSettings? Navigation { get; set; }
+
+    /// <summary>
+    /// Gets or sets the per-frame collision and navigation metadata for this region.
     /// </summary>
     /// <value>Defaults to an empty list.</value>
     /// <remarks>

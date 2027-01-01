@@ -66,14 +66,8 @@ internal sealed class OrthogonalCoordinates : ISceneLayerCoordinates
     {
         var retVal = new List<SceneLayerTile>();
 
-        // 1) Find coarse grid bounds via inverse transform (unchanged)
-        PointF ptUL = GetSceneLayerCoordinatesAtPixel(sceneLayer, new PointF(worldPixelRange.Left, worldPixelRange.Top));
-        PointF ptBR = GetSceneLayerCoordinatesAtPixel(sceneLayer, new PointF(worldPixelRange.Right - 1, worldPixelRange.Bottom - 1));
-
-        int minY = (int)Math.Floor(ptUL.Y) - 1;
-        int maxY = (int)Math.Ceiling(ptBR.Y) + 1;
-        int minX = (int)Math.Floor(ptUL.X) - 1;
-        int maxX = (int)Math.Ceiling(ptBR.X) + 1;
+        // 1) Find coarse grid bounds via inverse transform
+        var (minX, minY, maxX, maxY) = GetCellRange(sceneLayer, worldPixelRange);
 
         // 2) Scan candidate grid cells and include if their overhang-aware rect intersects
         for (int y = minY; y <= maxY; y++)
@@ -91,6 +85,26 @@ internal sealed class OrthogonalCoordinates : ISceneLayerCoordinates
         }
 
         return retVal;
+    }
+
+    /// <summary>
+    /// Gets the grid cells that are looked at for a world rectangle, one more than needed on every side. The
+    /// range can go beyond the grid.
+    /// </summary>
+    /// <param name="sceneLayer">The layer.</param>
+    /// <param name="worldPixelRange">The world rectangle, in pixels.</param>
+    /// <returns>The first and last column and row.</returns>
+    internal (int MinX, int MinY, int MaxX, int MaxY) GetCellRange(SceneLayer sceneLayer, Rectangle worldPixelRange)
+    {
+        PointF ptUL = GetSceneLayerCoordinatesAtPixel(sceneLayer, new PointF(worldPixelRange.Left, worldPixelRange.Top));
+        PointF ptBR = GetSceneLayerCoordinatesAtPixel(sceneLayer, new PointF(worldPixelRange.Right - 1, worldPixelRange.Bottom - 1));
+
+        int minY = (int)Math.Floor(ptUL.Y) - 1;
+        int maxY = (int)Math.Ceiling(ptBR.Y) + 1;
+        int minX = (int)Math.Floor(ptUL.X) - 1;
+        int maxX = (int)Math.Ceiling(ptBR.X) + 1;
+
+        return (minX, minY, maxX, maxY);
     }
 
     /// <summary>

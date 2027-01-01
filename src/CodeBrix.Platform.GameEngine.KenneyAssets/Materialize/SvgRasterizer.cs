@@ -1,8 +1,8 @@
 using System;
 using System.Drawing;
 using System.IO;
-using CodeBrix.SkiaSvg;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Svg;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 
@@ -41,7 +41,7 @@ internal static class SvgRasterizer
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="svgStream"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rasterSize"/> has a non-positive dimension, or <paramref name="scale"/> is not greater than zero.</exception>
     /// <exception cref="InvalidDataException">Thrown when the stream does not hold a renderable SVG document.</exception>
-    internal static SKBitmap Rasterize(
+    internal static GfxBitmap Rasterize(
         Stream svgStream,
         Size? rasterSize = null,
         float? scale = null,
@@ -49,11 +49,11 @@ internal static class SvgRasterizer
     {
         ArgumentNullException.ThrowIfNull(svgStream);
 
-        SKSvg svg;
+        GfxSvg svg;
 
         try
         {
-            svg = SKSvg.CreateFromStream(svgStream);
+            svg = GfxSvg.CreateFromStream(svgStream);
         }
         catch (Exception ex)
         {
@@ -62,8 +62,8 @@ internal static class SvgRasterizer
 
         using (svg)
         {
-            SKPicture? picture = svg.Picture;
-            SKRect cull = picture?.CullRect ?? SKRect.Empty;
+            GfxPicture? picture = svg.Picture;
+            GfxRect cull = picture?.CullRect ?? GfxRect.Empty;
 
             if (picture is null || cull.Width <= 0f || cull.Height <= 0f)
             {
@@ -72,11 +72,11 @@ internal static class SvgRasterizer
 
             Size size = ResolveRasterSize(new SizeF(cull.Width, cull.Height), rasterSize, scale);
 
-            SKBitmap bitmap = new(
-                new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            GfxBitmap bitmap = new(
+                new GfxImageInfo(size.Width, size.Height, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
-            using SKCanvas canvas = new(bitmap);
-            canvas.Clear(SKColors.Transparent);
+            using GfxCanvas canvas = new(bitmap);
+            canvas.Clear(GfxColors.Transparent);
 
             //Scale first, then translate in that scaled space, so the cull rectangle's top-left
             //  corner lands on the bitmap's top-left corner

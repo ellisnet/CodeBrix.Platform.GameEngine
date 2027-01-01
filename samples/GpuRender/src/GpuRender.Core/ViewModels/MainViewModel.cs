@@ -3,6 +3,7 @@ using CodeBrix.Platform.Simple;
 using GpuRender.Game;
 using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace GpuRender.ViewModels;
 
@@ -36,7 +37,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
     public void CanvasFirstStart(GameSurfaceCanvas canvas)
     {
-        // This sample is the GpuRendering-OpenGL (GPU) showcase, so GPU rendering is the default; set
+        // This sample is the GpuRendering (GPU) showcase, so GPU rendering is the default; set
         // GPURENDER_USE_CPU=1 to run the identical shader scene on the CpuRendering CPU path for
         // comparison. Either way the render resolution is established from the first layout and a
         // later resize just fits that image into the window (no SetRenderResolution): the shader
@@ -44,7 +45,9 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         canvas.UseGpuRendering = Environment.GetEnvironmentVariable("GPURENDER_USE_CPU") != "1";
         Debug.WriteLine($"GpuRender render tier: {(canvas.UseGpuRendering ? "B (GPU)" : "A (CPU)")}");
 
-        _game = new GpuRenderGame(canvas);
+        _game = new GpuRenderGame(
+            canvas,
+            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
         _game.Start();
     }
 

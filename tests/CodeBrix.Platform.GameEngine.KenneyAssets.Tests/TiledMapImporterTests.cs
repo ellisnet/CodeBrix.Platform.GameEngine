@@ -15,7 +15,7 @@ using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -31,10 +31,10 @@ public class TiledMapImporterTests : IDisposable
     private const string TilesSheetSuffix = "#tileset-tiles";
     private const string CharactersSheetSuffix = "#tileset-characters";
 
-    private static readonly SKColor TopLeftColor = SKColors.Red;
-    private static readonly SKColor TopRightColor = SKColors.Lime;
-    private static readonly SKColor BottomLeftColor = SKColors.Blue;
-    private static readonly SKColor BottomRightColor = SKColors.White;
+    private static readonly GfxColor TopLeftColor = GfxColors.Red;
+    private static readonly GfxColor TopRightColor = GfxColors.Lime;
+    private static readonly GfxColor BottomLeftColor = GfxColors.Blue;
+    private static readonly GfxColor BottomRightColor = GfxColors.White;
 
     private readonly List<KenneyAssetSource> _sources = [];
     private readonly List<string> _scratchFolders = [];
@@ -168,7 +168,7 @@ public class TiledMapImporterTests : IDisposable
         flippedCharacter.RegionName.Should().Be("tiles-fh");
         flippedCharacter.XTile.Should().Be(0);
         flippedCharacter.YTile.Should().Be(0);
-        flippedCharacter.SkBitmap.Should().NotBeNull();
+        flippedCharacter.GfxBitmap.Should().NotBeNull();
         flippedCharacter.TileSize.Should().Be(new Size(24, 24));
     }
 
@@ -336,10 +336,10 @@ public class TiledMapImporterTests : IDisposable
     {
         //Arrange - six solid-coloured tiles in three columns, one pixel apart, two pixels in from the
         //  image edge.
-        SKColor[] colors =
+        GfxColor[] colors =
         [
-            SKColors.Red, SKColors.Lime, SKColors.Blue,
-            SKColors.Yellow, SKColors.Magenta, SKColors.Cyan,
+            GfxColors.Red, GfxColors.Lime, GfxColors.Blue,
+            GfxColors.Yellow, GfxColors.Magenta, GfxColors.Cyan,
         ];
         KenneyAssetSource source = SyntheticBundle(
             "spacing",
@@ -1022,12 +1022,12 @@ public class TiledMapImporterTests : IDisposable
     private static void AssertQuadrants(
         SceneLayer layer,
         int column,
-        SKColor topLeft,
-        SKColor topRight,
-        SKColor bottomLeft,
-        SKColor bottomRight)
+        GfxColor topLeft,
+        GfxColor topRight,
+        GfxColor bottomLeft,
+        GfxColor bottomRight)
     {
-        SKBitmap tile = FrameAt(layer, column, 0).SkBitmap!;
+        GfxBitmap tile = FrameAt(layer, column, 0).GfxBitmap!;
         int low = tile.Width / 4;
         int high = tile.Width - low - 1;
 
@@ -1037,9 +1037,9 @@ public class TiledMapImporterTests : IDisposable
         tile.GetPixel(high, high).Should().Be(bottomRight);
     }
 
-    private static SKColor CenterColor(Frame frame)
+    private static GfxColor CenterColor(Frame frame)
     {
-        SKBitmap tile = frame.SkBitmap!;
+        GfxBitmap tile = frame.GfxBitmap!;
 
         return tile.GetPixel(tile.Width / 2, tile.Height / 2);
     }
@@ -1048,9 +1048,9 @@ public class TiledMapImporterTests : IDisposable
     //  way it was flipped.
     private static byte[] QuadrantImage(int columns, int rows, int tileSize)
     {
-        using SKBitmap bitmap = new(columns * tileSize, rows * tileSize);
-        using SKCanvas canvas = new(bitmap);
-        canvas.Clear(SKColors.Transparent);
+        using GfxBitmap bitmap = new(columns * tileSize, rows * tileSize);
+        using GfxCanvas canvas = new(bitmap);
+        canvas.Clear(GfxColors.Transparent);
 
         int half = tileSize / 2;
 
@@ -1073,16 +1073,16 @@ public class TiledMapImporterTests : IDisposable
     //A tile grid of solid colours laid out the way Tiled lays one out: a margin, then tiles a spacing
     //  apart.
     private static byte[] SolidTilesImage(
-        IReadOnlyList<SKColor> colors, int columns, int tileSize, int spacing, int margin)
+        IReadOnlyList<GfxColor> colors, int columns, int tileSize, int spacing, int margin)
     {
         //Tiled writes the margin on every side, so the image is wider and taller than the tiles alone.
         int rows = ((colors.Count - 1) / columns) + 1;
         int width = (2 * margin) + (columns * tileSize) + ((columns - 1) * spacing);
         int height = (2 * margin) + (rows * tileSize) + ((rows - 1) * spacing);
 
-        using SKBitmap bitmap = new(width, height);
-        using SKCanvas canvas = new(bitmap);
-        canvas.Clear(SKColors.Transparent);
+        using GfxBitmap bitmap = new(width, height);
+        using GfxCanvas canvas = new(bitmap);
+        canvas.Clear(GfxColors.Transparent);
 
         for (int tile = 0; tile < colors.Count; tile++)
         {
@@ -1094,16 +1094,16 @@ public class TiledMapImporterTests : IDisposable
         return Encode(bitmap);
     }
 
-    private static void Fill(SKCanvas canvas, int x, int y, int width, int height, SKColor color)
+    private static void Fill(GfxCanvas canvas, int x, int y, int width, int height, GfxColor color)
     {
-        using SKPaint paint = new() { Color = color, IsAntialias = false };
-        canvas.DrawRect(SKRect.Create(x, y, width, height), paint);
+        using GfxPaint paint = new() { Color = color, IsAntialias = false };
+        canvas.DrawRect(GfxRect.Create(x, y, width, height), paint);
     }
 
-    private static byte[] Encode(SKBitmap bitmap)
+    private static byte[] Encode(GfxBitmap bitmap)
     {
-        using SKImage image = SKImage.FromBitmap(bitmap);
-        using SKData data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using GfxImage image = GfxImage.FromBitmap(bitmap);
+        using GfxData data = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         return data.ToArray();
     }

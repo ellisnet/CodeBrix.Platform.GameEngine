@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using Windows.System;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine;
 using CodeBrix.Platform.GameEngine.Audio;
 using CodeBrix.Platform.GameEngine.Host.Hosting;
@@ -17,7 +17,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Input.Keyboard;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using CodeBrix.Platform.GameEngine.Timers;
 using Spot.Brix.Game;
 
@@ -73,7 +73,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
 
     internal Tilesheet _clouds = null!;
 
-    internal SKTypeface _font = null!;
+    internal GfxTypeface _font = null!;
 
     internal SpotGame SpotGame { get; private set; } = null!;
 
@@ -84,6 +84,9 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
 
     /// <summary>The edge length, in pixels, of the square splash title card.</summary>
     private const int SplashSizePx = 768;
+
+    /// <summary>The edge length, in pixels, of the square title art on the opening screen.</summary>
+    private const int TitleSizePx = 769;
 
     /// <summary>The wording drawn under the icon on the splash title card.</summary>
     private const string SplashTitle = "Spot.Brix";
@@ -148,7 +151,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     {
         // splash logo
         var splash = TilesheetRegistry.Instance.LoadFromImageFile("splash", GetAssetPath("spot.png"));
-        splash.ApplyMask(Color.Black.ToSKColor());
+        splash.ApplyMask(Color.Black.ToGfxColor());
 
         _spotSheetDefault = TilesheetRegistry.Instance.LoadFromImageFile("spots", GetAssetPath("spot_defaults.png"));
         _spotSheetDefault.DefaultRegion.TileSize = new Size(93, 96);
@@ -166,8 +169,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
         var sceneLayer1 = scene.AddLayer(
             columnCount: 1,
             rowCount: 1,
-            width: 768,
-            height: 768,
+            width: SpotBoardLayout.PictureSize.Width,
+            height: SpotBoardLayout.PictureSize.Height,
             zOrder: 10,
             parallax: 1f,
             coordinateSystem: CoordinateSystemTypes.Orthogonal);
@@ -179,7 +182,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
 
     protected override void OnSceneBound()
     {
-        RenderSurface.Host.Backbuffer.ClearColor = Color.CornflowerBlue.ToSKColor();
+        RenderSurface.Host.Backbuffer.ClearColor = Color.CornflowerBlue.ToGfxColor();
         SpotGame = new SpotGame();
         HookSpotGameEvents();
     }
@@ -296,39 +299,39 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
         if (!File.Exists(iconPath))
             return null;
 
-        using var icon = SKBitmap.Decode(iconPath);
+        using var icon = GfxBitmap.Decode(iconPath);
 
         if (icon is null)
             return null;
 
-        var info = new SKImageInfo(SplashSizePx, SplashSizePx, SKColorType.Rgba8888, SKAlphaType.Premul);
+        var info = new GfxImageInfo(SplashSizePx, SplashSizePx, GfxColorType.Rgba8888, GfxAlphaType.Premul);
 
-        using var surface = SKSurface.Create(info);
+        using var surface = GfxSurface.Create(info);
         var canvas = surface.Canvas;
-        canvas.Clear(SKColors.Transparent);
+        canvas.Clear(GfxColors.Transparent);
 
         float iconLeft = (SplashSizePx - icon.Width) / 2f;
         float iconTop = (SplashSizePx / 2f) - icon.Height;
-        var iconRect = new SKRect(iconLeft, iconTop, iconLeft + icon.Width, iconTop + icon.Height);
+        var iconRect = new GfxRect(iconLeft, iconTop, iconLeft + icon.Width, iconTop + icon.Height);
 
-        using (var iconPaint = new SKPaint { IsAntialias = true })
+        using (var iconPaint = new GfxPaint { IsAntialias = true })
         {
-            canvas.DrawBitmap(icon, iconRect, SKSamplingOptions.Default, iconPaint);
+            canvas.DrawBitmap(icon, iconRect, GfxSamplingOptions.Default, iconPaint);
         }
 
-        using var titleFont = new SKFont(_font, 64f);
-        using var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 140), IsAntialias = true };
-        using var title = new SKPaint { Color = SKColors.White, IsAntialias = true };
+        using var titleFont = new GfxFont(_font, 64f);
+        using var shadow = new GfxPaint { Color = new GfxColor(0, 0, 0, 140), IsAntialias = true };
+        using var title = new GfxPaint { Color = GfxColors.White, IsAntialias = true };
 
         float baseline = (SplashSizePx / 2f) + 72f;
 
-        canvas.DrawText(SplashTitle, (SplashSizePx / 2f) + 3f, baseline + 3f, SKTextAlign.Center, titleFont, shadow);
-        canvas.DrawText(SplashTitle, SplashSizePx / 2f, baseline, SKTextAlign.Center, titleFont, title);
+        canvas.DrawText(SplashTitle, (SplashSizePx / 2f) + 3f, baseline + 3f, GfxTextAlign.Center, titleFont, shadow);
+        canvas.DrawText(SplashTitle, SplashSizePx / 2f, baseline, GfxTextAlign.Center, titleFont, title);
 
         canvas.Flush();
 
         using var image = surface.Snapshot();
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var encoded = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         return new MemoryStream(encoded.ToArray());
     }
@@ -350,10 +353,14 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
         if (TilesheetRegistry.Instance.TryGet("splash", out Tilesheet tilesheet))
         {
             var directImage = new DirectImage(
-                tilesheet.SkBitmap,
+                tilesheet.GfxBitmap,
                 RenderSurface.Host,
                 Scene[0],
-                new Rectangle(0, 0, 769, 769));
+                new Rectangle(
+                    (SpotBoardLayout.PictureSize.Width - TitleSizePx) / 2,
+                    (SpotBoardLayout.PictureSize.Height - TitleSizePx) / 2,
+                    TitleSizePx,
+                    TitleSizePx));
 
             directImage.ZOrder = 100;
             directImage.SetScaleMode(DirectImage.ScaleMode.Fit);
@@ -362,11 +369,11 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
         var particleSurface = new ParticleSurface(
             RenderSurface.Host,
             Scene[0],
-            new Rectangle(0, 0, 769, 769));
+            new Rectangle(Point.Empty, SpotBoardLayout.PictureSize));
 
         particleSurface.CullingMarginX = 1300f;
         particleSurface.ZOrder = 50;
-        particleSurface.Emitters.Add(GetSpots(769, 769));
+        particleSurface.Emitters.Add(GetSpots(SpotBoardLayout.PictureSize.Width, SpotBoardLayout.PictureSize.Height));
 
         if (MusicEnabled && _music is not null)
         {
@@ -408,12 +415,22 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
 
     internal bool JiggleEnabled { get; private set; } = true;
 
+    /// <summary>
+    /// Switches the jiggle of the current player's spots on or off. Safe to call from any thread: the sprites
+    /// are changed on the engine thread.
+    /// </summary>
+    /// <param name="enabled">Whether spots jiggle.</param>
     public void SetJiggleEnabled(bool enabled)
     {
         JiggleEnabled = enabled;
 
+        Engine.EngineDispatcher.Post(ApplyJiggleSetting);
+    }
+
+    private void ApplyJiggleSetting()
+    {
         // The toggles are applied to the host before Initialize() runs, so the game may not exist yet.
-        if (!enabled && SpotGame is not null)
+        if (!JiggleEnabled && SpotGame is not null)
         {
             foreach (var player in SpotGame.Players)
             {
@@ -424,11 +441,21 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
 
     internal bool CloudsEnabled { get; private set; } = true;
 
+    /// <summary>
+    /// Switches the clouds over the board on or off. Safe to call from any thread: the scene is changed on the
+    /// engine thread.
+    /// </summary>
+    /// <param name="enabled">Whether clouds drift over the board.</param>
     public void SetCloudsEnabled(bool enabled)
     {
         CloudsEnabled = enabled;
 
-        if (enabled)
+        Engine.EngineDispatcher.Post(ApplyCloudsSetting);
+    }
+
+    private void ApplyCloudsSetting()
+    {
+        if (CloudsEnabled)
         {
             AddClouds();
         }
@@ -504,10 +531,10 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     {
         var players = new List<Player>
         {
-            new Player { Name = "Player 1", Type = PlayerType.Human,    ColorItem = new ColorItem("Blue",   SKColors.Blue,   SKColors.White) },
-            new Player { Name = "Player 2", Type = PlayerType.Computer, ColorItem = new ColorItem("Red",    SKColors.Red,    SKColors.White) },
-            new Player { Name = "Player 3", Type = PlayerType.Computer, ColorItem = new ColorItem("Green",  SKColors.Green,  SKColors.Black) },
-            new Player { Name = "Player 4", Type = PlayerType.Computer, ColorItem = new ColorItem("Yellow", SKColors.Yellow, SKColors.Blue)  },
+            new Player { Name = "Player 1", Type = PlayerType.Human,    ColorItem = new ColorItem("Blue",   GfxColors.Blue,   GfxColors.White) },
+            new Player { Name = "Player 2", Type = PlayerType.Computer, ColorItem = new ColorItem("Red",    GfxColors.Red,    GfxColors.White) },
+            new Player { Name = "Player 3", Type = PlayerType.Computer, ColorItem = new ColorItem("Green",  GfxColors.Green,  GfxColors.Black) },
+            new Player { Name = "Player 4", Type = PlayerType.Computer, ColorItem = new ColorItem("Yellow", GfxColors.Yellow, GfxColors.Blue)  },
         };
 
         var options = new NewGameOptions
@@ -685,18 +712,18 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
 
     private ParticleEmitter GetSpots(float width, float height)
     {
-        SKColor[] colors =
+        GfxColor[] colors =
         {
-            SKColors.Red,
-            SKColors.Blue,
-            SKColors.Yellow,
-            SKColors.Green,
-            SKColors.Violet
+            GfxColors.Red,
+            GfxColors.Blue,
+            GfxColors.Yellow,
+            GfxColors.Green,
+            GfxColors.Violet
         };
 
         return new ParticleEmitter
         {
-            Position = new PointF(width * 1.1f, height * 0.5f),
+            Position = new PointF(width + 80f, height * 0.5f),
             JitterY = height * 0.5f,
 
             EmitRate = 0.65f,
@@ -708,7 +735,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
             SizeRange = (40f, 80f),
 
             GravityY = 0f,
-            BlendMode = SKBlendMode.SrcOver,
+            BlendMode = GfxBlendMode.SrcOver,
 
             OnSpawn = (ref Particle p) =>
             {
@@ -739,20 +766,20 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
         _particleSurface = new ParticleSurface(
             RenderSurface.Host,
             SpotGame.BackgroundGameField,
-            new Rectangle(0, 0, 769, 769),
+            new Rectangle(Point.Empty, SpotBoardLayout.PictureSize),
             "cloudSurface",
             4);
 
         _particleSurface.CullingMarginX = 1300f;
         _particleSurface.ZOrder = 50;
-        _particleSurface.Emitters.Add(GetClouds(769, 769));
+        _particleSurface.Emitters.Add(GetClouds(SpotBoardLayout.PictureSize.Width, SpotBoardLayout.PictureSize.Height));
     }
 
     private ParticleEmitter GetClouds(float width, float height)
     {
         return new ParticleEmitter
         {
-            Position = new PointF(width * 1.4f, height * 0.5f),
+            Position = new PointF(width + 300f, height * 0.5f),
             JitterY = height * 0.5f,
 
             EmitRate = 0.075f,
@@ -764,9 +791,9 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
             SizeRange = (200f, 500f),
 
             GravityY = 0f,
-            BlendMode = SKBlendMode.SrcOver,
+            BlendMode = GfxBlendMode.SrcOver,
 
-            ParticleSprite = _clouds.SkBitmap,
+            ParticleSprite = _clouds.GfxBitmap,
 
             OnSpawn = (ref Particle p) =>
             {
@@ -774,7 +801,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                 p.Rotation = 0;
 
                 byte alpha = (byte)_rng.Next(100, 180);
-                p.Tint = new SKColor(255, 255, 255, alpha);
+                p.Tint = new GfxColor(255, 255, 255, alpha);
             }
         };
     }
@@ -790,8 +817,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                                      RenderSurface.Host.ViewManager.Views[0],
                                      new Rectangle(10, 10, 200, 50));
         _player1Text.SetFont(_font, 24, 12)
-                    .SetColors(SpotGame.Players[0].ColorItem.TextColor, SKColors.Transparent)
-                    .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+                    .SetColors(SpotGame.Players[0].ColorItem.TextColor, GfxColors.Transparent)
+                    .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
                     .SetText(SpotGame.Players[0].Name + " - " + SpotGame.GetPlayerScore(SpotGame.Players[0]))
                     .SetMaxLines(1)
                     .UseShadow()
@@ -810,8 +837,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                                      RenderSurface.Host.ViewManager.Views[0],
                                      new Rectangle(RenderSurface.Host.Backbuffer.Width - 210, RenderSurface.Host.Backbuffer.Height - 60, 200, 50));
         _player2Text.SetFont(_font, 24, 12)
-                    .SetColors(SpotGame.Players[1].ColorItem.TextColor, SKColors.Transparent)
-                    .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+                    .SetColors(SpotGame.Players[1].ColorItem.TextColor, GfxColors.Transparent)
+                    .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
                     .SetText(SpotGame.Players[1].Name + " - " + SpotGame.GetPlayerScore(SpotGame.Players[1]))
                     .SetMaxLines(1)
                     .UseShadow()
@@ -832,8 +859,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                                          RenderSurface.Host.ViewManager.Views[0],
                                          new Rectangle(RenderSurface.Host.Backbuffer.Width - 210, 10, 200, 50));
             _player3Text.SetFont(_font, 24, 12)
-                        .SetColors(SpotGame.Players[2].ColorItem.TextColor, SKColors.Transparent)
-                        .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+                        .SetColors(SpotGame.Players[2].ColorItem.TextColor, GfxColors.Transparent)
+                        .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
                         .SetText(SpotGame.Players[2].Name + " - " + SpotGame.GetPlayerScore(SpotGame.Players[2]))
                         .SetMaxLines(1)
                         .UseShadow()
@@ -855,8 +882,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                                          RenderSurface.Host.ViewManager.Views[0],
                                          new Rectangle(10, RenderSurface.Host.Backbuffer.Height - 60, 200, 50));
             _player4Text.SetFont(_font, 24, 12)
-                        .SetColors(SpotGame.Players[3].ColorItem.TextColor, SKColors.Transparent)
-                        .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+                        .SetColors(SpotGame.Players[3].ColorItem.TextColor, GfxColors.Transparent)
+                        .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
                         .SetText(SpotGame.Players[3].Name + " - " + SpotGame.GetPlayerScore(SpotGame.Players[3]))
                         .SetMaxLines(1)
                         .UseShadow()
@@ -871,10 +898,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                              .SetFilled(true);
         }
 
-        if (SpotGame.SpotGameField.GridColumnCount > 10 || SpotGame.SpotGameField.GridRowCount > 10)
-        {
-            SetScoreVisible(false);
-        }
+        // The player may have hidden the scores in the last game.
+        SetScoreVisible(_showScores);
     }
 
     /// <summary>
@@ -1000,8 +1025,8 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
                                          RenderSurface.Host.ViewManager.Views[0],
                                          new Rectangle(RenderSurface.Host.Backbuffer.Width / 2 - 180, RenderSurface.Host.Backbuffer.Height / 2 - 40, 360, 80));
         _gameMessageText.SetFont(_font, 48, 16)
-                        .SetColors(primaryTextColor.ToSKColor(), SKColors.Transparent)
-                        .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+                        .SetColors(primaryTextColor.ToGfxColor(), GfxColors.Transparent)
+                        .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
                         .SetText(message)
                         .UseShadow()
                         .SetShadow(5, 5, 200, 3.0f)
@@ -1162,7 +1187,10 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
             _spotDeselected?.Play();
 
         var sprite = cell.Sprite!;
-        sprite.StartJiggle(loop: true);
+
+        if (JiggleEnabled)
+            sprite.StartJiggle(loop: true);
+
         sprite.CurrentFrame = cell.OccupiedBy!.DefaultFrame;
         sprite.StopPulse(true, 0.2f);
     }
@@ -1227,7 +1255,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
             {
                 oldSprite.ResizeComplete -= handler;
                 oldSprite.CurrentFrame = cell.OccupiedBy!.DefaultFrame;
-                oldSprite.ResizeTo(new(56, 56), 0.2f);
+                oldSprite.ResizeTo(SpotGame.SpotGameField.SpotSize, 0.2f);
             };
 
             oldSprite.ResizeComplete += handler;

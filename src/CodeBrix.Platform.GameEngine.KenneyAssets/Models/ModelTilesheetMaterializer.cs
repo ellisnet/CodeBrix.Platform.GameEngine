@@ -5,7 +5,7 @@ using CodeBrix.Platform.GameEngine.Assets.Models;
 using CodeBrix.Platform.GameEngine.Assets.Providers;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 
@@ -98,7 +98,7 @@ internal sealed class ModelTilesheetMaterializer
             ModelSpriteRenderer renderer = new(renderOptions);
             ModelCameraFit fit = renderer.ComputeFit(model, clips);
 
-            SKBitmap bitmap = Render(renderer, layout, model, fit);
+            GfxBitmap bitmap = Render(renderer, layout, model, fit);
 
             //The sheet takes ownership of the bitmap and disposes it with itself
             Tilesheet sheet = TilesheetRegistry.Instance.LoadFromBitmap(key, bitmap);
@@ -151,16 +151,16 @@ internal sealed class ModelTilesheetMaterializer
         return model;
     }
 
-    private static SKBitmap Render(
+    private static GfxBitmap Render(
         ModelSpriteRenderer renderer, ModelSheetLayout layout, GameModel model, in ModelCameraFit fit)
     {
-        SKBitmap bitmap = new(
-            new SKImageInfo(layout.Width, layout.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        GfxBitmap bitmap = new(
+            new GfxImageInfo(layout.Width, layout.Height, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         try
         {
-            using SKCanvas canvas = new(bitmap);
-            canvas.Clear(SKColors.Transparent);
+            using GfxCanvas canvas = new(bitmap);
+            canvas.Clear(GfxColors.Transparent);
 
             Size frameSize = layout.FrameSize;
 
@@ -179,7 +179,7 @@ internal sealed class ModelTilesheetMaterializer
 
                         renderer.RenderInto(
                             canvas,
-                            new SKRect(left, top, left + frameSize.Width, top + frameSize.Height),
+                            new GfxRect(left, top, left + frameSize.Width, top + frameSize.Height),
                             model,
                             frame,
                             row,

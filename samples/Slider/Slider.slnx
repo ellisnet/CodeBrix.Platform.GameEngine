@@ -5,7 +5,10 @@
   <Project Path="src/Slider.UI/Slider.UI.shproj" />
   <Project Path="src/libs/Slider.Game/Slider.Game.csproj" />
   <Project Path="src/Slider.Core/Slider.Core.csproj" />
-  <Project Path="src/Slider.LinuxX11/Slider.LinuxX11.csproj" />
+  <Project Path="src/Slider.Linux/Slider.Linux.csproj" />
   <Project Path="src/Slider.MacOS/Slider.MacOS.csproj" />
-  <Project Path="src/Slider.Win32Skia/Slider.Win32Skia.csproj" />
+  <Project Path="src/Slider.Windows/Slider.Windows.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="tests/libs/Slider.Game.Tests/Slider.Game.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -5,8 +5,9 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -136,7 +137,7 @@ public class ViewportScalingTests : IDisposable
         //Assert - the letterbox is centred on the axis that has room to spare.
         sizeChanges.Should().Be(0);
         host.PresentationScale.Should().BeApproximately(5f / 6f, 0.00001f);
-        adapter.Presentation.DestinationRect.Should().Be(new SKRect(0, 50, 1600, 950));
+        adapter.Presentation.DestinationRect.Should().Be(new GfxRect(0, 50, 1600, 950));
 
         //Act - an explicit scale change re-establishes the resolution from the CURRENT adapter size.
         Engine.Instance.Configuration.RenderScale = 0.5f;
@@ -324,24 +325,24 @@ public class ViewportScalingTests : IDisposable
         //Arrange - a 2x1 image presented on an 8x8 surface: 8x4 image, 2 px bars top and bottom.
         Engine.Instance.Configuration.RenderScalingFilter = filter;
         var adapter = new TestAdapter(8, 8);
-        using var source = new SKBitmap(2, 1);
-        source.SetPixel(0, 0, SKColors.Red);
-        source.SetPixel(1, 0, SKColors.Blue);
-        using var image = SKImage.FromBitmap(source);
-        using var destination = new SKBitmap(8, 8);
-        using var canvas = new SKCanvas(destination);
-        canvas.Clear(SKColors.Green);
+        using var source = new GfxBitmap(2, 1);
+        source.SetPixel(0, 0, GfxColors.Red);
+        source.SetPixel(1, 0, GfxColors.Blue);
+        using var image = GfxImage.FromBitmap(source);
+        using var destination = new GfxBitmap(8, 8);
+        using var canvas = new GfxCanvas(destination);
+        canvas.Clear(GfxColors.Green);
 
         //Act
-        adapter.DrawImage(canvas, image, SKColors.Black);
+        adapter.DrawImage(canvas, image, GfxColors.Black);
 
         //Assert
-        destination.GetPixel(4, 0).Should().Be(SKColors.Black);
-        destination.GetPixel(0, 3).Should().Be(SKColors.Red);
-        destination.GetPixel(7, 3).Should().Be(SKColors.Blue);
+        destination.GetPixel(4, 0).Should().Be(GfxColors.Black);
+        destination.GetPixel(0, 3).Should().Be(GfxColors.Red);
+        destination.GetPixel(7, 3).Should().Be(GfxColors.Blue);
 
         if (filter == RenderScalingFilter.NearestNeighbor)
-            destination.GetPixel(3, 3).Should().Be(SKColors.Red);
+            destination.GetPixel(3, 3).Should().Be(GfxColors.Red);
         else
             destination.GetPixel(3, 3).Blue.Should().BeInRange((byte)1, (byte)254);
     }
@@ -349,32 +350,33 @@ public class ViewportScalingTests : IDisposable
     [Theory]
     [InlineData(RenderScalingFilter.Linear)]
     [InlineData(RenderScalingFilter.NearestNeighbor)]
-    public void GlDrawCurrentFrameToCanvas_presents_the_gl_surface_through_the_same_transform(RenderScalingFilter filter)
+    public void GpuDrawCurrentFrameToCanvas_presents_the_gpu_surface_through_the_same_transform(RenderScalingFilter filter)
     {
         //Arrange - the GPU backbuffer runs on its CPU fallback surface here; the host path is the same.
         Engine.Instance.Configuration.RenderScalingFilter = filter;
         var adapter = new TestAdapter(2, 1);
         using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
-        host.Backbuffer.Canvas.Clear(SKColors.Red);
+        host.Backbuffer.Canvas.Clear(GfxColors.Red);
 
-        using (var blue = new SKPaint { Color = SKColors.Blue })
-            host.Backbuffer.Canvas.DrawRect(new SKRect(1, 0, 2, 1), blue);
+        using (var blue = new GfxPaint { Color = GfxColors.Blue })
+            host.Backbuffer.Canvas.DrawRect(new GfxRect(1, 0, 2, 1), blue);
 
+        host.Backbuffer.EndFrame();
         adapter.Resize(8, 8);
-        using var pixels = new SKBitmap(8, 8);
-        using var canvas = new SKCanvas(pixels);
+        using var pixels = new GfxBitmap(8, 8);
+        using var canvas = new GfxCanvas(pixels);
 
         //Act
-        bool drawn = host.GlDrawCurrentFrameToCanvas(canvas);
+        bool drawn = host.GpuRenderToCanvas(canvas);
 
         //Assert
         drawn.Should().BeTrue();
-        pixels.GetPixel(4, 0).Should().Be(SKColors.Black);
-        pixels.GetPixel(0, 3).Should().Be(SKColors.Red);
-        pixels.GetPixel(7, 3).Should().Be(SKColors.Blue);
+        pixels.GetPixel(4, 0).Should().Be(GfxColors.Black);
+        pixels.GetPixel(0, 3).Should().Be(GfxColors.Red);
+        pixels.GetPixel(7, 3).Should().Be(GfxColors.Blue);
 
         if (filter == RenderScalingFilter.NearestNeighbor)
-            pixels.GetPixel(3, 3).Should().Be(SKColors.Red);
+            pixels.GetPixel(3, 3).Should().Be(GfxColors.Red);
         else
             pixels.GetPixel(3, 3).Blue.Should().BeInRange((byte)1, (byte)254);
     }
@@ -402,16 +404,18 @@ public class ViewportScalingTests : IDisposable
         using var text = (worldMode
                 ? new TextBlock(host, layer, view, new Rectangle(15, 15, 100, 70))
                 : new TextBlock(host, view, new Rectangle(15, 15, 100, 70)))
-            .SetText("Scale").SetFont(SKTypeface.Default, 14).SetColors(SKColors.White, SKColors.Transparent);
+            .SetText("Scale").SetFont(GfxTypeface.Default, 14).SetColors(GfxColors.White, GfxColors.Transparent);
 
         var boundsBefore = text.GetDrawLocationScreen(view);
-        using var before = host.GlRenderAndSnapshot();
-        using var beforePixels = SKBitmap.FromImage(before!);
+        host.RecordGpuFrame(HighResTimer.GetCurrentTick(), always: true);
+        using var before = host.GpuRenderAndSnapshot();
+        using var beforePixels = GfxBitmap.FromImage(before!);
 
         //Act
         adapter.Resize(777, 333);
-        using var after = host.GlRenderAndSnapshot();
-        using var afterPixels = SKBitmap.FromImage(after!);
+        host.RecordGpuFrame(HighResTimer.GetCurrentTick(), always: true);
+        using var after = host.GpuRenderAndSnapshot();
+        using var afterPixels = GfxBitmap.FromImage(after!);
 
         //Assert - nothing about the rendered frame depends on the size it is presented at.
         beforePixels.Pixels.Should().Contain(pixel => pixel.Red > 0);
@@ -420,9 +424,9 @@ public class ViewportScalingTests : IDisposable
         TextBlock.ResolveTextScale(text.Mode, view.Viewport.Zoom).Should().Be(worldMode ? zoom : 1f);
 
         //Assert - and the presented frame still shows it, fitted into the resized surface.
-        using var presented = new SKBitmap(adapter.Width, adapter.Height);
-        using var canvas = new SKCanvas(presented);
-        host.GlDrawCurrentFrameToCanvas(canvas).Should().BeTrue();
+        using var presented = new GfxBitmap(adapter.Width, adapter.Height);
+        using var canvas = new GfxCanvas(presented);
+        host.GpuDrawCurrentFrameToCanvas(canvas).Should().BeTrue();
         presented.Pixels.Should().Contain(pixel => pixel.Red > 0);
     }
 
@@ -491,10 +495,10 @@ public class ViewportScalingTests : IDisposable
         box.ScreenBounds.Should().Be(new Rectangle(20, 504, 1240, 160));
 
         using var image = host.Backbuffer.Snapshot();
-        using var bitmap = SKBitmap.FromImage(image);
-        bitmap.GetPixel(640, 580).Should().Be(SKColors.Red);
-        bitmap.GetPixel(640, 100).Should().NotBe(SKColors.Red);
-        bitmap.GetPixel(1200, 580).Should().Be(SKColors.Red);
+        using var bitmap = GfxBitmap.FromImage(image);
+        bitmap.GetPixel(640, 580).Should().Be(GfxColors.Red);
+        bitmap.GetPixel(640, 100).Should().NotBe(GfxColors.Red);
+        bitmap.GetPixel(1200, 580).Should().Be(GfxColors.Red);
     }
 
     [Fact]
@@ -539,7 +543,7 @@ public class ViewportScalingTests : IDisposable
     [Fact]
     public void RequestRenderResolution_reaches_a_gpu_tier_surface_that_never_gets_a_gpu_context()
     {
-        //Arrange - the GPU tier runs on its CPU fallback surface until a GRContext arrives, and on
+        //Arrange - the GPU tier runs on its CPU fallback surface until a graphics context arrives, and on
         //  a head that never supplies one it stays there; the resolution must still be applied.
         var adapter = new TestAdapter(800, 600);
         using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
@@ -643,7 +647,7 @@ public class ViewportScalingTests : IDisposable
 
         internal void SetLogicalSize(int width, int height) => SetBackbufferSize(width, height);
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
             => bufferImage.Dispose();
     }
 }

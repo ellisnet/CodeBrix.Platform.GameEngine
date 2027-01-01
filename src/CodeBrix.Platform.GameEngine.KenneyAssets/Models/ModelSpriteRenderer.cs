@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Numerics;
 using CodeBrix.Platform.GameEngine.Assets.Models;
 using CodeBrix.Platform.GameEngine.Assets.Providers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 
@@ -61,7 +61,7 @@ internal sealed class ModelSpriteRenderer
     private readonly float _halfFieldOfView;
     private readonly Vector3 _light;
     private readonly float _pitchRadians;
-    private readonly SKSamplingOptions _sampling;
+    private readonly GfxSamplingOptions _sampling;
     private readonly float _startYawRadians;
 
     /// <summary>
@@ -111,8 +111,8 @@ internal sealed class ModelSpriteRenderer
         //Mitchell is the engine's own "high quality" resampler; nearest is exact when there is
         //  nothing to downscale
         _sampling = Supersample > 1
-            ? new SKSamplingOptions(SKCubicResampler.Mitchell)
-            : new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None);
+            ? new GfxSamplingOptions(GfxCubicResampler.Mitchell)
+            : new GfxSamplingOptions(GfxFilterMode.Nearest, GfxMipmapMode.None);
     }
 
     /// <summary>
@@ -249,8 +249,8 @@ internal sealed class ModelSpriteRenderer
     /// <exception cref="ArgumentException">Thrown when <paramref name="frame"/> does not carry one
     /// mesh per mesh of <paramref name="model"/>.</exception>
     internal void RenderInto(
-        SKCanvas canvas,
-        SKRect destination,
+        GfxCanvas canvas,
+        GfxRect destination,
         GameModel model,
         GameModelAnimationFrame? frame,
         int direction,
@@ -263,8 +263,8 @@ internal sealed class ModelSpriteRenderer
         int height = FrameSize.Height * Supersample;
         byte[] pixels = Rasterize(model, frame, direction, fit, width, height);
 
-        SKImageInfo info = new(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using SKImage image = SKImage.FromPixelCopy(info, pixels);
+        GfxImageInfo info = new(width, height, GfxColorType.Rgba8888, GfxAlphaType.Premul);
+        using GfxImage image = GfxImage.FromPixelCopy(info, pixels);
 
         canvas.DrawImage(image, destination, _sampling, null);
     }
@@ -278,19 +278,19 @@ internal sealed class ModelSpriteRenderer
     /// <param name="fit">The framing to draw with.</param>
     /// <returns>A premultiplied RGBA bitmap with a transparent background. The caller disposes it.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="model"/> is null.</exception>
-    internal SKBitmap RenderFrame(
+    internal GfxBitmap RenderFrame(
         GameModel model, GameModelAnimationFrame? frame, int direction, in ModelCameraFit fit)
     {
-        SKBitmap bitmap = new(
-            new SKImageInfo(FrameSize.Width, FrameSize.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        GfxBitmap bitmap = new(
+            new GfxImageInfo(FrameSize.Width, FrameSize.Height, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         try
         {
-            using SKCanvas canvas = new(bitmap);
-            canvas.Clear(SKColors.Transparent);
+            using GfxCanvas canvas = new(bitmap);
+            canvas.Clear(GfxColors.Transparent);
             RenderInto(
                 canvas,
-                new SKRect(0f, 0f, FrameSize.Width, FrameSize.Height),
+                new GfxRect(0f, 0f, FrameSize.Width, FrameSize.Height),
                 model,
                 frame,
                 direction,

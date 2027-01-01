@@ -2,6 +2,7 @@ using CodeBrix.Platform.GameEngine;
 using CodeBrix.Platform.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using Microsoft.Extensions.Logging;
+using Spot.Brix.Game;
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -14,10 +15,10 @@ public interface IManageGameCanvas
 }
 
 /// <summary>
-/// Implemented by the page that can put the New Game dialog on screen. The view model owns the choices;
-/// the page owns the XAML.
+/// Implemented by the page that can put the dialogs on screen. The view model owns the choices; the page
+/// owns the XAML.
 /// </summary>
-public interface IShowNewGameDialog
+public interface IShowGameDialogs
 {
     /// <summary>
     /// Shows the New Game dialog and waits for the player to start or cancel.
@@ -27,6 +28,12 @@ public interface IShowNewGameDialog
     /// The options to start a game with, or <see langword="null"/> when the player cancelled.
     /// </returns>
     Task<NewGameOptions> ShowNewGameDialogAsync(NewGameViewModel viewModel);
+
+    /// <summary>
+    /// Shows the How to Play dialog and waits until the player closes it.
+    /// </summary>
+    /// <returns>A task that ends when the dialog is closed.</returns>
+    Task ShowHowToPlayDialogAsync();
 }
 
 [Microsoft.UI.Xaml.Data.Bindable]
@@ -34,8 +41,14 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 {
     private SpotBrixGameHost _host;
     private SpotSettings _settings;
-    private IShowNewGameDialog _dialogHost;
-    private bool _dialogOpen;
+    private IShowGameDialogs _dialogHost;
+
+    //One dialog at a time, and the game (with its music) stands still while it is on screen.
+    private readonly GameDialogGate _dialogGate = new(
+        () => Engine.Instance.IsRunning,
+        () => Engine.Instance.IsPaused,
+        () => Engine.Instance.Pause(),
+        () => Engine.Instance.Resume());
 
     public MainViewModel()
     {
@@ -114,7 +127,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     /// </summary>
     private async Task ShowNewGameDialogAsync()
     {
-        if (_host is null || _dialogOpen)
+        if (_host is null)
             return;
 
         if (_dialogHost is null)
@@ -125,33 +138,56 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
             return;
         }
 
-        _dialogOpen = true;
-
         try
         {
-            Engine.Logger.LogInformation("Spot.Brix New Game dialog opening.");
-
-            var options = await _dialogHost.ShowNewGameDialogAsync(NewGame);
-
-            if (options is null)
-            {
-                Engine.Logger.LogInformation("Spot.Brix New Game dialog cancelled.");
-                return;
-            }
-
-            Engine.Logger.LogInformation("Spot.Brix New Game dialog accepted: {0}x{1}, {2} player(s).",
-                options.BoardWidth, options.BoardHeight, options.PlayerCount);
-
-            _host.StartNewGameOnEngineThread(options);
+            await _dialogGate.ShowAsync(ShowNewGameDialogAndStartAsync);
         }
         catch (Exception ex)
         {
             //This runs fire-and-forget from the game surface, so nothing else would report a failure.
             Engine.Logger.LogError(ex, "The Spot.Brix New Game dialog failed.");
         }
-        finally
+    }
+
+    private async Task ShowNewGameDialogAndStartAsync()
+    {
+        Engine.Logger.LogInformation("Spot.Brix New Game dialog opening.");
+
+        var options = await _dialogHost.ShowNewGameDialogAsync(NewGame);
+
+        if (options is null)
         {
-            _dialogOpen = false;
+            Engine.Logger.LogInformation("Spot.Brix New Game dialog cancelled.");
+            return;
+        }
+
+        Engine.Logger.LogInformation("Spot.Brix New Game dialog accepted: {0}x{1}, {2} player(s).",
+            options.BoardWidth, options.BoardHeight, options.PlayerCount);
+
+        //The game is still paused here. The request waits for the engine thread, which takes it up first
+        //thing when the game goes on, before anything of the last game can move.
+        _host.StartNewGameOnEngineThread(options);
+    }
+
+    private SimpleCommand _howToPlayCommand;
+
+    /// <summary>
+    /// Gets the command that explains the rules.
+    /// </summary>
+    public SimpleCommand HowToPlayCommand => (_howToPlayCommand ??= new SimpleCommand((Func<Task>)ShowHowToPlayDialogAsync));
+
+    private async Task ShowHowToPlayDialogAsync()
+    {
+        if (_dialogHost is null)
+            return;
+
+        try
+        {
+            await _dialogGate.ShowAsync(_dialogHost.ShowHowToPlayDialogAsync);
+        }
+        catch (Exception ex)
+        {
+            Engine.Logger.LogError(ex, "The Spot.Brix How to Play dialog failed.");
         }
     }
 
@@ -160,11 +196,11 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     #region | IManageGameCanvas implementation |
 
     /// <summary>
-    /// Supplies the page that shows the New Game dialog. Called from the page's DataContextChanged
-    /// handler, before the canvas starts.
+    /// Supplies the page that shows the dialogs. Called from the page's DataContextChanged handler, before
+    /// the canvas starts.
     /// </summary>
-    /// <param name="dialogHost">The page that can show the dialog.</param>
-    public void SetNewGameDialogHost(IShowNewGameDialog dialogHost) => _dialogHost = dialogHost;
+    /// <param name="dialogHost">The page that can show the dialogs.</param>
+    public void SetDialogHost(IShowGameDialogs dialogHost) => _dialogHost = dialogHost;
 
     public void CanvasFirstStart(GameSurfaceCanvas canvas)
     {
@@ -172,8 +208,13 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         //as soon as it is constructed.
         canvas.UseGpuRendering = _gpuAccelerationEnabled;
 
+        //The game is laid out for a picture of one size. The canvas fits that picture into the window and
+        //takes the position of a click back through the same scale, so the window can have any size.
+        canvas.SetRenderResolution(SpotBoardLayout.PictureSize.Width, SpotBoardLayout.PictureSize.Height);
+
         _host = new SpotBrixGameHost(canvas);
         _host.NewGameRequested += OnNewGameRequested;
+        Engine.Instance.Resumed += _dialogGate.OnGameResumed;
 
         //Apply the saved toggle states before Initialize(), so the post-splash start-up already knows
         //whether the music should play.

@@ -5,13 +5,13 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
 
 /// <summary>
-/// Covers the scene-policy gate on <see cref="RefreshQueue"/>: a full-frame (GL-thread-rendered)
+/// Covers the scene-policy gate on <see cref="RefreshQueue"/>: a full-frame (GPU-rendered)
 /// host redraws its whole viewport every paint and never consumes dirty regions, so a scene bound
 /// to one must neither retain nor accept them. Bitmap hosts, and scenes that are not bound at all,
 /// keep tracking dirty regions as before.
@@ -129,7 +129,7 @@ public class RefreshQueueTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(320, 200) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

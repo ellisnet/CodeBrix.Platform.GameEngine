@@ -1,17 +1,16 @@
 # CodeBrix.Platform.GameEngine
 
-A fully managed, cross-platform 2D and 2.5D game engine for .NET. CodeBrix.Platform.GameEngine provides tile maps, sprites, layered scenes, camera/view systems, animation, physics and collision, input handling, audio, and SkiaSharp-based rendering — designed for tile-based worlds and a practical engine architecture.
+A fully managed, cross-platform 2D and 2.5D game engine for .NET. CodeBrix.Platform.GameEngine provides tile maps, sprites, layered scenes, camera/view systems, animation, physics and collision, input handling, audio, and Skia-based rendering through CodeBrix.GraphicsCore — designed for tile-based worlds and a practical engine architecture.
 
 This repository ships **two** core libraries, plus optional add-ons:
 
-* **`CodeBrix.Platform.GameEngine`** — the platform-agnostic engine core. It has no UI-framework dependency and is headless-testable; its rendering seam is SkiaSharp `SKImage` plus a render-surface-adapter abstraction.
-* **`CodeBrix.Platform.GameEngine.Host`** — the host layer that runs the engine on **CodeBrix.Platform**, across all six heads (Windows Win32-Skia, Windows WPF-Skia, Linux X11, Linux Wayland, Linux Frame Buffer, macOS). It provides the CPU and GPU render-surface adapters, pointer/keyboard input adapters, and a UI dispatcher.
-* **`CodeBrix.Platform.GameEngine.Sdl2`** — *optional* game controller (gamepad) support; see below.
+* **`CodeBrix.Platform.GameEngine`** — the platform-agnostic engine core. It has no UI-framework dependency and is headless-testable; its rendering seam is `GfxImage` (CodeBrix.GraphicsCore) plus a render-surface-adapter abstraction.
+* **`CodeBrix.Platform.GameEngine.Host`** — the host layer that runs the engine on **CodeBrix.Platform**, on every head (Linux, Windows, macOS and the Linux frame buffer). It provides the CPU and GPU render-surface adapters, pointer/keyboard input adapters, game controller (gamepad) support, and a UI dispatcher.
 * **`CodeBrix.Platform.GameEngine.KenneyAssets`** — *optional* Kenney asset bundle support; see below.
 * **`CodeBrix.Platform.GameEngine.GeneratedMusic`** — *optional* generated in-game music; see below.
 * **`CodeBrix.Platform.GameEngine.CardsAndDice`** — *optional* cards, decks, dice and tabletop interactions, with embedded card, dice and symbol artwork; see below.
 
-CodeBrix.Platform.GameEngine is provided as .NET 10 libraries and NuGet packages: `CodeBrix.Platform.GameEngine.MitLicenseForever`, which bundles both the engine-core (`CodeBrix.Platform.GameEngine.dll`) and host (`CodeBrix.Platform.GameEngine.Host.dll`) assemblies, the optional `CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever` for gamepads, the optional `CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever` for Kenney asset bundles, the optional `CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever` for generated music, and the optional `CodeBrix.Platform.GameEngine.CardsAndDice.MitLicenseForever` for cards and dice.
+CodeBrix.Platform.GameEngine is provided as .NET 10 libraries and NuGet packages: `CodeBrix.Platform.GameEngine.MitLicenseForever`, which bundles both the engine-core (`CodeBrix.Platform.GameEngine.dll`) and host (`CodeBrix.Platform.GameEngine.Host.dll`) assemblies, the optional `CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever` for Kenney asset bundles, the optional `CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever` for generated music, and the optional `CodeBrix.Platform.GameEngine.CardsAndDice.MitLicenseForever` for cards and dice.
 
 CodeBrix.Platform.GameEngine supports applications and assemblies that target Microsoft .NET version 10.0 and later.
 Microsoft .NET version 10.0 is a Long-Term Supported (LTS) version of .NET, and was released on Nov 11, 2025; and will be actively supported by Microsoft until Nov 14, 2028.
@@ -21,10 +20,6 @@ Please update your C#/.NET code and projects to the latest LTS version of Micros
 
 ```
 dotnet add package CodeBrix.Platform.GameEngine.MitLicenseForever
-```
-
-```
-dotnet add package CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever
 ```
 
 ```
@@ -44,8 +39,6 @@ Note that the NuGet package IDs and the namespaces are different - there is no p
 * NuGet package ID: `CodeBrix.Platform.GameEngine.MitLicenseForever`
   * Assemblies and primary namespaces: `CodeBrix.Platform.GameEngine` and `CodeBrix.Platform.GameEngine.Host` - i.e. `using CodeBrix.Platform.GameEngine;`
   * One reference gives you both assemblies; there is no separate `.Host` package.
-* NuGet package ID: `CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever`
-  * Assembly and primary namespace: `CodeBrix.Platform.GameEngine.Sdl2` - i.e. `using CodeBrix.Platform.GameEngine.Sdl2;`
 * NuGet package ID: `CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever`
   * Assembly and primary namespace: `CodeBrix.Platform.GameEngine.KenneyAssets` - i.e. `using CodeBrix.Platform.GameEngine.KenneyAssets;`
 * NuGet package ID: `CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever`
@@ -54,22 +47,21 @@ Note that the NuGet package IDs and the namespaces are different - there is no p
   * Assemblies: `CodeBrix.Platform.GameEngine.CardsAndDice` and `CodeBrix.Platform.GameEngine.CardsAndDice.Assets`; namespaces `CodeBrix.Platform.GameEngine.CardsAndDice` (the engine extension) plus its `.Cards`, `.Dice`, `.Layout`, `.Table` and `.Assets` sub-namespaces - i.e. `using CodeBrix.Platform.GameEngine.CardsAndDice;`
   * One reference gives you both assemblies; there is no separate `.Assets` package.
 
-**Which one do I reference?** Every game references `CodeBrix.Platform.GameEngine.MitLicenseForever`. Add `CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever` only when you want game controller (gamepad) support - it is a separate package precisely so that games which do not want a native SDL2 dependency do not inherit one. Add `CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever` only when your game loads Kenney asset bundles, `CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever` only when it plays generated music, and `CodeBrix.Platform.GameEngine.CardsAndDice.MitLicenseForever` only when it uses cards or dice, for the same reason.
+**Which one do I reference?** Every game references `CodeBrix.Platform.GameEngine.MitLicenseForever`. Add `CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever` only when your game loads Kenney asset bundles, `CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever` only when it plays generated music, and `CodeBrix.Platform.GameEngine.CardsAndDice.MitLicenseForever` only when it uses cards or dice: they are separate packages so that games which do not want these things do not inherit them.
 
 XML documentation (IntelliSense) ships alongside the assemblies.
 
 The engine package pulls in the following automatically; no version pinning is needed in the consuming project:
 
 * `CodeBrix.Platform.ApacheLicenseForever` - the UI platform
-* `CodeBrix.Platform.SkiaSharp.Views.MitLicenseForever` - the XAML canvas the engine renders into
-* `CodeBrix.Platform.Graphics3DGL.ApacheLicenseForever` - the GPU render path
-* `CodeBrix.Platform.Svg.ApacheLicenseForever` and `CodeBrix.SkiaSvg.MitLicenseForever` - SVG drawing
-* `SkiaSharp` - the rendering engine
+* `CodeBrix.Platform.Svg.ApacheLicenseForever` and `CodeBrix.GraphicsCore.Svg.ApacheLicenseForever` - SVG drawing
+* `CodeBrix.GraphicsCore.ApacheLicenseForever` - all drawing, on the CPU and on the GPU
+* `CodeBrix.Sdl3.ZlibLicenseForever` - gamepads
 * `CodeBrix.Audio.MitLicenseForever` - device audio I/O
 * `CodeBrix.Compression.MitLicenseForever` and `CodeBrix.Json.Extensions.MitLicenseForever` - save/load
 * `Microsoft.Extensions.Configuration` (plus `.Binder` and `.Json`) and `Microsoft.Extensions.Logging.Console` / `.Debug`
 
-Your game is a CodeBrix.Platform application, so each executable project also adds exactly one CodeBrix.Platform head package - for example `CodeBrix.Platform.Runtime.Skia.X11.ApacheLicenseForever` for Linux X11 - and that head supplies the SkiaSharp native libraries. Add `CodeBrix.Audio.Opus.BsdLicenseForever` if you want `.opus` audio assets.
+Your game is a CodeBrix.Platform application, so each executable project also adds exactly one CodeBrix.Platform head package - for example `CodeBrix.Platform.Runtime.Linux.ApacheLicenseForever` for Linux - and that head supplies the native graphics library. Add `CodeBrix.Audio.Opus.BsdLicenseForever` if you want `.opus` audio assets.
 
 ## CodeBrix.Platform.GameEngine supports:
 
@@ -78,12 +70,15 @@ Your game is a CodeBrix.Platform application, so each executable project also ad
 * Wrapping (periodic) scene layers: an endlessly repeating world with no seam, across rendering, collision queries, camera follow and world-space drawings, on every tile geometry
 * A logical render resolution that is independent of the window: pick an exact size or a scale factor, and the finished image is fitted, centred and letterboxed — with linear or nearest-neighbour presentation filtering, and pointer input normalized into the same coordinate space
 * Sprites, composite sprites, sprite rotation, and frame-based animation cycles, where any frame may hold for its own length of time
+* Animation state machines: states, conditions and transitions described once, and used by any number of sprites
+* Sprite templates for making many sprites of one kind
 * Direct drawing primitives (images, rectangles with pattern and image fills, SVG, text, particles, image-instance layers)
-* Draw lists: build a list of images, rectangles, circles, text and clickable regions each frame, publish it as a finished copy, and let one drawing paint it — safe with GPU rendering by construction, because the renderer only ever reads a list the game has finished
-* Radial lights and darkness/fog overlays that lights carve holes in
+* Draw lists: build a list of images, rectangles, circles, text and clickable regions each frame, publish it as a finished copy, and let one drawing paint it — the renderer only ever reads a list the game has finished
+* Radial lights and darkness/fog overlays that lights carve holes in, with walls that block the light
 * Display effects over a whole view or layer: fades, wipes, slides, zooms and an earthquake shake
 * Ready-made components: a self-disposing splash overlay and a health bar that tracks a sprite or any world-pixel point
 * Physics: movement, easing, scripted motion, and collision detection — with named collision profiles, per-tile and per-animation-frame collision shapes and types, all authorable in a `.gts` tilesheet definition
+* Finding ways: the cheapest way over square, isometric and hexagonal layers, with terrain costs, one-way tiles and rules per kind of unit; sprites that walk it and look for another way when it is blocked; reachable tiles and distance fields for many units with one goal
 * Input: keyboard, mouse, gamepad, and touch (with tap, swipe and pinch gestures)
 * Input actions: named actions bound to any mix of keys, gamepad buttons, D-pad and stick directions, with swappable control profiles, presses latched so a tap shorter than a game step is never lost, hold-to-repeat, a stick that reads as a clean menu direction, every connected gamepad at once, and the last device used for on-screen prompts
 * Audio playback and mixing (via CodeBrix.Audio): master/music/sfx volume buses, a preload-to-PCM sound-effect voice pool, per-clip playback speed, and support for WAV, MP3, Ogg Vorbis and FLAC out of the box (plus any other format registered with CodeBrix.Audio, such as Opus)
@@ -100,14 +95,18 @@ Your game is a CodeBrix.Platform application, so each executable project also ad
 
 ## Samples
 
-Complete games and demos live under `samples/`, each with Linux X11, Windows Win32-Skia and macOS heads and its own `.slnx`:
+Complete games and demos live under `samples/`, each with Linux, Windows and macOS heads and its own `.slnx`:
 
-* `Spot.Brix` — the recommended hosting shape end to end: splash overlay, a XAML New Game dialog driving the engine, option persistence and save-on-game-over
+* `Spot.Brix` — the recommended hosting shape end to end: splash overlay, XAML dialogs that pause the game and drive the engine, option persistence and save-on-game-over
 * `Platformer.Brix` — a side-view platform game: tile colliders, collision profiles, `CollisionAdjust` insets, gravity and jumping, camera follow, stompable enemies, and a pinned 960x576 letterboxed render resolution kept crisp with nearest-neighbour presentation filtering
 * `SpaceDuel.Brix` — a GPU-tier space duel: rotated sprites, a wrap-around world, parallax star layers, particle explosions, health bars and a splash
+* `StarSiege.Brix` — a GPU-tier space shooter: game rules at a fixed rate, waves of enemies, a boss made of parts, particle star fields and explosions, and a pinned render resolution
+* `Torchlight.Brix` — the light and darkness reference: torches in a dark dungeon, walls that block the light, two kinds of darkness overlay, and a following camera with zoom
+* `Campfire.Brix` — a 3D picture beside the engine: a small night game whose clock, controller, keyboard, sound and pause come from the engine, and whose lit 3D scene is drawn with `CodeBrix.GraphicsCore.Graphics3D` on a `WebGpuRenderView`
 * `KenneyAssetsDemo` — the Kenney asset reference: bundles registered with one call, a Tiled map imported into scene layers, a pre-rendered 3D character walking in eight directions, atlas sprites, a sound, HUD text in a Kenney font and a rasterised SVG icon
 * `CardsAndDiceDemo` — the cards and dice reference: a playable table game with shuffling, dealing, flipping, dragging and dice rolls, plus a gallery of the embedded artwork
-* `Slider`, `CoordinateTest`, `ParticleTest`, `SoftRender`, `GpuRender`, `MusicDemo` — focused references for the engine-direct hosting path, coordinate systems and layer wrapping, particles, the software-rendered (Mode B) path, GPU rendering and the music system
+* `Slider` — the engine-direct hosting path as a finished sliding picture puzzle: rules that are separate from the sprites and tested, every change on the engine thread, own pictures, best times, and save and load
+* `CoordinateTest`, `ParticleTest`, `SoftRender`, `GpuRender`, `MusicDemo` — focused references for coordinate systems and layer wrapping, particles, the software-rendered (Mode B) path, GPU rendering and the music system
 
 See `EXTRAS-README.txt` for what each one demonstrates.
 
@@ -131,25 +130,21 @@ var config = EngineConfigurationFile.Load(configPath, autoSave: true);
 // (CodeBrix.Platform.GameEngine.Host) on a CodeBrix.Platform surface.
 ```
 
-## Gamepad support (optional)
+## Gamepad support
 
-Game controller support ships as a **separate** NuGet package, so that games which do not want a native SDL2 dependency do not inherit one:
-
-```
-dotnet add package CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever
-```
-
-One call attaches it to the engine, which then polls it every frame:
+Game controller support is part of the engine package. One call attaches it to the engine, which then polls it every frame:
 
 ```csharp
-using CodeBrix.Platform.GameEngine.Sdl2;
+using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
 
 var gamepads = Engine.Instance.InitializeSdlGamepadManager();
 ```
 
-It works on all six heads — including Frame Buffer — because SDL2 is initialized as a headless joystick backend with no video subsystem. It never throws when SDL2 or a controller is missing; ask `gamepads.IsAvailable` and `gamepads.UnavailableReason` instead.
+It works on every head, the frame buffer included, and there is nothing to install: it uses SDL, which the CodeBrix.Platform heads bring with them. It never throws when support cannot start or no controller is connected; ask `gamepads.IsAvailable` and `gamepads.UnavailableReason` instead.
 
-The package carries the SDL2 native binaries for Windows and macOS. On Linux it uses the system SDL2, which is its one prerequisite: `sudo apt install libsdl2-2.0-0`.
+By default a gamepad does nothing while no window of the game has the keyboard focus. Set `AllowGamepadInputWithoutFocus` in the engine configuration, in code or in `gameengine.json`, to change that.
+
+The former `CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever` package is no longer needed: remove it, and use the namespace above in place of `CodeBrix.Platform.GameEngine.Sdl2`.
 
 ## Kenney asset bundles (optional)
 
@@ -219,8 +214,8 @@ using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
 var table = Engine.Instance.UseCardsAndDice(host, view, new Rectangle(0, 0, 1280, 800));
 var deck = BuiltInDecks.PlayingCards();
 var hand = new CardPile("Hand");
-table.AddArea(deck.DrawPile, new SKRect(30, 200, 230, 530), CardLayout.Stack);
-table.AddArea(hand, new SKRect(270, 200, 1100, 530), CardLayout.Fan);
+table.AddArea(deck.DrawPile, new GfxRect(30, 200, 230, 530), CardLayout.Stack);
+table.AddArea(hand, new GfxRect(270, 200, 1100, 530), CardLayout.Fan);
 table.AddDie(Die.Traditional(), new Vector2(650, 650));
 
 deck.Shuffle();
@@ -234,7 +229,7 @@ Decks of any size and any number of copies, hands and piles, n-sided and symboli
 
 The NuGet package includes `AGENT-README.txt`, a complete API reference and usage guide written for AI coding agents - point your agent at that file when it is writing code against this library.
 
-The gamepad package carries its own `AGENT-README.txt`, covering the controller API and the gotchas worth knowing before wiring a game to it; point your agent at that file as well when the game uses gamepads. The Kenney asset package carries its own `AGENT-README.txt` too, covering asset keys, the per-kind rules and the limits of its Tiled and model support; and so does the generated-music package, covering its options, follow-ups and degraded paths; and so does the cards and dice package, covering decks, piles, dice, the table's animation and input rules, and the embedded asset catalog.
+The Kenney asset package carries its own `AGENT-README.txt`, covering asset keys, the per-kind rules and the limits of its Tiled and model support; and so does the generated-music package, covering its options, follow-ups and degraded paths; and so does the cards and dice package, covering decks, piles, dice, the table's animation and input rules, and the embedded asset catalog.
 
 Additional sample code and usage examples are available in the `CodeBrix.Platform.GameEngine.Tests` project:
 https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/tests/CodeBrix.Platform.GameEngine.Tests
@@ -243,8 +238,6 @@ https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/tests/CodeBri
 
 CodeBrix.Platform.GameEngine is licensed under the MIT License - see the
 [LICENSE](https://github.com/ellisnet/CodeBrix.Platform.GameEngine/blob/main/LICENSE) file.
-
-The optional `CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever` package is licensed `MIT AND Zlib`, because it redistributes the SDL2 native libraries.
 
 For licensing and provenance information about the open source code and the embedded artwork included in
 these packages, see [THIRD-PARTY-NOTICES.txt](https://github.com/ellisnet/CodeBrix.Platform.GameEngine/blob/main/THIRD-PARTY-NOTICES.txt).

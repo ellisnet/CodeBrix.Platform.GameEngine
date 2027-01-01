@@ -7,7 +7,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -15,7 +15,7 @@ namespace CodeBrix.Platform.GameEngine.Tests;
 public class GpuBackbufferTests
 {
     [Fact]
-    public void ReleaseGpuSurface_reverts_to_a_valid_cpu_surface()
+    public void ReleaseGpuSurface_leaves_a_backbuffer_that_can_be_drawn_on()
     {
         //Arrange
         using var backbuffer = new GpuBackbuffer(64, 48);
@@ -23,13 +23,12 @@ public class GpuBackbufferTests
         //Act
         backbuffer.ReleaseGpuSurface();
 
-        //Assert - the backbuffer is back in its pre-Initialize state: same dimensions, and a
-        //  usable CPU raster surface (Canvas throws when no surface exists).
+        //Assert
         backbuffer.Width.Should().Be(64);
         backbuffer.Height.Should().Be(48);
-        SKCanvas canvas = backbuffer.Canvas;
+        GfxCanvas canvas = backbuffer.Canvas;
         canvas.Should().NotBeNull();
-        canvas.Clear(SKColors.Black); // drawing must not throw
+        canvas.Clear(GfxColors.Black); // drawing must not throw
     }
 
     [Fact]
@@ -46,7 +45,7 @@ public class GpuBackbufferTests
     [Fact]
     public void ReleaseGpuSurface_forgets_the_context_the_released_surface_belonged_to()
     {
-        //Arrange - a GRContext cannot be created without a live GL context, so the recorded
+        //Arrange - a graphics context cannot be created without a device, so the recorded
         //  context is observed directly: EnsureInitialized short-circuits on an unchanged
         //  context-and-size pair, so a released surface MUST forget its context or the canvas
         //  would stay on its CPU fallback when the same context comes back.
@@ -62,10 +61,9 @@ public class GpuBackbufferTests
     }
 
     [Fact]
-    public void BeginFrame_applies_a_pending_resolution_request_on_the_cpu_fallback_surface()
+    public void BeginFrame_applies_a_pending_resolution_request()
     {
-        //Arrange - a GPU tier on a head that supplies no GRContext renders on the CPU fallback
-        //  surface, where EnsureInitialized is never called: BeginFrame has to apply the request.
+        //Arrange
         using var backbuffer = new GpuBackbuffer(64, 48);
         var sizeChanges = new List<(int Width, int Height)>();
         backbuffer.SizeChanged += (width, height) => sizeChanges.Add((width, height));
@@ -82,14 +80,13 @@ public class GpuBackbufferTests
         using var snapshot = backbuffer.Snapshot();
         snapshot.Width.Should().Be(128);
         snapshot.Height.Should().Be(96);
-        backbuffer.Canvas.Clear(SKColors.Black); // drawing must not throw
+        backbuffer.Canvas.Clear(GfxColors.Black); // drawing must not throw
     }
 
     [Fact]
-    public void BeginFrame_needs_no_gpu_context_to_consume_the_pending_resolution_request()
+    public void BeginFrame_consumes_the_pending_resolution_request()
     {
-        //Arrange - the request must be consumed, not left queued for an EnsureInitialized call
-        //  that is never going to come on this path.
+        //Arrange
         using var backbuffer = new GpuBackbuffer(64, 48);
         var requestField = typeof(GpuBackbuffer)
             .GetField("_requestedResolution", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -161,7 +158,7 @@ public class GpuBackbufferTests
     }
 
     [Fact]
-    public void ClearRect_leaves_the_dirty_rectangle_empty_on_a_gl_rendered_surface()
+    public void ClearRect_leaves_the_dirty_rectangle_empty_on_a_gpu_rendered_surface()
     {
         //Arrange
         using var gpuBackbuffer = new GpuBackbuffer(64, 48);
@@ -172,16 +169,16 @@ public class GpuBackbufferTests
         gpuBackbuffer.ClearRect(rectPx);
         cpuBackbuffer.ClearRect(rectPx);
 
-        //Assert - the GL path presents the whole surface every frame and tracks no dirty
+        //Assert - the GPU path presents the whole surface every frame and tracks no dirty
         //  region; the CPU path still does, which is what makes the comparison meaningful.
-        gpuBackbuffer.IsGlThreadRendered.Should().BeTrue();
+        gpuBackbuffer.IsGpuThreadRendered.Should().BeTrue();
         gpuBackbuffer.DirtyRectangle.Should().Be(Rectangle.Empty);
-        cpuBackbuffer.IsGlThreadRendered.Should().BeFalse();
+        cpuBackbuffer.IsGpuThreadRendered.Should().BeFalse();
         cpuBackbuffer.DirtyRectangle.Should().NotBe(Rectangle.Empty);
     }
 
     [Fact]
-    public void DrawDrawables_leaves_the_dirty_rectangle_empty_on_a_gl_rendered_surface()
+    public void DrawDrawables_leaves_the_dirty_rectangle_empty_on_a_gpu_rendered_surface()
     {
         //Arrange
         using var scene = new Scene();

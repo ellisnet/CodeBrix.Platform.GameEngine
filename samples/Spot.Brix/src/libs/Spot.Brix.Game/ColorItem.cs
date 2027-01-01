@@ -1,4 +1,4 @@
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace Spot.Brix;
 
@@ -12,10 +12,10 @@ public class ColorItem
     public string Name { get; }
 
     /// <summary>Gets the fill colour used for the player's spots and score panel.</summary>
-    public SKColor Color { get; }
+    public GfxColor Color { get; }
 
     /// <summary>Gets the colour used for text drawn on top of <see cref="Color"/>.</summary>
-    public SKColor TextColor { get; }
+    public GfxColor TextColor { get; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ColorItem"/> class.
@@ -23,7 +23,7 @@ public class ColorItem
     /// <param name="name">The display name of the colour.</param>
     /// <param name="color">The fill colour.</param>
     /// <param name="textColor">The colour of text drawn on the fill.</param>
-    public ColorItem(string name, SKColor color, SKColor textColor)
+    public ColorItem(string name, GfxColor color, GfxColor textColor)
     {
         Name = name;
         Color = color;

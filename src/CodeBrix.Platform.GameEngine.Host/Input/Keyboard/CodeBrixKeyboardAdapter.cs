@@ -5,7 +5,9 @@ using System.Threading;
 using CodeBrix.Platform.GameEngine.Input.Keyboard;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
@@ -22,7 +24,9 @@ namespace CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
 /// A CodeBrix.Platform panel/canvas is not focusable by default and only receives
 /// <see cref="UIElement.KeyDown"/>/<see cref="UIElement.KeyUp"/> while it holds keyboard focus.
 /// This adapter sets <see cref="UIElement.IsTabStop"/> and grabs focus on load and on pointer press,
-/// so clicking the game surface restores keyboard input. The refocus runs for every press on the surface,
+/// so clicking the game surface restores keyboard input. When it is made for an element that is loaded
+/// already, it takes the focus at once, unless a control that takes text or one inside an open popup or
+/// dialog has it. The refocus runs for every press on the surface,
 /// including one the mouse or touch adapter has already marked handled; this adapter does not mark pointer
 /// events handled itself - it reads no pointer input - so a press something inside the surface handled
 /// first (a button placed over the game) keeps the focus it took.
@@ -65,6 +69,9 @@ public sealed class CodeBrixKeyboardAdapter : IKeyboardAdapter, IKeyClaimingAdap
     // Key state table indexed by (int)VirtualKey: 0 = up, 1 = down, 2 = release pending
     // (see OnKeyUp for the release+press coalescing).
     private readonly int[] _down = new int[512];
+
+    // How often each key went down, see GetPressCount.
+    private readonly int[] _presses = new int[512];
 
     // Modifier bits published lock-free.
     private int _modsBits;
@@ -149,9 +156,61 @@ public sealed class CodeBrixKeyboardAdapter : IKeyboardAdapter, IKeyClaimingAdap
         SurfacePointerEvents.Subscribe(_element, UIElement.PointerPressedEvent, _pointerPressedHandler);
 
         if (_element is FrameworkElement frameworkElement)
+        {
             frameworkElement.Loaded += OnLoaded;
 
+            // Loaded does not come again for an element that is loaded already.
+            if (frameworkElement.IsLoaded)
+            {
+                if (_element.DispatcherQueue is { HasThreadAccess: false } dispatcherQueue)
+                    dispatcherQueue.TryEnqueue(TakeFocusWhenLoaded);
+                else
+                    TakeFocusWhenLoaded();
+            }
+        }
+
         Engine.Logger.LogInformation("CodeBrixKeyboardAdapter initialized.");
+    }
+
+    private void TakeFocusWhenLoaded()
+    {
+        if (!_isDisposed && _element is FrameworkElement { IsLoaded: true } && !IsAnotherControlInUse())
+            _element.Focus(FocusState.Programmatic);
+    }
+
+    // A page gives the focus to its first control when it is loaded, and a click on a button may have started
+    // the game, so a focused control alone says nothing. Its FocusState does not tell how it got there either:
+    // the platform turns Programmatic into Pointer or Keyboard.
+    private bool IsAnotherControlInUse()
+    {
+        if (_element.XamlRoot is not { } root
+            || FocusManager.GetFocusedElement(root) is not UIElement focused
+            || ReferenceEquals(focused, _element))
+        {
+            return false;
+        }
+
+        if (focused is TextBox or PasswordBox or RichEditBox)
+            return true;
+
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
+        {
+            if (popup.Child is { } content && IsInside(focused, content) && !IsInside(_element, content))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsInside(DependencyObject element, DependencyObject container)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, container))
+                return true;
+        }
+
+        return false;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -264,10 +323,19 @@ public sealed class CodeBrixKeyboardAdapter : IKeyboardAdapter, IKeyClaimingAdap
         return Volatile.Read(ref _down[keyCode]) != 0;
     }
 
+    /// <inheritdoc/>
+    public int GetPressCount(int keyCode) =>
+        (uint)keyCode < (uint)_presses.Length ? Volatile.Read(ref _presses[keyCode]) : 0;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetDown(int keyCode, bool down)
     {
         if ((uint)keyCode >= (uint)_down.Length) return;
+
+        // A key with a pending release (2) never came up for the game, so it is not pressed again.
+        if (down && Volatile.Read(ref _down[keyCode]) == 0)
+            Interlocked.Increment(ref _presses[keyCode]);
+
         Volatile.Write(ref _down[keyCode], down ? 1 : 0);
     }
 

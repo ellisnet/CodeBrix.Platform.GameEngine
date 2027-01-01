@@ -6,7 +6,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not from Gondwana)
 
@@ -25,10 +25,9 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not
 /// Threading: the drawing only ever reads immutable snapshots. <see cref="Update"/> (engine thread, once per
 /// rendered frame, after <c>AfterBackgroundTasksExecute</c> and the fixed steps) takes the source's latest
 /// snapshot as <see cref="Current"/> and, when it changed, marks the drawing dirty so the CPU tier's
-/// dirty-rectangle path repaints it (always dirty while the game keeps publishing, idle when it stops). The CPU
-/// tier paints <see cref="Current"/> on the engine thread; the GPU tier paints the source's latest snapshot on the
-/// UI thread. A source function passed to a constructor is therefore called on both threads and must only read a
-/// published reference (as <see cref="DrawList.Published"/> does).
+/// dirty-rectangle path repaints it (always dirty while the game keeps publishing, idle when it stops). Both tiers
+/// paint <see cref="Current"/>, on the engine thread. A source function passed to a constructor is called on that
+/// thread too, and must only read a published reference (as <see cref="DrawList.Published"/> does).
 /// </para>
 /// </remarks>
 public sealed class DrawListDrawing : DirectDrawingBase
@@ -36,11 +35,11 @@ public sealed class DrawListDrawing : DirectDrawingBase
     private const int MaxCachedFonts = 64;
 
     private readonly Func<DrawListSnapshot?> _source;
-    private readonly Dictionary<(SKTypeface Typeface, float Size), SKFont> _fonts = new();
-    private readonly SKPaint _imagePaint = new() { IsAntialias = true };
-    private readonly SKPaint _fillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
-    private readonly SKPaint _strokePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke };
-    private readonly SKPaint _textPaint = new() { IsAntialias = true };
+    private readonly Dictionary<(GfxTypeface Typeface, float Size), GfxFont> _fonts = new();
+    private readonly GfxPaint _imagePaint = new() { IsAntialias = true };
+    private readonly GfxPaint _fillPaint = new() { IsAntialias = true, Style = GfxPaintStyle.Fill };
+    private readonly GfxPaint _strokePaint = new() { IsAntialias = true, Style = GfxPaintStyle.Stroke };
+    private readonly GfxPaint _textPaint = new() { IsAntialias = true };
     private DrawListSnapshot _current = DrawListSnapshot.Empty;
 
     /// <summary>Creates a drawing on a scene layer that paints a draw list's published snapshots.</summary>
@@ -71,8 +70,8 @@ public sealed class DrawListDrawing : DirectDrawingBase
 
     /// <summary>
     /// Creates a drawing on a scene layer that paints whatever snapshot a source returns, for a game that publishes
-    /// several lists together in one object of its own. The source is called on the engine thread and, on the GPU
-    /// tier, on the UI thread: it must only read a published reference. A null result paints nothing.
+    /// several lists together in one object of its own. The source is called on the engine thread: it must only read
+    /// a published reference. A null result paints nothing.
     /// </summary>
     /// <param name="renderSurfaceHost">The render surface host.</param>
     /// <param name="sceneLayer">The scene layer.</param>
@@ -89,8 +88,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
 
     /// <summary>
     /// Creates a drawing on a view (screen space) that paints whatever snapshot a source returns. The source is called
-    /// on the engine thread and, on the GPU tier, on the UI thread: it must only read a published reference. A null
-    /// result paints nothing.
+    /// on the engine thread: it must only read a published reference. A null result paints nothing.
     /// </summary>
     /// <param name="renderSurfaceHost">The render surface host.</param>
     /// <param name="view">The view.</param>
@@ -142,11 +140,8 @@ public sealed class DrawListDrawing : DirectDrawingBase
         if (canvas == null || destRectScreen.Width <= 0 || destRectScreen.Height <= 0)
             return;
 
-        //The CPU tier paints on the engine thread only what Update marked dirty, so it must paint that same
-        //  snapshot; the GPU tier repaints everything each frame on the UI thread, so the newest one is right there
-        var snapshot = backbuffer.IsGlThreadRendered
-            ? _source() ?? DrawListSnapshot.Empty
-            : Volatile.Read(ref _current);
+        //The snapshot Update took, because it is the one the drawing was marked dirty for
+        var snapshot = Volatile.Read(ref _current);
         var commands = snapshot.CommandArray;
         if (commands.Length == 0)
             return;
@@ -157,7 +152,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
         var sampling = FilterQuality.ToSamplingOptions();
 
         canvas.Save();
-        canvas.ClipRect(new SKRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom));
+        canvas.ClipRect(new GfxRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom));
         canvas.Translate(destRectScreen.Left, destRectScreen.Top);
         if (scaleX != 1f || scaleY != 1f)
             canvas.Scale(scaleX, scaleY);
@@ -228,20 +223,20 @@ public sealed class DrawListDrawing : DirectDrawingBase
         return () => list.Published;
     }
 
-    private static SKColor WithAlpha(SKColor color, float alpha) =>
+    private static GfxColor WithAlpha(GfxColor color, float alpha) =>
         alpha >= 1f ? color : color.WithAlpha((byte)Math.Clamp(color.Alpha * alpha, 0f, 255f));
 
-    private static SKRect BoxOf(in DrawCommand command) =>
+    private static GfxRect BoxOf(in DrawCommand command) =>
         new(command.X - (command.Width / 2), command.Y - (command.Height / 2), command.X + (command.Width / 2),
             command.Y + (command.Height / 2));
 
-    private void DrawImage(SKCanvas canvas, in DrawCommand command, SKSamplingOptions sampling)
+    private void DrawImage(GfxCanvas canvas, in DrawCommand command, GfxSamplingOptions sampling)
     {
         var image = command.Image;
         if (image == null || image.Width <= 0 || image.Height <= 0)
             return;
 
-        SKRect box;
+        GfxRect box;
         if (command.Fit == DrawImageFit.Stretch)
         {
             box = BoxOf(command);
@@ -251,14 +246,14 @@ public sealed class DrawListDrawing : DirectDrawingBase
             var scale = Math.Min(command.Width / image.Width, command.Height / image.Height);
             var halfWidth = image.Width * scale / 2f;
             var halfHeight = image.Height * scale / 2f;
-            box = new SKRect(command.X - halfWidth, command.Y - halfHeight, command.X + halfWidth, command.Y + halfHeight);
+            box = new GfxRect(command.X - halfWidth, command.Y - halfHeight, command.X + halfWidth, command.Y + halfHeight);
         }
 
-        _imagePaint.Color = SKColors.White.WithAlpha((byte)(255 * command.Alpha));
+        _imagePaint.Color = GfxColors.White.WithAlpha((byte)(255 * command.Alpha));
         canvas.DrawImage(image, box, sampling, _imagePaint);
     }
 
-    private void DrawRectangle(SKCanvas canvas, in DrawCommand command)
+    private void DrawRectangle(GfxCanvas canvas, in DrawCommand command)
     {
         var rect = BoxOf(command);
         if (command.Color.Alpha != 0)
@@ -275,7 +270,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
         }
     }
 
-    private void DrawCircle(SKCanvas canvas, in DrawCommand command)
+    private void DrawCircle(GfxCanvas canvas, in DrawCommand command)
     {
         var radius = command.Width / 2;
         if (command.Color.Alpha != 0)
@@ -292,7 +287,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
         }
     }
 
-    private void DrawText(SKCanvas canvas, in DrawCommand command)
+    private void DrawText(GfxCanvas canvas, in DrawCommand command)
     {
         if (string.IsNullOrEmpty(command.Text) || command.Typeface == null || command.FontSize <= 0)
             return;
@@ -304,9 +299,8 @@ public sealed class DrawListDrawing : DirectDrawingBase
         canvas.DrawText(command.Text, command.X, baseline, command.TextAlign, font, _textPaint);
     }
 
-    //Painting runs on one thread at a time (the engine thread on the CPU tier, the UI thread on the GPU tier), so
-    //  the font cache needs no lock; it is emptied when a game animates through many sizes
-    private SKFont FontFor(SKTypeface typeface, float size)
+    //Painting runs on the engine thread, so the font cache needs no lock; it is emptied when a game animates through many sizes
+    private GfxFont FontFor(GfxTypeface typeface, float size)
     {
         var key = (typeface, size);
         if (_fonts.TryGetValue(key, out var font))
@@ -315,7 +309,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
         if (_fonts.Count >= MaxCachedFonts)
             ClearFonts();
 
-        font = new SKFont(typeface, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+        font = new GfxFont(typeface, size) { Subpixel = true, Edging = GfxFontEdging.Antialias };
         _fonts[key] = font;
         return font;
     }

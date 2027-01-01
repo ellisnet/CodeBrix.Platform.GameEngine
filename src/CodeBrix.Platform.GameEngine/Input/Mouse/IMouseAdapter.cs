@@ -29,6 +29,8 @@ public interface IMouseAdapter
     /// for all buttons that are in the down state, such as <see cref="MouseButton.Left"/>,
     /// <see cref="MouseButton.Right"/>, <see cref="MouseButton.Middle"/>, and additional buttons
     /// if supported by the hardware. The collection is empty when no buttons are pressed.
+    /// It is read on the thread that polls the input, so an implementation must not change a set it has
+    /// handed out.
     /// </summary>
     HashSet<MouseButton> PressedButtons { get; }
 
@@ -43,7 +45,20 @@ public interface IMouseAdapter
     /// Gets the accumulated scroll wheel delta since the last poll, measured in implementation-defined units.
     /// Positive values indicate upward scrolling (scrolling away from the user), while negative values
     /// indicate downward scrolling (scrolling toward the user). The magnitude represents the distance
-    /// or speed of the scroll. This value is typically reset or accumulated between polling intervals.
+    /// or speed of the scroll. Reading the value uses it up: an implementation adds up the movement between
+    /// two reads and starts again at zero after each one. Every value that is not zero is reported as a scroll.
     /// </summary>
     int ScrollDelta { get; }  // Positive = scroll up, negative = scroll down
+
+    /// <summary>
+    /// Gets the presses and releases since the last call, in the order in which they happened, and forgets
+    /// them. With them a press and release between two polls still reaches the game.
+    /// </summary>
+    /// <remarks>
+    /// The method is called on the thread that polls the input, usually not the one that receives the events
+    /// of the pointer. An implementation notes a change here before <see cref="PressedButtons"/> shows it. The
+    /// default gives nothing: such an adapter keeps working, and a press that begins and ends between two
+    /// polls is lost.
+    /// </remarks>
+    IReadOnlyList<MouseButtonChange> ConsumeButtonChanges() => [];
 }

@@ -99,7 +99,7 @@ public static class TilesheetDefinitionSerializer
 
         var json = ToJson(definitionToSave);
 
-        File.WriteAllText(fullPath, json);
+        Serialization.AtomicFile.WriteAllText(fullPath, json);
     }
 
     /// <summary>
@@ -341,7 +341,8 @@ public static class TilesheetDefinitionSerializer
             RegionMargin = region.RegionMargin,
             Overhang = region.Overhang,
             CollisionAdjust = region.CollisionAdjust,
-            CollisionType = region.CollisionType
+            CollisionType = region.CollisionType,
+            Navigation = region.Navigation
         };
 
         // Persist every frame coordinate while retaining the distinction between an inherited
@@ -365,7 +366,8 @@ public static class TilesheetDefinitionSerializer
                     XTile = x,
                     YTile = y,
                     CollisionAdjust = collisionAdjust,
-                    CollisionType = collisionType
+                    CollisionType = collisionType,
+                    Navigation = region.GetFrameNavigationOverride(x, y)
                 });
             }
         }

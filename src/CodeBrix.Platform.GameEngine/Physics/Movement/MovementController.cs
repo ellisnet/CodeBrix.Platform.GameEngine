@@ -138,7 +138,11 @@ public sealed partial class MovementController : IDisposable
     public void Dispose()
     {
         _scriptCompleted = null;
+        _path = null;
 
+        WaypointReached = null;
+        PathCompleted = null;
+        PathBlocked = null;
         ScriptedMovementStarted = null;
         ScriptedMovementStopped = null;
     }

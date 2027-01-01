@@ -9,7 +9,7 @@
     <Project Path="../../src/CodeBrix.Platform.GameEngine/CodeBrix.Platform.GameEngine.csproj" />
   </Folder>
   <Project Path="src/MusicDemo.Core/MusicDemo.Core.csproj" />
-  <Project Path="src/MusicDemo.LinuxX11/MusicDemo.LinuxX11.csproj" />
+  <Project Path="src/MusicDemo.Linux/MusicDemo.Linux.csproj" />
   <Project Path="src/MusicDemo.MacOS/MusicDemo.MacOS.csproj" />
-  <Project Path="src/MusicDemo.Win32Skia/MusicDemo.Win32Skia.csproj" />
+  <Project Path="src/MusicDemo.Windows/MusicDemo.Windows.csproj" />
 </Solution>

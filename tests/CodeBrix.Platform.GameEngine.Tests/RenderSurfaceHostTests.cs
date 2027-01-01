@@ -3,7 +3,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 
@@ -95,17 +95,17 @@ public class RenderSurfaceHostTests
     }
 
     [Fact]
-    public void GlRenderToCanvas_returns_false_for_a_surface_that_is_not_gl_rendered()
+    public void GpuRenderToCanvas_returns_false_for_a_surface_that_is_not_gpu_rendered()
     {
         //Arrange
         using var adapter = new FakeRenderSurfaceAdapter();
         using var host = new RenderSurfaceHost<BitmapBackbuffer>(adapter);
-        using var destination = SKSurface.Create(new SKImageInfo(320, 200));
+        using var destination = GfxSurface.Create(new GfxImageInfo(320, 200));
 
         //Act
-        bool rendered = host.GlRenderToCanvas(destination.Canvas);
-        bool drawn = host.GlDrawCurrentFrameToCanvas(destination.Canvas);
-        SKImage? snapshot = host.GlSnapshotCurrentFrame();
+        bool rendered = host.GpuRenderToCanvas(destination.Canvas);
+        bool drawn = host.GpuDrawCurrentFrameToCanvas(destination.Canvas);
+        GfxImage? snapshot = host.GpuSnapshotCurrentFrame();
 
         //Assert - the CPU path is driven by the engine loop, not by a GPU paint callback.
         rendered.Should().BeFalse();
@@ -114,15 +114,15 @@ public class RenderSurfaceHostTests
     }
 
     [Fact]
-    public void GlRenderToCanvas_rejects_a_null_destination_canvas()
+    public void GpuRenderToCanvas_rejects_a_null_destination_canvas()
     {
         //Arrange
         using var adapter = new FakeRenderSurfaceAdapter();
         using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
 
         //Act
-        Action renderToNothing = () => host.GlRenderToCanvas(null!);
-        Action drawToNothing = () => host.GlDrawCurrentFrameToCanvas(null!);
+        Action renderToNothing = () => host.GpuRenderToCanvas(null!);
+        Action drawToNothing = () => host.GpuDrawCurrentFrameToCanvas(null!);
 
         //Assert
         renderToNothing.Should().Throw<ArgumentNullException>();
@@ -130,132 +130,87 @@ public class RenderSurfaceHostTests
     }
 
     [Fact]
-    public void GlDrawCurrentFrameToCanvas_copies_the_current_surface_to_the_destination()
+    public void GpuRenderToCanvas_draws_the_newest_recorded_frame_and_GpuDrawCurrentFrameToCanvas_the_same_one_again()
     {
-        //Arrange - a GPU backbuffer starts on its CPU-fallback raster surface (no GRContext),
-        //  which is enough to prove the surface-to-canvas copy.
+        //Arrange - without a graphics context the frames are played onto a CPU surface; the path is the same.
         using var adapter = new FakeRenderSurfaceAdapter();
         using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
-        using var destination = SKSurface.Create(new SKImageInfo(320, 200));
-        destination.Canvas.Clear(SKColors.Blue);
-        host.Backbuffer.Canvas.Clear(SKColors.Red);
+        using var destination = GfxSurface.Create(new GfxImageInfo(320, 200));
+        RecordFrame(host, GfxColors.Lime);
+        RecordFrame(host, GfxColors.Red);
 
         //Act
-        bool drawn = host.GlDrawCurrentFrameToCanvas(destination.Canvas);
+        bool rendered = host.GpuRenderToCanvas(destination.Canvas);
+        var first = ReadPixel(destination, 10, 10);
+        RecordFrame(host, GfxColors.Blue);
+        bool drawn = host.GpuDrawCurrentFrameToCanvas(destination.Canvas);
+        var again = ReadPixel(destination, 10, 10);
+        host.GpuRenderToCanvas(destination.Canvas);
+        var newest = ReadPixel(destination, 10, 10);
 
         //Assert
+        rendered.Should().BeTrue();
+        first.Should().Be(GfxColors.Red);
         drawn.Should().BeTrue();
-        ReadPixel(destination, 10, 10).Should().Be(SKColors.Red);
+        again.Should().Be(GfxColors.Red);
+        newest.Should().Be(GfxColors.Blue);
     }
 
     [Fact]
-    public void GlSnapshotCurrentFrame_returns_the_current_frame_without_rendering_a_new_one()
+    public void drawing_a_gpu_surface_runs_no_game_code_and_reports_a_missing_frame()
     {
         //Arrange
         using var adapter = new FakeRenderSurfaceAdapter();
         using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
+        using var destination = GfxSurface.Create(new GfxImageInfo(320, 200));
         int renderCount = 0;
-        Action onRenderBegin = () => renderCount++;
-        host.RenderBackbufferBegin += onRenderBegin;
-        host.Backbuffer.Canvas.Clear(SKColors.Lime);
+        host.RenderBackbufferBegin += () => renderCount++;
 
         //Act
-        using SKImage? snapshot = host.GlSnapshotCurrentFrame();
+        bool rendered = host.GpuRenderToCanvas(destination.Canvas);
+        bool drawn = host.GpuDrawCurrentFrameToCanvas(destination.Canvas);
+        using var current = host.GpuSnapshotCurrentFrame();
+        using var empty = host.GpuRenderAndSnapshot();
 
         //Assert
-        host.RenderBackbufferBegin -= onRenderBegin;
-        snapshot.Should().NotBeNull();
         renderCount.Should().Be(0);
+        rendered.Should().BeFalse();
+        drawn.Should().BeFalse();
+        current.Should().BeNull();
+        empty!.Width.Should().Be(320);
+        empty.Height.Should().Be(200);
     }
 
     [Fact]
-    public void GlRenderToCanvas_renders_a_new_frame_when_the_engine_is_not_paused()
+    public void GpuSnapshotCurrentFrame_returns_the_drawn_frame_and_not_a_newer_one()
     {
         //Arrange
         using var adapter = new FakeRenderSurfaceAdapter();
         using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
-        using var destination = SKSurface.Create(new SKImageInfo(320, 200));
-        int renderCount = 0;
-        Action onRenderBegin = () => renderCount++;
-        host.RenderBackbufferBegin += onRenderBegin;
+        using var destination = GfxSurface.Create(new GfxImageInfo(320, 200));
+        RecordFrame(host, GfxColors.Lime);
+        host.GpuRenderToCanvas(destination.Canvas);
+        RecordFrame(host, GfxColors.Red);
 
         //Act
-        bool rendered = host.GlRenderToCanvas(destination.Canvas);
+        using GfxImage? snapshot = host.GpuSnapshotCurrentFrame();
 
         //Assert
-        host.RenderBackbufferBegin -= onRenderBegin;
-        rendered.Should().BeTrue();
-        renderCount.Should().Be(1);
+        using var pixels = GfxBitmap.FromImage(snapshot!);
+        pixels.GetPixel(10, 10).Should().Be(GfxColors.Lime);
     }
 
-    [Fact]
-    public void GlRenderToCanvas_re_presents_the_current_frame_while_the_engine_is_paused()
+    private static void RecordFrame(RenderSurfaceHostBase host, GfxColor color)
     {
-        //Arrange
-        using var adapter = new FakeRenderSurfaceAdapter();
-        using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
-        using var destination = SKSurface.Create(new SKImageInfo(320, 200));
-        destination.Canvas.Clear(SKColors.Blue);
-        host.Backbuffer.Canvas.Clear(SKColors.Red);
-        int renderCount = 0;
-        Action onRenderBegin = () => renderCount++;
-        host.RenderBackbufferBegin += onRenderBegin;
-        bool rendered;
-
-        //Act
-        Engine.Instance.Pause();
-
-        try
-        {
-            rendered = host.GlRenderToCanvas(destination.Canvas);
-        }
-        finally
-        {
-            Engine.Instance.Resume();
-            host.RenderBackbufferBegin -= onRenderBegin;
-        }
-
-        //Assert - the global pause must not let a GPU presenter advance the scene: the frame
-        //  that was last rendered is re-presented instead.
-        rendered.Should().BeTrue();
-        renderCount.Should().Be(0);
-        ReadPixel(destination, 10, 10).Should().Be(SKColors.Red);
+        host.Backbuffer.BeginFrame();
+        host.Backbuffer.Canvas.Clear(color);
+        host.Backbuffer.EndFrame();
     }
 
-    [Fact]
-    public void GlRenderToCanvas_renders_while_paused_when_the_caller_asks_for_it()
-    {
-        //Arrange
-        using var adapter = new FakeRenderSurfaceAdapter();
-        using var host = new RenderSurfaceHost<GpuBackbuffer>(adapter);
-        using var destination = SKSurface.Create(new SKImageInfo(320, 200));
-        int renderCount = 0;
-        Action onRenderBegin = () => renderCount++;
-        host.RenderBackbufferBegin += onRenderBegin;
-        bool rendered;
-
-        //Act - this is the adapter-driven paused-overlay frame, matching GlRenderAndSnapshot.
-        Engine.Instance.Pause();
-
-        try
-        {
-            rendered = host.GlRenderToCanvas(destination.Canvas, renderWhilePaused: true);
-        }
-        finally
-        {
-            Engine.Instance.Resume();
-            host.RenderBackbufferBegin -= onRenderBegin;
-        }
-
-        //Assert
-        rendered.Should().BeTrue();
-        renderCount.Should().Be(1);
-    }
-
-    private static SKColor ReadPixel(SKSurface surface, int x, int y)
+    private static GfxColor ReadPixel(GfxSurface surface, int x, int y)
     {
         using var image = surface.Snapshot();
-        using var bitmap = SKBitmap.FromImage(image);
+        using var bitmap = GfxBitmap.FromImage(image);
         return bitmap.GetPixel(x, y);
     }
 
@@ -264,7 +219,7 @@ public class RenderSurfaceHostTests
     {
         public FakeRenderSurfaceAdapter() : base(320, 200) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

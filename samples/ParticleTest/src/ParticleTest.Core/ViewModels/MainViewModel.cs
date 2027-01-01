@@ -3,6 +3,7 @@ using CodeBrix.Platform.Simple;
 using ParticleTest.Game;
 using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace ParticleTest.ViewModels;
 
@@ -36,15 +37,17 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
     public void CanvasFirstStart(GameSurfaceCanvas canvas)
     {
-        // GpuRendering-OpenGL (GPU) rendering opt-in: set PARTICLETEST_USE_GPU=1 to rasterise the scene on the
-        // GPU (offscreen GL + readback) instead of the default CpuRendering CPU path. Must be set before
+        // GPU rendering opt-in: set PARTICLETEST_USE_GPU=1 to rasterise the scene on the
+        // GPU instead of the default CpuRendering CPU path. Must be set before
         // the first access to canvas.Host, like SetRenderResolution.
         canvas.UseGpuRendering = Environment.GetEnvironmentVariable("PARTICLETEST_USE_GPU") == "1";
         Debug.WriteLine($"ParticleTest render tier: {(canvas.UseGpuRendering ? "B (GPU)" : "A (CPU)")}");
 
         // Render at a fixed 16:9 resolution; the surface letterboxes it to fit the window.
         canvas.SetRenderResolution(1280, 720);
-        _game = new ParticleTestGame(canvas);
+        _game = new ParticleTestGame(
+            canvas,
+            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
         _game.Start();
     }
 

@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 
@@ -30,7 +30,7 @@ namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 /// </remarks>
 internal sealed class TiledTilesheetBuilder
 {
-    private static readonly SKSamplingOptions NearestNeighbour = new(SKFilterMode.Nearest);
+    private static readonly GfxSamplingOptions NearestNeighbour = new(GfxFilterMode.Nearest);
 
     private readonly IKenneyArchive _archive;
     private readonly TiledMapDocument _map;
@@ -305,8 +305,8 @@ internal sealed class TiledTilesheetBuilder
     {
         TiledTilesetDocument document = plan.Document;
         string sheetKey = plan.SheetKey(_mapKey);
-        SKBitmap source = Decode(plan);
-        SKBitmap sheetBitmap;
+        GfxBitmap source = Decode(plan);
+        GfxBitmap sheetBitmap;
         TilesetGrid grid;
 
         try
@@ -362,11 +362,11 @@ internal sealed class TiledTilesheetBuilder
             TilesById(document));
     }
 
-    private SKBitmap Decode(TilesetPlan plan)
+    private GfxBitmap Decode(TilesetPlan plan)
     {
         using Stream stream = _archive.Open(plan.ImagePath);
 
-        return SKBitmap.Decode(stream)
+        return GfxBitmap.Decode(stream)
             ?? throw new InvalidDataException(
                 $"{plan.Label} names the image '{plan.ImagePath}', which could not be decoded.");
     }
@@ -377,7 +377,7 @@ internal sealed class TiledTilesheetBuilder
     //  because the engine divides the area by the padded tile size and the last tile of a row has no
     //  trailing gap in the image; the area may therefore reach past the image, which costs nothing
     //  since every tile rectangle is still inside it.
-    private TilesetGrid MeasureGrid(TilesetPlan plan, SKBitmap source)
+    private TilesetGrid MeasureGrid(TilesetPlan plan, GfxBitmap source)
     {
         TiledTilesetDocument document = plan.Document;
         int columns = document.Columns;
@@ -462,21 +462,21 @@ internal sealed class TiledTilesheetBuilder
         return new Spacing(left, top, right, bottom);
     }
 
-    private static SKBitmap BakeVariants(
-        TilesetPlan plan, SKBitmap source, TilesetGrid grid, IReadOnlyList<uint> flipCombinations)
+    private static GfxBitmap BakeVariants(
+        TilesetPlan plan, GfxBitmap source, TilesetGrid grid, IReadOnlyList<uint> flipCombinations)
     {
         TiledTilesetDocument document = plan.Document;
-        SKImageInfo info = new(
+        GfxImageInfo info = new(
             Math.Max(source.Width, grid.BlockWidth),
             grid.BlockStride * (flipCombinations.Count + 1),
-            SKColorType.Rgba8888,
-            SKAlphaType.Premul);
-        SKBitmap composite = new(info);
+            GfxColorType.Rgba8888,
+            GfxAlphaType.Premul);
+        GfxBitmap composite = new(info);
 
         try
         {
-            using SKCanvas canvas = new(composite);
-            canvas.Clear(SKColors.Transparent);
+            using GfxCanvas canvas = new(composite);
+            canvas.Clear(GfxColors.Transparent);
             canvas.DrawBitmap(source, 0f, 0f, NearestNeighbour);
 
             int pitchX = document.TileWidth + document.Spacing;
@@ -493,9 +493,9 @@ internal sealed class TiledTilesheetBuilder
                     int row = tile / grid.Columns;
                     int sourceX = document.Margin + (column * pitchX);
                     int sourceY = document.Margin + (row * pitchY);
-                    SKRect sourceRect = SKRect.Create(
+                    GfxRect sourceRect = GfxRect.Create(
                         sourceX, sourceY, document.TileWidth, document.TileHeight);
-                    SKRect destination = SKRect.Create(
+                    GfxRect destination = GfxRect.Create(
                         document.TileWidth / -2f,
                         document.TileHeight / -2f,
                         document.TileWidth,

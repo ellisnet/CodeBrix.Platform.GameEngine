@@ -136,6 +136,56 @@ public class EngineConfigurationTests
     }
 
     [Fact]
+    public void Load_ignores_the_multisampling_setting_older_configuration_files_have()
+    {
+        //Arrange (MsaaSampleCount no longer exists; the settings on both sides of it still count)
+        string path = Path.Combine(Path.GetTempPath(), $"gameengine-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, "{ \"EngineConfig\": { \"TargetFPS\": 42, \"MsaaSampleCount\": 4, \"SamplingTimeForCPS\": 2.5 } }");
+
+        try
+        {
+            //Act
+            var file = EngineConfigurationFile.Load(path);
+
+            //Assert
+            file.EngineConfig.TargetFPS.Should().Be(42);
+            file.EngineConfig.SamplingTimeForCPS.Should().Be(2.5);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void AllowGamepadInputWithoutFocus_is_off_by_default()
+        => new EngineConfiguration().AllowGamepadInputWithoutFocus.Should().BeFalse();
+
+    [Theory]
+    [InlineData("{ \"EngineConfig\": { \"TargetFPS\": 42 } }", false)]
+    [InlineData("{ \"EngineConfig\": { \"AllowGamepadInputWithoutFocus\": false } }", false)]
+    [InlineData("{ \"EngineConfig\": { \"AllowGamepadInputWithoutFocus\": true } }", true)]
+    public void Load_reads_the_gamepad_focus_setting(string json, bool expected)
+    {
+        //Arrange
+        string path = Path.Combine(Path.GetTempPath(), $"gameengine-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, json);
+
+        try
+        {
+            //Act
+            var file = EngineConfigurationFile.Load(path);
+
+            //Assert
+            file.EngineConfig.AllowGamepadInputWithoutFocus.Should().Be(expected);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Dispose_saves_the_configuration_when_AutoSave_is_enabled()
     {
         //Arrange

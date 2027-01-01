@@ -184,27 +184,40 @@ internal sealed class HexAxialFlatTopCoordinates : ISceneLayerCoordinates
 
     /// <summary>
     /// Gets the adjacent scene layer tile in the specified cardinal direction.
-    /// For flat-top hexagons, valid directions are E, W, NE, SE, NW, SW. N and S return null.
+    /// For flat-top hexagons, valid directions are N, S, NE, SE, NW, SW. E and W return null, because
+    /// only the points of two hexagons meet there.
     /// </summary>
     /// <param name="gp">The source tile.</param>
     /// <param name="dir">The cardinal direction to search.</param>
     /// <returns>The adjacent tile in the specified direction, or null if none exists or direction is invalid.</returns>
     public SceneLayerTile GetAdjacentSceneLayerTile(SceneLayerTile gp, CardinalDirections dir)
     {
-        int x = gp.GridCoordinatesAbs.X; int y = gp.GridCoordinatesAbs.Y;
+        return GetNeighborCell(gp.GridCoordinatesAbs, dir) is { } cell
+            ? gp.SceneLayer.ResolveWrappedTile(cell.X, cell.Y)
+            : null;
+    }
+
+    /// <summary>
+    /// Gets the cell next to another one, before the layer wraps it.
+    /// </summary>
+    /// <param name="cell">The cell to start from.</param>
+    /// <param name="dir">The direction.</param>
+    /// <returns>The column and row, or <see langword="null"/> for a direction without a neighbor.</returns>
+    internal static Point? GetNeighborCell(Point cell, CardinalDirections dir)
+    {
+        int x = cell.X;
+        int y = cell.Y;
         bool even = (x & 1) == 0;
-        var m = gp.SceneLayer;
+
         return dir switch
         {
-            CardinalDirections.E => m.ResolveWrappedTile(x + 1, y),
-            CardinalDirections.W => m.ResolveWrappedTile(x - 1, y),
-            CardinalDirections.NE => m.ResolveWrappedTile(x + 1, y - (even ? 1 : 0)),
-            CardinalDirections.SE => m.ResolveWrappedTile(x + 1, y + (even ? 0 : 1)),
-            CardinalDirections.NW => m.ResolveWrappedTile(x - 1, y - (even ? 1 : 0)),
-            CardinalDirections.SW => m.ResolveWrappedTile(x - 1, y + (even ? 0 : 1)),
-            CardinalDirections.N => null, // not a direct neighbor in hex grid
-            CardinalDirections.S => null,
-            _ => null
+            CardinalDirections.N => new Point(x, y - 1),
+            CardinalDirections.S => new Point(x, y + 1),
+            CardinalDirections.NE => new Point(x + 1, y - (even ? 1 : 0)),
+            CardinalDirections.SE => new Point(x + 1, y + (even ? 0 : 1)),
+            CardinalDirections.NW => new Point(x - 1, y - (even ? 1 : 0)),
+            CardinalDirections.SW => new Point(x - 1, y + (even ? 0 : 1)),
+            _ => null // E and W are not direct neighbors in this grid
         };
     }
 

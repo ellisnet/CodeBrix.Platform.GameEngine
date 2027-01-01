@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -111,7 +111,7 @@ public class WrappedCollisionTests : IDisposable
     public void QueryInstances_applies_frame_overhang_and_collision_adjust_before_translation()
     {
         //Arrange - a tile whose artwork overhangs its cell by 40 px on every edge.
-        using var bitmap = new SKBitmap(64, 64);
+        using var bitmap = new GfxBitmap(64, 64);
         var sheet = TilesheetFactory.FromBitmap("WrappedOverhang", bitmap);
         _tilesheets.Add(sheet);
         sheet.DefaultRegion.TileSize = new Size(32, 32);

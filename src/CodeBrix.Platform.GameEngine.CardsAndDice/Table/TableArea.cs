@@ -2,24 +2,34 @@ using System;
 using System.Collections.Generic;
 using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
 using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
 
 /// <summary>A named region displaying a pile. Coordinates are in the table's drawing space.</summary>
 public sealed class TableArea
 {
-    internal TableArea(CardPile pile, SKRect bounds, CardLayout layout) { Pile = pile; Bounds = bounds; Layout = layout; }
+    internal TableArea(CardPile pile, GfxRect bounds, CardLayout layout) { Pile = pile; Bounds = bounds; Layout = layout; }
     /// <summary>Cards displayed in this area.</summary>
     public CardPile Pile { get; }
     /// <summary>Layout and drop-target rectangle.</summary>
-    public SKRect Bounds { get; set; }
+    public GfxRect Bounds { get; set; }
     /// <summary>Layout style.</summary>
     public CardLayout Layout { get; set; }
     /// <summary>Displayed card width.</summary>
     public float CardWidth { get; set; } = 110;
     /// <summary>Displayed card height.</summary>
     public float CardHeight { get; set; } = 168;
+    /// <summary>
+    /// Whether the area and its cards are on the table. A hidden area is not drawn and takes no clicks or
+    /// drags, but its pile stays in play: cards can be dealt from it and to it.
+    /// </summary>
+    public bool Visible { get; set; } = true;
+    /// <summary>
+    /// Whether the faint box around the area is drawn. Without it the cards are still drawn, and the box
+    /// still appears, highlighted, while a dragged card can be dropped here.
+    /// </summary>
+    public bool ShowFrame { get; set; } = true;
     /// <summary>Whether dragged cards may be dropped here.</summary>
     public bool AcceptsDrops { get; set; } = true;
     /// <summary>Optional game rule, evaluated before any ownership changes.</summary>

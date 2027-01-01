@@ -2,28 +2,31 @@ using System;
 using CodeBrix.Platform.GameEngine.Host.Input;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
+using CodeBrix.Platform.UI.Graphics;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
-using SkiaSharp;
-using SkiaSharp.Views.Windows;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Host.Rendering;
 
 /// <summary>
-/// A CodeBrix.Platform SkiaSharp canvas control that displays the game engine's rendered frames.
-/// It owns the CpuRendering (CPU) <see cref="RenderSurfaceHost{TBackbuffer}"/> that the engine renders into
-/// (exposed via <see cref="Host"/>); the paired <see cref="CodeBrixPlatformBitmapRenderSurfaceAdapter"/>
-/// feeds it the latest backbuffer image, which this control blits onto its Skia surface each paint.
+/// A CodeBrix.Platform control that displays the game engine's rendered frames, drawing them directly on
+/// the window. It owns the <see cref="RenderSurfaceHost{TBackbuffer}"/> that the engine renders into
+/// (exposed via <see cref="Host"/>). On the CPU tier, the default, the paired
+/// <see cref="CodeBrixPlatformBitmapRenderSurfaceAdapter"/> feeds it the latest backbuffer image. On the GPU
+/// tier (<see cref="UseGpuRendering"/>) the frame is rendered on the window's own graphics device while the
+/// window is painted.
 /// </summary>
 /// <remarks>
 /// Place this control in a XAML page, create a <see cref="CodeBrix.Platform.GameEngine.Scenes.Scene"/>,
 /// call <c>Host.Bind(scene)</c>, then start the engine — or derive a game host from
 /// <see cref="Hosting.CodeBrixGameHost"/>, which performs that wiring for you.
 /// </remarks>
-public class GameSurfaceCanvas : SKXamlCanvas
+public class GameSurfaceCanvas : GfxCanvasElement
 {
     private readonly object _gate = new();
-    private SKImage? _currentImage;
+    private GfxImage? _currentImage;
+    private long _currentImageId;
+    private readonly WindowTexture _windowTexture = new();
 
     private RenderSurfaceAdapterBase? _adapter;
     private RenderSurfaceHost<BackbufferBase>? _host;
@@ -52,10 +55,8 @@ public class GameSurfaceCanvas : SKXamlCanvas
     /// </summary>
     public GameSurfaceCanvas()
     {
-        // A transparent background makes the whole surface hit-testable for pointer input,
-        // even before the first frame has been painted.
-        Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0, 0, 0, 0));
-        PaintSurface += OnPaintSurface;
+        // What was made with the window's graphics device must not outlive the canvas's place in it.
+        Unloaded += (_, _) => _windowTexture.Dispose();
 
         _resizeSettleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ResizeSettleMilliseconds) };
         _resizeSettleTimer.Tick += OnResizeSettled;
@@ -108,7 +109,7 @@ public class GameSurfaceCanvas : SKXamlCanvas
     /// <summary>
     /// Gets the render-surface adapter that feeds engine frames to this canvas: a
     /// <see cref="CodeBrixPlatformBitmapRenderSurfaceAdapter"/> (CpuRendering CPU, the default) or a
-    /// <see cref="CodeBrixPlatformGpuRenderSurfaceAdapter"/> (GpuRendering-OpenGL GPU) when
+    /// <see cref="CodeBrixPlatformGpuRenderSurfaceAdapter"/> (GPU) when
     /// <see cref="UseGpuRendering"/> was set first.
     /// </summary>
     public RenderSurfaceAdapterBase RenderSurfaceAdapter
@@ -126,14 +127,17 @@ public class GameSurfaceCanvas : SKXamlCanvas
     internal RenderSurfaceAdapterBase? CurrentRenderSurfaceAdapter => _adapter;
 
     /// <summary>
-    /// Opts this canvas into GpuRendering-OpenGL (GPU) rendering: the engine's scene is rasterised by the GPU
-    /// through an off-screen OpenGL/GLES context and read back for presentation, instead of being
-    /// rendered on the CPU (CpuRendering, the default). Set this before the first access to
-    /// <see cref="Host"/>: it decides which host/adapter pair is created, and that choice cannot
-    /// change afterwards. Letterboxing, resize behaviour, and input mapping are identical across
-    /// tiers. On a head without OpenGL support the adapter logs a warning and falls back to CPU
-    /// rendering automatically.
+    /// Opts this canvas into GPU rendering: the engine's scene is drawn on the graphics device the window
+    /// itself is drawn with, and shown without a detour over the CPU, instead of being rendered on the CPU
+    /// (CpuRendering, the default). Set this before the first access to <see cref="Host"/>: it decides which
+    /// host/adapter pair is created, and that choice cannot change afterwards. Letterboxing, resize
+    /// behaviour, and input mapping are identical across tiers.
     /// </summary>
+    /// <remarks>
+    /// A new frame is rendered when the window is painted, so there are never more of them than the window
+    /// shows, and none while it shows nothing. In a window that is drawn by the software renderer the
+    /// adapter logs a warning and renders on the CPU.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown when changed after the scene pipeline has been created (the tier cannot change once
     /// the engine is rendering).
@@ -330,7 +334,7 @@ public class GameSurfaceCanvas : SKXamlCanvas
             return null;
 
         var scale = XamlRoot?.RasterizationScale ?? 1.0;
-        var mapped = presenter.WindowToBuffer(new SKPoint((float)(canvasPoint.X * scale), (float)(canvasPoint.Y * scale)));
+        var mapped = presenter.WindowToBuffer(new GfxPoint((float)(canvasPoint.X * scale), (float)(canvasPoint.Y * scale)));
         return mapped is { } point ? new global::Windows.Foundation.Point(point.X, point.Y) : null;
     }
 
@@ -346,7 +350,7 @@ public class GameSurfaceCanvas : SKXamlCanvas
             return null;
 
         var scale = XamlRoot?.RasterizationScale ?? 1.0;
-        var mapped = presenter.BufferToWindow(new SKPoint((float)bufferPoint.X, (float)bufferPoint.Y));
+        var mapped = presenter.BufferToWindow(new GfxPoint((float)bufferPoint.X, (float)bufferPoint.Y));
         return mapped is { } point ? new global::Windows.Foundation.Point(point.X / scale, point.Y / scale) : null;
     }
 
@@ -360,12 +364,22 @@ public class GameSurfaceCanvas : SKXamlCanvas
     /// only decides how much of the backbuffer was re-rendered, not how much is presented.
     /// </remarks>
     /// <param name="image">The backbuffer image to present, or <c>null</c> to clear.</param>
-    internal void SetImage(SKImage? image)
+    internal void SetImage(GfxImage? image)
     {
         lock (_gate)
         {
             _currentImage = image;
+            _currentImageId++;
         }
+
+        RequestPaint();
+    }
+
+    /// <summary>
+    /// Repaints the canvas with the newest frame. Called on the UI thread.
+    /// </summary>
+    internal void RequestPaint()
+    {
 
         // Don't push live engine frames while the window is actively resizing; the resize itself
         // re-blits the most recent frame at the new size. This is re-enabled when the size settles.
@@ -373,53 +387,75 @@ public class GameSurfaceCanvas : SKXamlCanvas
             Invalidate();
     }
 
-    private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e)
+    /// <summary>
+    /// The image to draw for a CPU-rendered frame: a texture when the window is drawn on the GPU.
+    /// Called while the canvas is painted.
+    /// </summary>
+    internal GfxImage GetWindowImage(GfxImage frame, long frameId) => _windowTexture.For(GraphiteRecorder, frame, frameId);
+
+    /// <inheritdoc />
+    protected override void OnGraphiteContextGoingAway(GfxGpuContext context)
     {
-        var canvas = e.Surface.Canvas;
-        canvas.Clear(SKColors.Black);
+        _windowTexture.Dispose();
+        (_adapter as CodeBrixPlatformGpuRenderSurfaceAdapter)?.OnGraphicsContextGoingAway(context);
+        Invalidate();
+    }
+
+    /// <inheritdoc />
+    protected override void RenderOverride(GfxCanvas canvas, global::Windows.Foundation.Size area)
+    {
+        if (area.Width <= 0 || area.Height <= 0)
+            return;
 
         // Presenter mode: the presenter draws the game's latest CPU frame and the scene-host
-        // path below stays untouched.
+        // path below stays untouched. It works in physical pixels, so that a pixel-perfect scale is
+        // a whole number of the display's own pixels; this canvas has layout units.
         if (_presenter is { } presenter)
         {
-            presenter.DrawCurrentFrame(canvas, e.Info.Width, e.Info.Height);
+            canvas.Clear(GfxColors.Black);
+
+            var scale = (float)(XamlRoot?.RasterizationScale ?? 1.0);
+            int restore = canvas.Save();
+
+            try
+            {
+                canvas.Scale(1f / scale);
+                presenter.DrawCurrentFrame(canvas, MathF.Round((float)area.Width * scale), MathF.Round((float)area.Height * scale));
+            }
+            finally
+            {
+                canvas.RestoreToCount(restore);
+            }
+
             return;
         }
 
-        SKImage? image;
+        if (_adapter is CodeBrixPlatformGpuRenderSurfaceAdapter gpuAdapter)
+        {
+            gpuAdapter.Paint(canvas, GraphiteContext);
+            return;
+        }
+
+        GfxImage? image;
+        long imageId;
         lock (_gate)
         {
             image = _currentImage;
+            imageId = _currentImageId;
         }
 
-        if (image is null || _adapter is not { } adapter)
+        if (image is null || _adapter is not { } adapter || adapter.Width <= 0 || adapter.Height <= 0)
+        {
+            canvas.Clear(GfxColors.Black);
             return;
-
-        int adapterWidth = adapter.Width;
-        int adapterHeight = adapter.Height;
-
-        if (e.Info.Width <= 0 || e.Info.Height <= 0 || adapterWidth <= 0 || adapterHeight <= 0)
-            return;
+        }
 
         // The engine owns the aspect-fit: the adapter's presentation transform is the same one that
         // normalizes pointer input, so what is drawn and what is clicked can never disagree. It is
-        // expressed in this control's own pixels (its layout size, which is what pointer events
-        // report), while the Skia surface is in physical pixels — larger on a scaled display — so
-        // map the one onto the other first.
-        int restoreTo = canvas.Save();
-
-        try
-        {
-            canvas.Scale(e.Info.Width / (float)adapterWidth, e.Info.Height / (float)adapterHeight);
-
-            // Draws the complete image into the letterboxed destination rectangle and clears the
-            // margins, honouring EngineConfiguration.RenderScalingFilter.
-            adapter.DrawImage(canvas, image, SKColors.Black);
-        }
-        finally
-        {
-            canvas.RestoreToCount(restoreTo);
-        }
+        // expressed in layout units, which is what this canvas has and what pointer events report.
+        // It draws the complete image into the letterboxed destination rectangle and clears the
+        // margins, honouring EngineConfiguration.RenderScalingFilter.
+        adapter.DrawImage(canvas, GetWindowImage(image, imageId), GfxColors.Black);
     }
 }
 

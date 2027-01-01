@@ -3,7 +3,7 @@ using System.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -28,16 +28,16 @@ public class DirectSceneLayerDarknessOverlayTests
         overlay.AddRevealSource(centerWorldPx: new PointF(32f, 32f), radiusWorldPx: 12f);
 
         //Act
-        backbuffer.Canvas.Clear(SKColors.White);
+        backbuffer.Canvas.Clear(GfxColors.White);
         overlay.Draw(backbuffer, new RectangleF(0f, 0f, 64f, 64f));
 
         //Assert
         using var snapshot = backbuffer.Snapshot();
-        using var result = SKBitmap.FromImage(snapshot);
+        using var result = GfxBitmap.FromImage(snapshot);
         var center = result.GetPixel(32, 32);
         var corner = result.GetPixel(0, 0);
 
-        center.Should().Be(SKColors.White);
+        center.Should().Be(GfxColors.White);
         (center.Red > corner.Red).Should().BeTrue();
     }
 

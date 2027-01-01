@@ -5,7 +5,7 @@
     <AssemblyName>CodeBrix.Platform.GameEngine.GeneratedMusic</AssemblyName>
     <RootNamespace>CodeBrix.Platform.GameEngine.GeneratedMusic</RootNamespace>
     <!-- NRT enabled to match every other project in this repo (the engine core, the host, the
-         SDL2 package and the Kenney asset package). See AGENT-README.txt. -->
+         other add-ons). See AGENT-README.txt. -->
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
@@ -94,18 +94,18 @@
     package. Every engine build restamps its version, so a local source could shadow nuget.org and
     this package would be built against an engine version that was never published.
 
-    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true), the same switch the SDL2 and
-    Kenney asset packages have: it swaps the PackageReference for a ProjectReference so a local build
-    compiles this project against THIS repo's engine source. The default is false: a normal build
-    uses the published engine pinned below (this project was handed over from local mode once the
-    engine carrying the streaming-music seam was published). Local mode can never be packed (the
-    guard below) and forces GeneratePackageOnBuild off.
+    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true), the same switch the Kenney asset
+    package has: it swaps the PackageReference for a ProjectReference so a local build compiles this
+    project against THIS repo's engine source. Local mode can never be packed (the guard below) and
+    forces GeneratePackageOnBuild off. The default is true for now, because no engine package
+    with the CodeBrix.GraphicsCore API is published yet. Once it is, set the default to false and the
+    version below to that package: this project cannot be packed before that.
 
     The guard runs before GenerateNuspec, not only before Pack, so a refused pack leaves no
     engine-less .nupkg behind in the output folder.
   -->
   <PropertyGroup>
-    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">false</UseLocalEngineProject>
+    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">true</UseLocalEngineProject>
     <GeneratePackageOnBuild Condition="'$(UseLocalEngineProject)' == 'true'">false</GeneratePackageOnBuild>
   </PropertyGroup>
 

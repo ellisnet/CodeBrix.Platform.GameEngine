@@ -11,29 +11,81 @@
         <vm:MainViewModel />
     </Page.DataContext>
 
-    <Grid Background="Black">
+    <Grid Background="#FF181C24">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
+            <ColumnDefinition Width="230" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0" Padding="12" Spacing="8" Background="#FF222222">
-            <TextBlock Text="Slider Puzzle" FontSize="18" Foreground="White" />
+        <!-- The panel is dark in the light theme too, so its controls always use the dark theme. -->
+        <ScrollViewer Grid.Column="0" Background="#FF222222" VerticalScrollBarVisibility="Auto" RequestedTheme="Dark">
+            <StackPanel x:Name="Toolbar" Padding="12" Spacing="8">
+                <TextBlock Text="Slider Puzzle" FontSize="18" Foreground="White" />
 
-            <TextBlock Text="Columns" Foreground="White" />
-            <TextBox Text="{Binding ColumnsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="ColumnsBox"
+                              Grid.Column="0"
+                              Header="Columns"
+                              HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding BoardSizes}"
+                              SelectedIndex="{Binding ColumnsIndex, Mode=TwoWay}" />
+                    <ComboBox x:Name="RowsBox"
+                              Grid.Column="1"
+                              Header="Rows"
+                              HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding BoardSizes}"
+                              SelectedIndex="{Binding RowsIndex, Mode=TwoWay}" />
+                </Grid>
 
-            <TextBlock Text="Rows" Foreground="White" />
-            <TextBox Text="{Binding RowsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Content="New Puzzle" HorizontalAlignment="Stretch" Command="{Binding NewPuzzleCommand}" />
+                <Button Content="Shuffle" HorizontalAlignment="Stretch" Command="{Binding ShuffleCommand}" />
+                <CheckBox Content="Show grid lines" Foreground="White" IsChecked="{Binding ShowGridLines, Mode=TwoWay}" />
 
-            <Button Content="New Puzzle" HorizontalAlignment="Stretch" Command="{Binding NewPuzzleCommand}" />
-            <Button Content="Shuffle" HorizontalAlignment="Stretch" Command="{Binding ShuffleCommand}" />
-            <CheckBox Content="Show grid lines" Foreground="White" IsChecked="{Binding ShowGridLines, Mode=TwoWay}" />
+                <TextBlock Text="{Binding PhaseText}" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding CorrectText}" Foreground="White" />
+                    <TextBlock Text="{Binding MovesText}" Foreground="White" />
+                    <TextBlock Text="{Binding TimeText}" Foreground="White" />
+                    <TextBlock Text="{Binding BestTimeText}" Foreground="White" />
+                </StackPanel>
 
-            <TextBlock Text="{Binding CoordinateText}" Foreground="White" Margin="0,8,0,0" />
-            <TextBlock Text="{Binding InfoText}" Foreground="White" FontSize="11" />
-        </StackPanel>
+                <Button Content="Open Picture..." HorizontalAlignment="Stretch" Command="{Binding OpenPictureCommand}" />
+                <Button Content="Sample Picture" HorizontalAlignment="Stretch" Command="{Binding SamplePictureCommand}" />
+                <Button Content="Save Puzzle..." HorizontalAlignment="Stretch" Command="{Binding SavePuzzleCommand}" />
+                <Button Content="Load Puzzle..." HorizontalAlignment="Stretch" Command="{Binding LoadPuzzleCommand}" />
+                <Button Content="Best Times" HorizontalAlignment="Stretch" Command="{Binding BestTimesCommand}" />
+
+                <TextBlock Text="Click a piece beside the open square, or press the arrow keys. Hold Shift to see where each piece belongs (column, row)."
+                           Foreground="#CCFFFFFF"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Text="{Binding CoordinateText}" Foreground="#CCFFFFFF" FontSize="12" />
+                <TextBlock Text="{Binding InfoText}" Foreground="#CCFFFFFF" FontSize="11" />
+            </StackPanel>
+        </ScrollViewer>
 
         <game:GameSurfaceCanvas x:Name="GameCanvas" Grid.Column="1" />
+
+        <!-- The message lets the pointer through to the board below it. -->
+        <Border Grid.Column="1"
+                Background="#E6222222"
+                CornerRadius="8"
+                Padding="24,14"
+                Margin="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                IsHitTestVisible="False"
+                Visibility="{Binding SolvedVisibility}">
+            <TextBlock Text="{Binding SolvedText}"
+                       Foreground="White"
+                       FontSize="20"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap" />
+        </Border>
     </Grid>
 </Page>

@@ -1,6 +1,7 @@
 using System.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
+using CodeBrix.Platform.GameEngine.Navigation;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using System;
 using System.Collections.Generic;
@@ -66,18 +67,18 @@ public struct Frame
     }
 
     /// <summary>
-    /// Gets the SkiaSharp bitmap for this frame at the specified tile coordinates.
+    /// Gets the bitmap for this frame at the specified tile coordinates.
     /// Returns <see langword="null"/> if the tilesheet is not available.
     /// </summary>
     /// <returns>The frame bitmap, or <see langword="null"/>.</returns>
-    public readonly SKBitmap? SkBitmap => Tilesheet?.GetBitmap(RegionName, XTile, YTile);
+    public readonly GfxBitmap? GfxBitmap => Tilesheet?.GetBitmap(RegionName, XTile, YTile);
 
     /// <summary>
-    /// Gets the SkiaSharp image for this frame at the specified tile coordinates.
+    /// Gets the image for this frame at the specified tile coordinates.
     /// Returns <see langword="null"/> if the tilesheet is not available.
     /// </summary>
     /// <returns>The frame image, or <see langword="null"/>.</returns>
-    public readonly SKImage? SkImage => Tilesheet?.GetImage(RegionName, XTile, YTile);
+    public readonly GfxImage? GfxImage => Tilesheet?.GetImage(RegionName, XTile, YTile);
 
     /// <summary>
     /// Gets the base tile size (without overhang) from the tilesheet.
@@ -100,6 +101,8 @@ public struct Frame
     /// authoritative per-frame metadata owned by <see cref="TilesheetRegion"/> and its cache.
     /// Assigning a value always records an explicit override, even when the value equals the
     /// region default.
+    /// The values are pixels of the picture, not of the screen: a tile drawn larger or smaller than the
+    /// frame uses insets that are larger or smaller in the same proportion.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown by the setter when the frame's tilesheet region cannot be resolved.
@@ -176,6 +179,37 @@ public struct Frame
             region.SetFrameCollisionType(XTile, YTile, value);
         }
     }
+
+    /// <summary>
+    /// Gets or sets how units may move over tiles that show this frame. Values that are not set are
+    /// inherited from the region; <see langword="null"/> inherits all of them.
+    /// </summary>
+    /// <remarks>
+    /// The settings belong to the frame in its tilesheet and are the same for all tiles that show it. They
+    /// are saved in the tilesheet's definition file.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when setting a value while the tilesheet region of this frame cannot be found.
+    /// </exception>
+    public NavigationSettings? Navigation
+    {
+        readonly get => Tilesheet?.GetRegion(RegionName)?.GetFrameNavigationOverride(XTile, YTile);
+        set
+        {
+            var region = Tilesheet?.GetRegion(RegionName)
+                ?? throw new InvalidOperationException(
+                    $"Tilesheet region '{RegionName}' could not be resolved for this frame.");
+
+            region.SetFrameNavigation(XTile, YTile, value);
+        }
+    }
+
+    /// <summary>
+    /// Gets the navigation settings of this frame together with those it inherits from its region.
+    /// </summary>
+    public readonly NavigationSettings EffectiveNavigation =>
+        Tilesheet?.GetRegion(RegionName)?.GetFrameNavigation(XTile, YTile)
+            ?? NavigationSettings.Resolve(null, null, null);
 
     /// <summary>
     /// Gets a value indicating whether this frame carries an explicit collision type rather than

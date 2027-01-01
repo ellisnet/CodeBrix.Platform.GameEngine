@@ -35,7 +35,7 @@ public class MouseEventPollerTests : IDisposable
     }
 
     [Fact]
-    public void PollForEvents_emits_again_when_a_persistent_delta_changes()
+    public void PollForEvents_reports_every_turn_of_the_wheel_also_when_two_are_equal()
     {
         //Arrange
         var adapter = new FakeMouseAdapter();
@@ -46,12 +46,13 @@ public class MouseEventPollerTests : IDisposable
         //Act
         adapter.ScrollDelta = 120;
         MouseEventPoller.Instance.PollForEvents(100);
-        MouseEventPoller.Instance.PollForEvents(101); // same persistent delta: no second event
+        adapter.ScrollDelta = 120; // a second turn of the same size
+        MouseEventPoller.Instance.PollForEvents(101);
         adapter.ScrollDelta = -120;
         MouseEventPoller.Instance.PollForEvents(102);
 
         //Assert
-        deltas.Should().Equal(120, -120);
+        deltas.Should().Equal(120, 120, -120);
     }
 
     [Fact]

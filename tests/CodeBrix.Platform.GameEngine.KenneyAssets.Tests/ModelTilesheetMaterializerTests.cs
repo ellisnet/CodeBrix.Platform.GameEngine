@@ -7,7 +7,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -61,8 +61,8 @@ public class ModelTilesheetMaterializerTests : IDisposable
 
         //Assert
         sheet.Name.Should().Be("model-static");
-        sheet.SkBitmap.Width.Should().Be(32);
-        sheet.SkBitmap.Height.Should().Be(128);
+        sheet.GfxBitmap.Width.Should().Be(32);
+        sheet.GfxBitmap.Height.Should().Be(128);
         rest.Should().NotBeNull();
         rest!.Columns.Should().Be(1);
         rest.Rows.Should().Be(4);
@@ -93,8 +93,8 @@ public class ModelTilesheetMaterializerTests : IDisposable
         walk.Rows.Should().Be(2);
         walk.TileSize.Should().Be(new Size(24, 24));
         sheet.GetRegion(ModelRenderOptions.RestPoseRegionName).Should().NotBeNull();
-        sheet.SkBitmap.Width.Should().Be(96);
-        sheet.SkBitmap.Height.Should().Be(96);
+        sheet.GfxBitmap.Width.Should().Be(96);
+        sheet.GfxBitmap.Height.Should().Be(96);
     }
 
     [Fact]
@@ -118,11 +118,11 @@ public class ModelTilesheetMaterializerTests : IDisposable
 
         //Assert
         first.TileSize.Should().Be(new Size(24, 24));
-        first.SkBitmap.Should().NotBeNull();
-        first.SkBitmap!.Width.Should().Be(24);
-        first.SkBitmap.Height.Should().Be(24);
-        last.SkBitmap.Should().NotBeNull();
-        last.SkBitmap!.Width.Should().Be(24);
+        first.GfxBitmap.Should().NotBeNull();
+        first.GfxBitmap!.Width.Should().Be(24);
+        first.GfxBitmap.Height.Should().Be(24);
+        last.GfxBitmap.Should().NotBeNull();
+        last.GfxBitmap!.Width.Should().Be(24);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class ModelTilesheetMaterializerTests : IDisposable
             {
                 for (int column = 0; column < region.Columns; column++)
                 {
-                    using SKBitmap? cell = sheet[regionName, column, row].SkBitmap;
+                    using GfxBitmap? cell = sheet[regionName, column, row].GfxBitmap;
                     cell.Should().NotBeNull();
                     TestGltfModels.Measure(cell!).Coverage.Should().BeGreaterThan(0.05d);
                 }
@@ -176,7 +176,7 @@ public class ModelTilesheetMaterializerTests : IDisposable
 
         //Assert - the second call must not re-register, which would dispose the first sheet
         second.Should().BeSameAs(first);
-        first.SkBitmap.IsNull.Should().BeFalse();
+        first.GfxBitmap.IsNull.Should().BeFalse();
         TilesheetRegistry.Instance.Names.Count(name => name == "model-idempotent").Should().Be(1);
     }
 
@@ -199,8 +199,8 @@ public class ModelTilesheetMaterializerTests : IDisposable
 
         //Assert
         variant.Should().NotBeSameAs(standard);
-        standard.SkBitmap.Height.Should().Be(32);
-        variant.SkBitmap.Height.Should().Be(16);
+        standard.GfxBitmap.Height.Should().Be(32);
+        variant.GfxBitmap.Height.Should().Be(16);
         TilesheetRegistry.Instance.TryGet(StaticKey, out _).Should().BeTrue();
         TilesheetRegistry.Instance.TryGet("brick-front-only", out _).Should().BeTrue();
     }
@@ -215,8 +215,8 @@ public class ModelTilesheetMaterializerTests : IDisposable
         Tilesheet sheet = _materializer.Materialize(entry, "model-defaults");
 
         //Assert - eight directions of the rest pose at 128 pixels a cell
-        sheet.SkBitmap.Width.Should().Be(128);
-        sheet.SkBitmap.Height.Should().Be(1024);
+        sheet.GfxBitmap.Width.Should().Be(128);
+        sheet.GfxBitmap.Height.Should().Be(1024);
         sheet[ModelRenderOptions.RestPoseRegionName].Rows.Should().Be(8);
     }
 

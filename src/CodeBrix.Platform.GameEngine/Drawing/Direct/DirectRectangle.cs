@@ -4,9 +4,9 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using CodeBrix.Platform.GameEngine.Timers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -41,7 +41,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// </list>
 /// </para>
 /// <para>
-/// Performance characteristics: DirectRectangle caches <see cref="SKPaint"/> instances and rebuilds them
+/// Performance characteristics: DirectRectangle caches <see cref="GfxPaint"/> instances and rebuilds them
 /// only when properties change, minimizing GC pressure and native interop overhead. Stroke alignment and
 /// dash patterns are computed per-frame but use efficient math operations.
 /// </para>
@@ -50,7 +50,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// marks the affected screen regions as dirty to trigger rerendering on the next frame.
 /// </para>
 /// <para>
-/// Thread safety: This class is not thread-safe. All operations should be performed on the UI thread.
+/// Thread safety: This class is not thread-safe. It is drawn on the engine thread; change it there too, through Engine.EngineDispatcher from any other thread.
 /// </para>
 /// </remarks>
 /// <example>
@@ -66,7 +66,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// // Soft glow using blend mode
 /// var glow = new DirectRectangle(Color.FromArgb(64, 255, 200, 0), renderSurfaceHost, view, screenBounds2)
 ///     .SetFilled(true)
-///     .SetBlendMode(SKBlendMode.Screen);
+///     .SetBlendMode(GfxBlendMode.Screen);
 ///
 /// // Pulsing alert border
 /// glow.PulseBorder(Color.FromArgb(255, 255, 64, 64), Color.FromArgb(80, 255, 0, 0), 1.2f);
@@ -74,38 +74,39 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// </example>
 public class DirectRectangle : DirectDrawingMovableBase
 {
-    private readonly SKPaint _fillPaint;        // cached fill
-    private readonly SKPaint _strokePaint;      // cached stroke
-    private readonly SKPaint _imagePaint = new()   // cached paint for image fills
+    private readonly GfxPaint _fillPaint;        // cached fill
+    private readonly GfxPaint _strokePaint;      // cached stroke
+    private readonly GfxPaint _imagePaint = new()   // cached paint for image fills
     {
         IsAntialias = true,
-        BlendMode = SKBlendMode.SrcOver
+        BlendMode = GfxBlendMode.SrcOver
     };
 
-    private SKColor? _borderColor;              // optional distinct border color
-    private SKShader? _fillShader;              // optional fill shader
-    private SKImage? _fillImage;                // backing image for _fillShader (SkiaSharp 4 sampling)
-    private SKImage? _imageFillImage;           // caller-owned image fill source
-    private SKBitmap? _imageFillBitmap;         // caller-owned bitmap fill source
+    private GfxColor? _borderColor;              // optional distinct border color
+    private GfxShader? _fillShader;              // optional fill shader
+    private GfxImage? _fillImage;                // backing image for _fillShader (sampling is baked in)
+    private GfxImage? _imageFillImage;           // caller-owned image fill source
+    private GfxBitmap? _imageFillBitmap;         // caller-owned bitmap fill source
     private ImageFillMode _imageFillMode = ImageFillMode.Stretch;
     private ImageFilterQuality _imageFilterQuality = ImageFilterQuality.Medium;
     private float _imageScale = 1f;
-    private SKPoint _imageOffsetPx;
+    private GfxPoint _imageOffsetPx;
     private bool _resourcesDisposed;            // guards the one-time paint/shader teardown
 
     private bool _isFilled;
     private float _cornerRadius;
     private float[]? _dashPattern;
     private StrokeAlign _strokeAlign = StrokeAlign.Center;
+    private float _strokeWidth = 1f; // of _strokePaint, which has to ask the drawing library for it
     private bool _needsRebuildPaints = true; // mark when properties change
 
     // --- Pulse settings ---
     private bool _pulseFillEnabled;
-    private SKColor _pulseFillFrom, _pulseFillTo;
+    private GfxColor _pulseFillFrom, _pulseFillTo;
     private float _pulseFillPeriodSec = 1f;
 
     private bool _pulseBorderEnabled;
-    private SKColor _pulseBorderFrom, _pulseBorderTo;
+    private GfxColor _pulseBorderFrom, _pulseBorderTo;
     private float _pulseBorderPeriodSec = 1f;
 
     private enum PulseWave { Sine, Triangle }
@@ -127,10 +128,17 @@ public class DirectRectangle : DirectDrawingMovableBase
         : base(renderSurfaceHost, mode, sceneLayer, view, screenBounds, worldBounds, nickname)
     {
         // initialize with defaults; actual paints built lazily
-        _fillPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
-        _strokePaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
+        _fillPaint = new GfxPaint { IsAntialias = true, Style = GfxPaintStyle.Fill };
+        _strokePaint = new GfxPaint
+        {
+            IsAntialias = true,
+            Style = GfxPaintStyle.Stroke,
+            StrokeWidth = _strokeWidth,
+            StrokeJoin = GfxStrokeJoin.Round,
+            StrokeCap = GfxStrokeCap.Round,
+        };
         SetColor(color);                 // sets base color and marks rebuild
-        SetBlendMode(SKBlendMode.SrcOver);
+        SetBlendMode(GfxBlendMode.SrcOver);
         SetFilled(false);
     }
 
@@ -207,11 +215,12 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle SetColor(Color color)
     {
         // store as stroke/ fill base via rebuild
-        var sk = color.ToSKColor();
+        var sk = color.ToGfxColor();
         // Set on one paint; rebuild will propagate
         _fillPaint.Color = sk;
         _strokePaint.Color = sk;
         _needsRebuildPaints = true;
+        ForceRefresh();
         return this;
     }
 
@@ -239,8 +248,9 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// </remarks>
     public DirectRectangle SetBorderColor(Color color)
     {
-        _borderColor = color.ToSKColor();
+        _borderColor = color.ToGfxColor();
         _needsRebuildPaints = true;
+        ForceRefresh();
         return this;
     }
 
@@ -267,12 +277,13 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle SetAlpha(int alpha)
     {
         var c = _fillPaint.Color;
-        var withA = new SKColor(c.Red, c.Green, c.Blue, (byte)alpha);
+        var withA = new GfxColor(c.Red, c.Green, c.Blue, (byte)alpha);
         _fillPaint.Color = withA;
         // Only change stroke when it's not using a distinct border color
         if (_borderColor is null)
             _strokePaint.Color = withA;
         _needsRebuildPaints = true;
+        ForceRefresh();
         return this;
     }
 
@@ -300,6 +311,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     {
         _isFilled = isFilled;
         _needsRebuildPaints = true;
+        ForceRefresh();
         return this;
     }
 
@@ -324,8 +336,10 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// </remarks>
     public DirectRectangle SetStrokeWidth(float width)
     {
+        _strokeWidth = width;
         _strokePaint.StrokeWidth = width;
         _needsRebuildPaints = true;
+        ForceRefresh();
         return this;
     }
 
@@ -356,6 +370,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle SetCornerRadius(float radius)
     {
         _cornerRadius = radius;
+        ForceRefresh();
         return this;
     }
 
@@ -386,6 +401,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     {
         _dashPattern = new[] { dashLength, gapLength };
         // path effect is applied on draw; no rebuild needed
+        ForceRefresh();
         return this;
     }
 
@@ -406,13 +422,14 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle ClearDashPattern()
     {
         _dashPattern = null;
+        ForceRefresh();
         return this;
     }
 
     /// <summary>
     /// Sets the blend mode used when rendering this rectangle onto the canvas.
     /// </summary>
-    /// <param name="mode">The blend mode to apply. See <see cref="SKBlendMode"/> for available options.</param>
+    /// <param name="mode">The blend mode to apply. See <see cref="GfxBlendMode"/> for available options.</param>
     /// <returns>This <see cref="DirectRectangle"/> instance for method chaining.</returns>
     /// <remarks>
     /// <para>
@@ -420,10 +437,10 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// pixels on the render surface. For example:
     /// </para>
     /// <list type="bullet">
-    ///   <item><term><see cref="SKBlendMode.SrcOver"/></term> – Default; draws over existing content with transparency.</item>
-    ///   <item><term><see cref="SKBlendMode.Screen"/></term> – Brightens overlapping areas; useful for glow effects.</item>
-    ///   <item><term><see cref="SKBlendMode.Multiply"/></term> – Darkens overlapping colors; good for shading overlays.</item>
-    ///   <item><term><see cref="SKBlendMode.Plus"/></term> – Additive blending; great for light or energy effects.</item>
+    ///   <item><term><see cref="GfxBlendMode.SrcOver"/></term> – Default; draws over existing content with transparency.</item>
+    ///   <item><term><see cref="GfxBlendMode.Screen"/></term> – Brightens overlapping areas; useful for glow effects.</item>
+    ///   <item><term><see cref="GfxBlendMode.Multiply"/></term> – Darkens overlapping colors; good for shading overlays.</item>
+    ///   <item><term><see cref="GfxBlendMode.Plus"/></term> – Additive blending; great for light or energy effects.</item>
     /// </list>
     /// <para>
     /// This mode applies to the fill, stroke and image-fill paints. Changing it affects how
@@ -434,13 +451,14 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// next render pass if the rectangle is already dirty from other property changes.
     /// </para>
     /// </remarks>
-    public DirectRectangle SetBlendMode(SKBlendMode mode)
+    public DirectRectangle SetBlendMode(GfxBlendMode mode)
     {
         // apply to both paints
         _fillPaint.BlendMode = mode;
         _strokePaint.BlendMode = mode;
         _imagePaint.BlendMode = mode;
         // no rebuild needed
+        ForceRefresh();
         return this;
     }
 
@@ -480,6 +498,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle SetStrokeAlign(StrokeAlign align)
     {
         _strokeAlign = align;
+        ForceRefresh();
         return this;
     }
 
@@ -516,8 +535,8 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle PulseFill(Color from, Color to, float periodSec, bool enabled = true, bool triangle = false)
     {
         _pulseFillEnabled = enabled;
-        _pulseFillFrom = from.ToSKColor();
-        _pulseFillTo = to.ToSKColor();
+        _pulseFillFrom = from.ToGfxColor();
+        _pulseFillTo = to.ToGfxColor();
         _pulseFillPeriodSec = MathF.Max(0.0001f, periodSec);
         _pulseFillWave = triangle ? PulseWave.Triangle : PulseWave.Sine;
         return this;
@@ -556,21 +575,22 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle PulseBorder(Color from, Color to, float periodSec, bool enabled = true, bool triangle = false)
     {
         _pulseBorderEnabled = enabled;
-        _pulseBorderFrom = from.ToSKColor();
-        _pulseBorderTo = to.ToSKColor();
+        _pulseBorderFrom = from.ToGfxColor();
+        _pulseBorderTo = to.ToGfxColor();
         _pulseBorderPeriodSec = MathF.Max(0.0001f, periodSec);
         _pulseBorderWave = triangle ? PulseWave.Triangle : PulseWave.Sine;
         return this;
     }
 
     /// <summary>
-    /// Stops all active color pulsing animations (fill and border), reverting to static colors.
+    /// Stops all active color pulsing animations (fill and border).
     /// </summary>
     /// <returns>This <see cref="DirectRectangle"/> instance for method chaining.</returns>
     /// <remarks>
     /// <para>
-    /// After calling this method, the rectangle's fill and border colors are restored to the values
-    /// set by <see cref="SetColor"/> and <see cref="SetBorderColor"/>. The pulse animation state
+    /// The fill keeps the color it has at this moment; call <see cref="SetColor"/> afterwards for a certain
+    /// one. The border returns to the color set by <see cref="SetBorderColor"/>, or to that of the fill when
+    /// none was set. The pulse animation state
     /// (period, wave type, colors) is preserved but disabled, so you can re-enable it later by
     /// calling <see cref="PulseFill"/> or <see cref="PulseBorder"/> again.
     /// </para>
@@ -581,7 +601,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     public DirectRectangle StopPulses()
     {
         _pulseFillEnabled = _pulseBorderEnabled = false;
-        RebuildPaints();   // restore fill/border to SetColor/SetBorderColor values
+        RebuildPaints();   // restore the border color; the fill keeps its present one
         ForceRefresh();
         return this;
     }
@@ -627,11 +647,11 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// To remove the pattern and return to solid color fill, call <see cref="ClearFillPattern"/>.
     /// </para>
     /// </remarks>
-    public DirectRectangle SetFillPattern(SKBitmap bitmap,
-                                          SKShaderTileMode tileX = SKShaderTileMode.Repeat,
-                                          SKShaderTileMode tileY = SKShaderTileMode.Repeat,
+    public DirectRectangle SetFillPattern(GfxBitmap bitmap,
+                                          GfxShaderTileMode tileX = GfxShaderTileMode.Repeat,
+                                          GfxShaderTileMode tileY = GfxShaderTileMode.Repeat,
                                           float scale = 1f,
-                                          SKPoint? offsetPx = null,
+                                          GfxPoint? offsetPx = null,
                                           ImageFilterQuality filterQuality = ImageFilterQuality.None)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
@@ -639,14 +659,14 @@ public class DirectRectangle : DirectDrawingMovableBase
         if (!float.IsFinite(scale) || scale <= 0f)
             throw new ArgumentOutOfRangeException(nameof(scale), "Pattern scale must be finite and greater than zero.");
 
-        var m = SKMatrix.CreateScale(scale, scale);
+        var m = GfxMatrix.CreateScale(scale, scale);
         if (offsetPx is { } o)
-            m = m.PostConcat(SKMatrix.CreateTranslation(o.X, o.Y));
+            m = m.PostConcat(GfxMatrix.CreateTranslation(o.X, o.Y));
 
-        // SkiaSharp 4 removed SKPaint.FilterQuality; shader sampling is baked into the
-        // shader via SKImage.ToShader(SKSamplingOptions). Back the shader with an SKImage.
-        SKImage newImage = SKImage.FromBitmap(bitmap);
-        SKShader newShader = newImage.ToShader(tileX, tileY, filterQuality.ToSamplingOptions(), m);
+        // Paints have no filter quality; shader sampling is baked into the
+        // shader via GfxImage.ToShader(GfxSamplingOptions). Back the shader with an GfxImage.
+        GfxImage newImage = GfxImage.FromBitmap(bitmap);
+        GfxShader newShader = newImage.ToShader(tileX, tileY, filterQuality.ToSamplingOptions(), m);
 
         _fillPaint.Shader = null;
         _fillShader?.Dispose();
@@ -687,10 +707,10 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// automatically enables filled mode. Call <see cref="ClearFillImage"/> to return
     /// to the configured solid-color fill.
     /// </remarks>
-    public DirectRectangle SetFillImage(SKBitmap bitmap,
+    public DirectRectangle SetFillImage(GfxBitmap bitmap,
                                         ImageFillMode mode = ImageFillMode.Stretch,
                                         float scale = 1f,
-                                        SKPoint? offsetPx = null,
+                                        GfxPoint? offsetPx = null,
                                         ImageFilterQuality filterQuality = ImageFilterQuality.Medium)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
@@ -727,10 +747,10 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// automatically enables filled mode. Call <see cref="ClearFillImage"/> to return
     /// to the configured solid-color fill.
     /// </remarks>
-    public DirectRectangle SetFillImage(SKImage image,
+    public DirectRectangle SetFillImage(GfxImage image,
                                         ImageFillMode mode = ImageFillMode.Stretch,
                                         float scale = 1f,
-                                        SKPoint? offsetPx = null,
+                                        GfxPoint? offsetPx = null,
                                         ImageFilterQuality filterQuality = ImageFilterQuality.Medium)
     {
         ArgumentNullException.ThrowIfNull(image);
@@ -860,6 +880,33 @@ public class DirectRectangle : DirectDrawingMovableBase
         base.Update(tick);
     }
 
+    private bool WillDrawStroke => !_isFilled || _borderColor.HasValue || _strokeWidth > 0.01f;
+
+    //CodeBrix (not from Gondwana)
+    /// <inheritdoc />
+    /// <remarks>The paint is still missing while the base constructor runs.</remarks>
+    internal override bool PaintsOutsideBounds => _strokePaint is not null && WillDrawStroke;
+
+    //CodeBrix (not from Gondwana)
+    /// <summary>
+    /// Adds the part of the border that lies outside the rectangle: half its width when it is centred on
+    /// the edge, all of it when it is aligned outside. One pixel more covers a border of width 0, which is
+    /// drawn one pixel wide, and the rounding to whole pixels.
+    /// </summary>
+    /// <param name="destRectScreen">The destination rectangle, in screen pixels.</param>
+    /// <returns>The rectangle with its border.</returns>
+    internal override RectangleF GetPaintedBounds(RectangleF destRectScreen)
+    {
+        float outside = _strokeAlign switch
+        {
+            StrokeAlign.Inside => 0f,
+            StrokeAlign.Outside => _strokeWidth,
+            _ => _strokeWidth * 0.5f,
+        };
+
+        return RectangleF.Inflate(destRectScreen, outside + 1f, outside + 1f);
+    }
+
     /// <summary>
     /// Renders the rectangle to the backbuffer with all configured properties and effects applied.
     /// </summary>
@@ -878,7 +925,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// </list>
     /// </para>
     /// <para>
-    /// The stroke is rendered using <see cref="SKBlendMode.Src"/> (source replace) mode with full opacity
+    /// The stroke is rendered using <see cref="GfxBlendMode.Src"/> (source replace) mode with full opacity
     /// to ensure crisp borders without color blending artifacts, regardless of the configured blend mode.
     /// This is restored after the stroke is drawn.
     /// </para>
@@ -894,11 +941,11 @@ public class DirectRectangle : DirectDrawingMovableBase
         if (_needsRebuildPaints)
             RebuildPaints();
 
-        var fillRect = destRectScreen.ToSKRect();
+        var fillRect = destRectScreen.ToGfxRect();
         var strokeRect = fillRect;
 
-        bool willDrawStroke = !_isFilled || _borderColor.HasValue || _strokePaint.StrokeWidth > 0.01f;
-        float half = _strokePaint.StrokeWidth * 0.5f;
+        bool willDrawStroke = WillDrawStroke;
+        float half = _strokeWidth * 0.5f;
 
         // 1) APPLY STROKE ALIGNMENT (use HALF the width; path is centered)
         if (willDrawStroke && _strokeAlign != StrokeAlign.Center)
@@ -927,7 +974,7 @@ public class DirectRectangle : DirectDrawingMovableBase
 
         // 2) Dash for stroke only
         _strokePaint.PathEffect = _dashPattern is { Length: > 0 }
-            ? SKPathEffect.CreateDash(_dashPattern, 0)
+            ? GfxPathEffect.CreateDash(_dashPattern, 0)
             : null;
 
         // 3) Draw fill (unmodified rect)
@@ -955,7 +1002,7 @@ public class DirectRectangle : DirectDrawingMovableBase
             var prevAA = _strokePaint.IsAntialias;
 
             _strokePaint.IsAntialias = false;
-            _strokePaint.BlendMode = SKBlendMode.Src;
+            _strokePaint.BlendMode = GfxBlendMode.Src;
 
             // If pulsing, keep color from Update(),
             // else use base border color (or previous).
@@ -972,8 +1019,6 @@ public class DirectRectangle : DirectDrawingMovableBase
             _strokePaint.IsAntialias = prevAA;
             _strokePaint.BlendMode = prevBlend;
             _strokePaint.Color = prevColor;
-            _strokePaint.StrokeJoin = SKStrokeJoin.Round;
-            _strokePaint.StrokeCap = SKStrokeCap.Round;
         }
     }
 
@@ -1012,11 +1057,11 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// <param name="scale">The uniform scale applied in <see cref="ImageFillMode.Repeat"/> mode.</param>
     /// <param name="offsetPx">The repeat-pattern offset relative to the rectangle's upper-left corner.</param>
     /// <param name="filterQuality">The sampling quality used when the source is scaled.</param>
-    private void SetFillImageCore(SKImage? image,
-                                  SKBitmap? bitmap,
+    private void SetFillImageCore(GfxImage? image,
+                                  GfxBitmap? bitmap,
                                   ImageFillMode mode,
                                   float scale,
-                                  SKPoint? offsetPx,
+                                  GfxPoint? offsetPx,
                                   ImageFilterQuality filterQuality)
     {
         if (!float.IsFinite(scale) || scale <= 0f)
@@ -1036,7 +1081,7 @@ public class DirectRectangle : DirectDrawingMovableBase
         _imageFillBitmap = bitmap;
         _imageFillMode = mode;
         _imageScale = scale;
-        _imageOffsetPx = offsetPx ?? SKPoint.Empty;
+        _imageOffsetPx = offsetPx ?? GfxPoint.Empty;
         _imageFilterQuality = filterQuality;
         _isFilled = true;
 
@@ -1048,10 +1093,10 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// </summary>
     /// <param name="canvas">The canvas to draw into.</param>
     /// <param name="fillRect">The rectangle's screen-space fill bounds.</param>
-    private void DrawImageFill(SKCanvas canvas, SKRect fillRect)
+    private void DrawImageFill(GfxCanvas canvas, GfxRect fillRect)
     {
-        SKImage? image = _imageFillImage;
-        SKBitmap? bitmap = _imageFillBitmap;
+        GfxImage? image = _imageFillImage;
+        GfxBitmap? bitmap = _imageFillBitmap;
 
         int sourceWidth = image?.Width ?? bitmap?.Width ?? 0;
         int sourceHeight = image?.Height ?? bitmap?.Height ?? 0;
@@ -1063,10 +1108,10 @@ public class DirectRectangle : DirectDrawingMovableBase
 
         try
         {
-            using var clipBuilder = new SKPathBuilder();
+            using var clipBuilder = new GfxPathBuilder();
 
             if (_cornerRadius > 0f)
-                clipBuilder.AddRoundRect(new SKRoundRect(fillRect, _cornerRadius, _cornerRadius));
+                clipBuilder.AddRoundRect(new GfxRoundRect(fillRect, _cornerRadius, _cornerRadius));
             else
                 clipBuilder.AddRect(fillRect);
 
@@ -1074,10 +1119,10 @@ public class DirectRectangle : DirectDrawingMovableBase
 
             canvas.ClipPath(
                 clipPath,
-                SKClipOperation.Intersect,
+                GfxClipOperation.Intersect,
                 antialias: _cornerRadius > 0f);
 
-            var source = new SKRect(
+            var source = new GfxRect(
                 0f,
                 0f,
                 sourceWidth,
@@ -1098,7 +1143,7 @@ public class DirectRectangle : DirectDrawingMovableBase
             }
             else
             {
-                SKRect destination = ComputeImageDestination(
+                GfxRect destination = ComputeImageDestination(
                     fillRect,
                     source,
                     _imageFillMode);
@@ -1137,11 +1182,11 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// <param name="source">The source rectangle covering the whole image.</param>
     /// <param name="fillRect">The rectangle's screen-space fill bounds.</param>
     /// <param name="sampling">The sampling options derived from the configured filter quality.</param>
-    private void DrawRepeatedImage(SKCanvas canvas,
-                                   SKImage image,
-                                   SKRect source,
-                                   SKRect fillRect,
-                                   SKSamplingOptions sampling)
+    private void DrawRepeatedImage(GfxCanvas canvas,
+                                   GfxImage image,
+                                   GfxRect source,
+                                   GfxRect fillRect,
+                                   GfxSamplingOptions sampling)
     {
         float tileWidth = image.Width * _imageScale;
         float tileHeight = image.Height * _imageScale;
@@ -1165,7 +1210,7 @@ public class DirectRectangle : DirectDrawingMovableBase
                 canvas.DrawImage(
                     image,
                     source,
-                    new SKRect(
+                    new GfxRect(
                         x,
                         y,
                         x + tileWidth,
@@ -1184,11 +1229,11 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// <param name="source">The source rectangle covering the whole bitmap.</param>
     /// <param name="fillRect">The rectangle's screen-space fill bounds.</param>
     /// <param name="sampling">The sampling options derived from the configured filter quality.</param>
-    private void DrawRepeatedBitmap(SKCanvas canvas,
-                                    SKBitmap bitmap,
-                                    SKRect source,
-                                    SKRect fillRect,
-                                    SKSamplingOptions sampling)
+    private void DrawRepeatedBitmap(GfxCanvas canvas,
+                                    GfxBitmap bitmap,
+                                    GfxRect source,
+                                    GfxRect fillRect,
+                                    GfxSamplingOptions sampling)
     {
         float tileWidth = bitmap.Width * _imageScale;
         float tileHeight = bitmap.Height * _imageScale;
@@ -1212,7 +1257,7 @@ public class DirectRectangle : DirectDrawingMovableBase
                 canvas.DrawBitmap(
                     bitmap,
                     source,
-                    new SKRect(
+                    new GfxRect(
                         x,
                         y,
                         x + tileWidth,
@@ -1230,7 +1275,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// <param name="source">The source rectangle covering the whole image or bitmap.</param>
     /// <param name="mode">The image fill mode to apply.</param>
     /// <returns>The destination rectangle the source should be drawn into.</returns>
-    private static SKRect ComputeImageDestination(SKRect bounds, SKRect source, ImageFillMode mode)
+    private static GfxRect ComputeImageDestination(GfxRect bounds, GfxRect source, ImageFillMode mode)
     {
         if (mode == ImageFillMode.Stretch)
             return bounds;
@@ -1240,7 +1285,7 @@ public class DirectRectangle : DirectDrawingMovableBase
             float x = bounds.MidX - source.Width * 0.5f;
             float y = bounds.MidY - source.Height * 0.5f;
 
-            return new SKRect(
+            return new GfxRect(
                 x,
                 y,
                 x + source.Width,
@@ -1265,7 +1310,7 @@ public class DirectRectangle : DirectDrawingMovableBase
         float left = bounds.MidX - width * 0.5f;
         float top = bounds.MidY - height * 0.5f;
 
-        return new SKRect(
+        return new GfxRect(
             left,
             top,
             left + width,
@@ -1293,10 +1338,10 @@ public class DirectRectangle : DirectDrawingMovableBase
     {
         // Ensure styles/AA set
         _fillPaint.IsAntialias = true;
-        _fillPaint.Style = SKPaintStyle.Fill;
+        _fillPaint.Style = GfxPaintStyle.Fill;
 
         _strokePaint.IsAntialias = true;
-        _strokePaint.Style = SKPaintStyle.Stroke;
+        _strokePaint.Style = GfxPaintStyle.Stroke;
 
         // Only rebuild stroke color if not pulsing border
         if (!_pulseBorderEnabled)
@@ -1348,8 +1393,8 @@ public class DirectRectangle : DirectDrawingMovableBase
     /// Defines how an image fills the rectangle interior.
     /// </summary>
     /// <remarks>
-    /// Used by <see cref="SetFillImage(SKBitmap, ImageFillMode, float, SKPoint?, ImageFilterQuality)"/>
-    /// and <see cref="SetFillImage(SKImage, ImageFillMode, float, SKPoint?, ImageFilterQuality)"/>.
+    /// Used by <see cref="SetFillImage(GfxBitmap, ImageFillMode, float, GfxPoint?, ImageFilterQuality)"/>
+    /// and <see cref="SetFillImage(GfxImage, ImageFillMode, float, GfxPoint?, ImageFilterQuality)"/>.
     /// </remarks>
     public enum ImageFillMode
     {
@@ -1388,7 +1433,7 @@ public class DirectRectangle : DirectDrawingMovableBase
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static SKColor LerpColor(SKColor a, SKColor b, float t01)
+    private static GfxColor LerpColor(GfxColor a, GfxColor b, float t01)
     {
         t01 = Math.Clamp(t01, 0f, 1f);
 
@@ -1397,6 +1442,6 @@ public class DirectRectangle : DirectDrawingMovableBase
         byte bch = (byte)(a.Blue + (b.Blue - a.Blue) * t01);
         byte aA = (byte)(a.Alpha + (b.Alpha - a.Alpha) * t01);
         
-        return new SKColor(r, g, bch, aA);
+        return new GfxColor(r, g, bch, aA);
     }
 }

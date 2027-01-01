@@ -105,7 +105,7 @@ public sealed class Timer : IDisposable
     {
         if (_disposed) return;
         GC.SuppressFinalize(this);
-        _timers.TryRemove(TimerID, out _);
+        Unregister(this);
         Tick = null;
         _disposed = true;
     }
@@ -134,7 +134,9 @@ public sealed class Timer : IDisposable
     /// Creates a new timer with the specified parameters and adds it to the collection of active timers.
     /// </summary>
     /// <remarks>The created timer is automatically added to the internal collection of active timers and can
-    /// be retrieved or managed using its <paramref name="timerID"/>.</remarks>
+    /// be retrieved or managed using its <paramref name="timerID"/>. It takes the place of an active timer with
+    /// the same ID, which raises no further events. A single-shot timer may add itself again under its own ID
+    /// from its <see cref="Tick"/> event.</remarks>
     /// <param name="timerID">A unique identifier for the timer. Cannot be null or empty.</param>
     /// <param name="type">Gets the type of the timer, indicating whether it is a pre-cycle or post-cycle timer.</param>
     /// <param name="cycles">Gets the current timer cycles, representing whether the timer is set to run once or repeatedly.</param>
@@ -255,12 +257,15 @@ public sealed class Timer : IDisposable
 
     internal static void RaiseTimerEvents(TimerType type, long engineTick)
     {
-        var expired = new List<string>();
+        var expired = new List<Timer>();
 
-        foreach (var (key, timer) in _timers.ToArray())
+        foreach (var (_, timer) in _timers.ToArray())
         {
             // checking this TimerType (i.e., PreCycle or PostCycle)
             if (timer.Type != type) continue;
+
+            // a handler raised earlier in this round may have removed or replaced it
+            if (!IsRegistered(timer)) continue;
 
             // "push" time forward for Paused Timer instances
             if (PausedAll || timer.Paused)
@@ -270,7 +275,7 @@ public sealed class Timer : IDisposable
             }
 
             // check if Timer.Length time has passed
-            while (engineTick - timer._lastEventTick >= timer.Length)
+            while (engineTick - timer._lastEventTick >= timer.Length && IsRegistered(timer))
             {
                 // save the time this event was scheduled to run
                 // might be different from current system tick, but storing this value
@@ -282,15 +287,23 @@ public sealed class Timer : IDisposable
                 // check for any expired timers
                 if (timer.Cycles == TimerCycles.Once)
                 {
-                    expired.Add(key);
+                    expired.Add(timer);
                     break;
                 }
             }
         }
 
-        foreach (var key in expired)
-            _timers.TryRemove(key, out _);
+        // a handler may have added another timer under the same ID, which has to stay
+        foreach (var timer in expired)
+            Unregister(timer);
     }
+
+    private static bool IsRegistered(Timer timer) =>
+        _timers.TryGetValue(timer.TimerID, out var registered) && ReferenceEquals(registered, timer);
+
+    // Removes this very timer: a later one that took over its ID is not touched.
+    private static void Unregister(Timer timer) =>
+        _timers.TryRemove(new KeyValuePair<string, Timer>(timer.TimerID, timer));
 
     #endregion static members
 }

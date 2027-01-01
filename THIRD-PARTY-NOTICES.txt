@@ -5,15 +5,10 @@ managed, cross-platform 2D / 2.5D game engine for .NET. The engine core is a
 vendored port of the open-source Gondwana game engine; the notice below records
 that incorporated source and reproduces its license as required.
 
-CodeBrix.Platform.GameEngine.Sdl2 is a separate, optional package in this same
-repository that adds game controller (gamepad) support. It incorporates managed
-SDL2 binding source from Veldrid (notice 2) and redistributes the SDL2 native
-libraries themselves (notice 3).
-
-CodeBrix.Platform.GameEngine.KenneyAssets is another separate, optional package
+CodeBrix.Platform.GameEngine.KenneyAssets is a separate, optional package
 in this repository; it adds support for reading Kenney asset bundles. It
 INCORPORATES NO THIRD-PARTY SOURCE and redistributes no asset: it is a reader,
-and the bundles it reads are supplied by the game using it. Notice 4 records the
+and the bundles it reads are supplied by the game using it. Notice 2 records the
 Kenney content that is committed to this REPOSITORY as test and sample material.
 
 CodeBrix.Platform.GameEngine.GeneratedMusic is another separate, optional
@@ -26,7 +21,8 @@ CodeBrix.Platform.GameEngine.CardsAndDice redistributes selected CC0 and public-
 domain assets in its embedded Assets assembly. See the per-file CardsAndDice
 provenance appendix (CARDSANDDICE EMBEDDED ASSETS) below.
 
-NuGet package dependencies (SkiaSharp, CodeBrix.SkiaSvg, CodeBrix.Compression,
+NuGet package dependencies (CodeBrix.Platform, CodeBrix.GraphicsCore,
+CodeBrix.GraphicsCore.Svg, CodeBrix.Sdl3, CodeBrix.Compression,
 CodeBrix.Audio, CodeBrix.Json.Extensions, CodeBrix.Graphics3D.Gltf2 — the glTF
 reader the KenneyAssets package depends on, and its only direct third-party
 dependency — CodeBrix.Audio.MusicGeneration (the GeneratedMusic package's
@@ -42,14 +38,18 @@ third-party notices; their source is not incorporated into these assemblies.
    Project:    Gondwana
    Author:     Michael Adkins (Hidden Worlds Games)
    Source:     https://github.com/Isthimius/Gondwana
-   Version:    v2.6.0 @ bfcc1fea3 (2026-09-17)
+   Version:    v2.6.0 @ bfcc1fea3 (2026-09-17), plus selected changes
+               published up to v2.8.0 @ 793d9af34
    License:    MIT
 
    Vendoring history: the original port matched upstream commit 64fd41df
    (2026-07-18). The upstream fixes and enhancements published between that
    commit and de1dcbf3 (2026-09-02) were merged into this port on 2026-09-03,
    and those published between de1dcbf3 and the v2.6.0 tag were merged on
-   2026-09-17; the pin above records the upstream revision the core now tracks.
+   2026-09-17. The port as a whole tracks that tag. From 2026-12-31 on, selected
+   fixes and features published after it, up to the v2.8.0 tag, were merged one
+   by one in the state they have at v2.8.0; the port does not contain everything
+   that v2.8.0 contains.
 
    Not vendored from the upstream project, and therefore not covered by this
    port: its widget toolkit, its Blazor / WebGL rendering path, its NAudio-backed
@@ -62,13 +62,16 @@ third-party notices; their source is not incorporated into these assemblies.
    namespace line), the target framework was moved to net10.0, and the following
    dependency substitutions were made during the port:
 
-     * Svg.Skia            -> CodeBrix.SkiaSvg (raw SKSvg / SKPicture surface)
+     * Svg.Skia            -> CodeBrix.GraphicsCore.Svg
      * SharpZipLib         -> CodeBrix.Compression
      * NAudio              -> CodeBrix.Audio
      * Newtonsoft.Json     -> System.Text.Json + CodeBrix.Json.Extensions
-     * SkiaSharp 3.119.2   -> SkiaSharp 4.153.1 (SKFilterQuality -> SKSamplingOptions,
-                              SKPaint text API -> SKFont)
+     * SkiaSharp           -> CodeBrix.GraphicsCore (SKFilterQuality ->
+                              GfxSamplingOptions, SKPaint text API -> GfxFont)
      * SkiaSharp.HarfBuzz  -> removed (unused by the core)
+
+   Some of the sample games under samples/ are ports of the project's demo games.
+   They are in this repository only, not in any NuGet package.
 
    The CodeBrix.Platform.GameEngine.Host library provides CodeBrix.Platform
    integration (render-surface adapters, input adapters, dispatcher); it is
@@ -81,6 +84,7 @@ third-party notices; their source is not incorporated into these assemblies.
    MIT License
 
    Copyright (c) 2025 Michael Adkins
+   Copyright (c) 2026 Michael Adkins
 
    Permission is hereby granted, free of charge, to any person obtaining a copy
    of this software and associated documentation files (the "Software"), to deal
@@ -103,143 +107,7 @@ third-party notices; their source is not incorporated into these assemblies.
 
 ================================================================================
 
-2. Veldrid (Veldrid.SDL2)
-   -------------------------------------------------------------------------
-   Project:    Veldrid
-   Author:     Eric Mellino and Veldrid contributors
-   Source:     https://github.com/veldrid/veldrid
-   Component:  src/Veldrid.SDL2/
-   License:    MIT
-
-   Applies to: CodeBrix.Platform.GameEngine.Sdl2
-
-   FOUR files in that library's Native/ folder are adapted from Veldrid's SDL2
-   binding project - Sdl2.cs, Sdl2.Init.cs, Sdl2.Joystick.cs and
-   Sdl2.GameController.cs - each carrying a header comment recording its
-   upstream path and every change made. Namespaces were rewritten from
-   "Veldrid.Sdl2" to "CodeBrix.Platform.GameEngine.Sdl2.Native" (each file
-   carries a "//was previously: Veldrid.Sdl2" provenance comment on its
-   namespace line).
-
-   NOTHING ELSE in that library is Veldrid-derived. Native/Sdl2Library.cs (the
-   library loader) and everything in Gamepad/ (the gamepad manager, adapter,
-   axis conversions, button table and availability reporting) are original code
-   written against the engine's own IGamepadManager / IGamepadAdapter
-   interfaces, which predate this package.
-
-   Changes of substance made during the port:
-
-     * NativeLibraryLoader -> removed. Library loading and function resolution
-       were rewritten against the in-box System.Runtime.InteropServices
-       .NativeLibrary API, so the binding layer has no NuGet dependencies.
-     * Load failures no longer throw. Upstream assigned its library handle from
-       a static field initializer that threw when SDL2 was absent, surfacing as
-       a TypeInitializationException from the first member touched. Here a
-       missing SDL2 is reported through an availability property instead, so a
-       game that is playable with keyboard and mouse keeps working.
-     * XML doc comments were completed, and a small number of entry points were
-       added (SDL_Quit, SDL_WasInit, SDL_GameControllerMapping,
-       SDL_JoystickGetDeviceInstanceID), each marked "for CodeBrix".
-
-   Veldrid's windowing, rendering, OpenGL-context, keyboard and mouse binding
-   files were deliberately NOT incorporated - CodeBrix.Platform owns all of
-   that, and SDL2 is present here purely as a headless gamepad backend.
-
-   Veldrid is licensed under the MIT License, reproduced in full below:
-
-   -------------------------------------------------------------------------
-   The MIT License (MIT)
-
-   Copyright (c) 2017 Eric Mellino and Veldrid contributors
-
-   Permission is hereby granted, free of charge, to any person obtaining a copy
-   of this software and associated documentation files (the "Software"), to deal
-   in the Software without restriction, including without limitation the rights
-   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-   copies of the Software, and to permit persons to whom the Software is
-   furnished to do so, subject to the following conditions:
-
-   The above copyright notice and this permission notice shall be included in all
-   copies or substantial portions of the Software.
-
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-   SOFTWARE.
-   -------------------------------------------------------------------------
-
-================================================================================
-
-3. Simple DirectMedia Layer (SDL2)
-   -------------------------------------------------------------------------
-   Project:    Simple DirectMedia Layer
-   Author:     Sam Lantinga and contributors
-   Source:     https://github.com/libsdl-org/SDL
-   Version:    2.32.10
-   License:    zlib
-
-   Applies to: CodeBrix.Platform.GameEngine.Sdl2
-
-   That package REDISTRIBUTES the SDL2 native library in binary form. No SDL2
-   source code is incorporated into any CodeBrix assembly; the managed side
-   only calls into these binaries. They are committed into this repository
-   under native_libraries/ and packed into the package under
-   runtimes/<rid>/native/. Nothing is downloaded during a build.
-
-   Binaries redistributed, and where each came from:
-
-     runtimes/win-x64/native/SDL2.dll        official libsdl.org release build
-     runtimes/win-x86/native/SDL2.dll        official libsdl.org release build
-     runtimes/osx-x64/native/libSDL2.dylib   official libsdl.org release build
-                                             (universal x86_64 + arm64)
-     runtimes/osx-arm64/native/libSDL2.dylib the same universal file
-     runtimes/win-arm64/native/SDL2.dll      BUILT FROM OFFICIAL SDL2 SOURCE by
-                                             tools/sdl2_library_building/
-                                             build-sdl2-windows-arm64.ps1,
-                                             because upstream publishes no
-                                             prebuilt Windows ARM64 binary
-
-   Each binary has a .provenance.txt beside it in native_libraries/ recording
-   its version, origin URL and SHA-256.
-
-   No SDL2 binary is shipped for Linux. On Linux the library is loaded from the
-   system, where the distribution's own build is matched to the host's udev and
-   input stack.
-
-   Note on the zlib license's third condition, which requires that altered
-   source versions be plainly marked: the Windows ARM64 binary is built from
-   UNALTERED official SDL2 source. Only the build configuration differs (a
-   shared library for ARM64, with the C runtime linked statically to match how
-   upstream builds its own Windows binaries).
-
-   SDL2 is licensed under the zlib license, reproduced in full below:
-
-   -------------------------------------------------------------------------
-   Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
-
-   This software is provided 'as-is', without any express or implied
-   warranty.  In no event will the authors be held liable for any damages
-   arising from the use of this software.
-
-   Permission is granted to anyone to use this software for any purpose,
-   including commercial applications, and to alter it and redistribute it
-   freely, subject to the following restrictions:
-
-   1. The origin of this software must not be misrepresented; you must not
-      claim that you wrote the original software. If you use this software
-      in a product, an acknowledgment in the product documentation would be
-      appreciated but is not required.
-   2. Altered source versions must be plainly marked as such, and must not be
-      misrepresented as being the original software.
-   3. This notice may not be removed or altered from any source distribution.
-   -------------------------------------------------------------------------
-
-================================================================================
-
-4. Kenney game assets (test fixtures and sample content)
+2. Kenney game assets (test fixtures and sample content)
    -------------------------------------------------------------------------
    Creator:    Kenney
    Source:     https://kenney.nl
@@ -255,6 +123,13 @@ third-party notices; their source is not incorporated into these assemblies.
    License.txt inside it, which the tests and the sample read as ordinary
    content.
 
+   The files under samples/Campfire.Brix/src/Campfire.Brix.Core/Assets/ are
+   Kenney's too, under CC0, unmodified: the animals of "Cube Pets" (cube-pets/),
+   things of the "Survival Kit" (survival-kit/) and sounds of "Impact Sounds"
+   (sounds/). Kenney's licence text for each is in its folder, as
+   LICENSE-Kenney-cube-pets.txt, LICENSE-Kenney-survival-kit.txt and
+   LICENSE-Kenney-impact-sounds.txt.
+
    CC0 content may be used in personal, educational and commercial projects and
    REQUIRES NO ATTRIBUTION. Kenney is credited here anyway, because crediting
    the source of an asset is the house style of this repository. The fixtures'
@@ -266,6 +141,50 @@ third-party notices; their source is not incorporated into these assemblies.
    working on real content. Neither set is packed into a NuGet package: the
    CodeBrix.Platform.GameEngine.KenneyAssets package carries no assets at all,
    and a game supplies the bundles it wants to read.
+
+================================================================================
+
+3. Pictures, sounds and font of three samples
+   -------------------------------------------------------------------------
+   Obtained from:  the Gondwana GitHub repository
+                   (https://github.com/Isthimius/Gondwana), which is licensed
+                   under the MIT License (its text is in notice 1)
+
+   Applies to: this REPOSITORY only, NOT to any NuGet package.
+
+   This records where the files were obtained, not who made them:
+
+     samples/Slider/src/Slider.Core/assets/
+       75143__willc2-45220__slide-cup-16b-44k-0-747s.wav
+       177120__rdholder__2dogsound-tadaa1-3s-2013jan31-cc-by-30-us.wav
+     samples/CoordinateTest/src/CoordinateTest.Core/assets/
+       original.bmp, rooster.bmp
+     samples/Spot.Brix/src/Spot.Brix.Core/assets/
+       every file in the folder: ArchitectsDaughter-Regular.ttf, OFL.txt,
+       sources.txt, clouds.png, spot.png, spot_default.tps, spot_defaults.png,
+       spot_ico.ico, spot_ico.png, spot_selected.png, spot_selected.tps,
+       spot_sheet.png,
+       freesound_community-080047_lose_funny_retro_video-game-80925.mp3,
+       freesound_community-bump-7-92964.mp3,
+       freesound_community-velcro_fast-91558.mp3,
+       freesound_community-water-drip-45622.mp3,
+       peekaboolabcreative-11l-victory_sound_with_t-1749487402950-357606.mp3,
+       rohhsadotcom-knock-on-wood-02-421991.mp3,
+       sounovamusic-puzzle-amp-casual-game-music-460543.mp3,
+       universfield-bubble-pop-293342.mp3
+
+   Some of these files name a source or a license of their own:
+
+     * 177120__rdholder__2dogsound-tadaa1-3s-2013jan31-cc-by-30-us.wav:
+       "2dogsound tadaa1 3s 2013jan31" by rdholder, licensed under the Creative
+       Commons Attribution 3.0 United States License (CC BY 3.0 US), as its file
+       name says. The file is unmodified.
+       License: https://creativecommons.org/licenses/by/3.0/us/
+     * ArchitectsDaughter-Regular.ttf: the font Architects Daughter, Copyright
+       (c) 2010, Kimberly Geswein (kimberlygeswein.com), licensed under the SIL
+       Open Font License, Version 1.1. The license text is in OFL.txt beside it.
+     * The music and the sounds of samples/Spot.Brix: sources.txt beside them
+       records the pages they come from.
 
 ================================================================================
 CARDSANDDICE EMBEDDED ASSETS — PROVENANCE APPENDIX

@@ -3,12 +3,13 @@
   <!--
     A developer diagnostic tool, NOT part of any shipped package. It is intentionally left OUT of
     CodeBrix.Platform.GameEngine.slnx so that the solution contains only product projects; build it
-    directly (see tools/README.md). Nothing here runs during a package build.
+    directly (see README.md beside this file). Nothing here runs during a package build.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>PadCheck</RootNamespace>
     <AssemblyName>padcheck</AssemblyName>
@@ -16,7 +17,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\CodeBrix.Platform.GameEngine.Sdl2\CodeBrix.Platform.GameEngine.Sdl2.csproj" />
+    <ProjectReference Include="..\..\src\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" />
+    <ProjectReference Include="..\..\src\CodeBrix.Platform.GameEngine.Host\CodeBrix.Platform.GameEngine.Host.csproj" />
   </ItemGroup>
 
 </Project>

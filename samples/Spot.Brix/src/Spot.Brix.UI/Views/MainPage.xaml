@@ -17,13 +17,16 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel x:Name="Toolbar" Grid.Row="0" Orientation="Horizontal" Spacing="14" Padding="8" Background="#FF222222" VerticalAlignment="Center">
+        <!-- The toolbar is dark in the light theme too, so its controls always use the dark theme. The check
+             boxes are only as wide as their text, so that the toolbar fits into the default window. -->
+        <StackPanel x:Name="Toolbar" RequestedTheme="Dark" Grid.Row="0" Orientation="Horizontal" Spacing="14" Padding="8" Background="#FF222222" VerticalAlignment="Center">
             <Button Content="New Game" Command="{Binding NewGameCommand}" />
-            <CheckBox Content="Music" Foreground="White" IsChecked="{Binding MusicEnabled, Mode=TwoWay}" />
-            <CheckBox Content="Sound Effects" Foreground="White" IsChecked="{Binding SoundEffectsEnabled, Mode=TwoWay}" />
-            <CheckBox Content="Jiggle" Foreground="White" IsChecked="{Binding JiggleEnabled, Mode=TwoWay}" />
-            <CheckBox Content="Clouds" Foreground="White" IsChecked="{Binding CloudsEnabled, Mode=TwoWay}" />
-            <CheckBox Content="GPU (on restart)" Foreground="White" IsChecked="{Binding GpuAccelerationEnabled, Mode=TwoWay}" />
+            <Button Content="How to Play" Command="{Binding HowToPlayCommand}" />
+            <CheckBox MinWidth="0" Content="Music" Foreground="White" IsChecked="{Binding MusicEnabled, Mode=TwoWay}" />
+            <CheckBox MinWidth="0" Content="Sound Effects" Foreground="White" IsChecked="{Binding SoundEffectsEnabled, Mode=TwoWay}" />
+            <CheckBox MinWidth="0" Content="Jiggle" Foreground="White" IsChecked="{Binding JiggleEnabled, Mode=TwoWay}" />
+            <CheckBox MinWidth="0" Content="Clouds" Foreground="White" IsChecked="{Binding CloudsEnabled, Mode=TwoWay}" />
+            <CheckBox MinWidth="0" Content="GPU (on restart)" Foreground="White" IsChecked="{Binding GpuAccelerationEnabled, Mode=TwoWay}" />
             <TextBlock Text="Press S to toggle scores" Foreground="#AAFFFFFF" VerticalAlignment="Center" />
         </StackPanel>
 

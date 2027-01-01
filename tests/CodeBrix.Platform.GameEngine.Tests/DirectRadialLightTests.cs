@@ -4,7 +4,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -57,7 +57,7 @@ public class DirectRadialLightTests
             new PointF(16f, 16f),
             8f)
         {
-            BlendMode = SKBlendMode.Screen,
+            BlendMode = GfxBlendMode.Screen,
             Intensity = 0.5f,
             FlickerAmount = 0.5f,
             FlickerRefreshHz = 12,

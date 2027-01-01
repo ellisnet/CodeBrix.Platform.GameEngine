@@ -114,6 +114,8 @@ public partial class EngineConfiguration
     /// Default is 60 FPS.
     /// </summary>
     /// <remarks>
+    /// A GPU surface shows at most one frame per picture of its display. With 0, its frames are recorded
+    /// only as fast as the window takes them; with a target rate every frame is recorded.
     /// Setting this property also updates <see cref="CodeBrix.Platform.GameEngine.Rendering.Backbuffers.GpuBackbuffer.TargetFps"/>
     /// on all currently registered GPU surfaces to keep that value consistent.  It also serves as
     /// the default value for any new <see cref="GpuBackbuffer"/> instances created after this
@@ -217,12 +219,8 @@ public partial class EngineConfiguration
     /// Setting this property propagates the value to
     /// <see cref="CodeBrix.Platform.GameEngine.Rendering.Backbuffers.GpuBackbuffer.VSync"/> on all currently registered
     /// GPU surfaces.  It also serves as the default value for any new <see cref="GpuBackbuffer"/>
-    /// instances created after this property is set.  The change is applied to each surface lazily
-    /// at the start of its next <c>PaintSurface</c> callback.
-    /// </para>
-    /// <para>
-    /// Enabling vsync prevents screen tearing but caps the frame rate to the monitor refresh rate.
-    /// Disabling vsync allows higher frame rates at the cost of potential tearing.
+    /// instances created after this property is set.  It is a request to the adapter that presents
+    /// the surface; an adapter whose window is presented by the platform has no use for it.
     /// </para>
     /// </remarks>
     /// <value>
@@ -241,51 +239,6 @@ public partial class EngineConfiguration
             {
                 if (surface.Backbuffer is GpuBackbuffer gpuBb)
                     gpuBb.VSync = _vSync;
-            }
-        }
-    }
-
-    private int _msaaSampleCount = 1;
-
-    /// <summary>
-    /// Gets or sets the number of MSAA (multisample anti-aliasing) samples used when creating
-    /// GPU render-target surfaces.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// This setting only applies to <see cref="GpuBackbuffer"/>; other backbuffer types ignore it.
-    /// </para>
-    /// <para>
-    /// Setting this property propagates the value to
-    /// <see cref="CodeBrix.Platform.GameEngine.Rendering.Backbuffers.GpuBackbuffer.MsaaSampleCount"/> on all currently
-    /// registered GPU surfaces.  It also serves as the default value for any new
-    /// <see cref="GpuBackbuffer"/> instances created after this property is set.  Because the
-    /// GPU render-target surface must be recreated to change the sample count, the new value takes
-    /// effect the next time <see cref="GpuBackbuffer.Initialize"/> is called on each surface
-    /// (e.g. on an explicit render-resolution change).
-    /// </para>
-    /// <para>
-    /// A value of <c>1</c> disables MSAA.  Common higher values are <c>2</c>, <c>4</c>, and
-    /// <c>8</c>, subject to hardware and driver support.  If the requested sample count is not
-    /// supported, <see cref="GpuBackbuffer.Initialize"/> automatically falls back to <c>1</c>
-    /// so the surface is always valid.
-    /// </para>
-    /// </remarks>
-    /// <value>
-    /// The MSAA sample count.  Values less than <c>1</c> are clamped to <c>1</c>.  The default is <c>1</c>.
-    /// </value>
-    public int MsaaSampleCount
-    {
-        get => _msaaSampleCount;
-        set
-        {
-            _msaaSampleCount = value < 1 ? 1 : value;
-
-            // Propagate to all active GPU backbuffers so their MsaaSampleCount stays in sync.
-            foreach (var surface in RenderSurfaceHostRegistry.Snapshot())
-            {
-                if (surface.Backbuffer is GpuBackbuffer gpuBb)
-                    gpuBb.MsaaSampleCount = _msaaSampleCount;
             }
         }
     }
@@ -367,6 +320,17 @@ public partial class EngineConfiguration
     /// game refreshes on every tic), so it costs nothing but caps a runaway caller.
     /// </remarks>
     public double TimeBetweenGamepadStateUpdates { get; set; } = 0.008;
+
+    /// <summary>
+    /// Gets or sets whether gamepads keep working while no window of the game has the keyboard focus.
+    /// Default is <see langword="false"/>: a gamepad reports nothing until the player comes back to the game.
+    /// </summary>
+    /// <remarks>
+    /// The setting can be changed while the game runs and applies from the next refresh of the gamepad state.
+    /// When the focus goes away with a button held or a stick pushed, the gamepad reports it as released. It
+    /// has no effect where the game has no windows, as on the Linux frame buffer: gamepads always work there.
+    /// </remarks>
+    public bool AllowGamepadInputWithoutFocus { get; set; }
 
     /// <summary>
     /// Minimum time (in seconds) allowed between Mouse events.

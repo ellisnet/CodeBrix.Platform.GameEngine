@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using CodeBrix.Platform.GameEngine.Rendering;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -87,12 +87,12 @@ public class PixelFramePresenterTests
         presenter.PresentFrame(SolidFrame(4, 4, 10, 20, 30));
         presenter.PresentFrame(SolidFrame(4, 4, 200, 100, 50)); // latest wins
 
-        using var surface = SKSurface.Create(new SKImageInfo(4, 4, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var surface = GfxSurface.Create(new GfxImageInfo(4, 4, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         //Act
         presenter.DrawCurrentFrame(surface.Canvas, 4, 4);
         using var snapshot = surface.Snapshot();
-        using var pixels = SKBitmap.FromImage(snapshot);
+        using var pixels = GfxBitmap.FromImage(snapshot);
         var center = pixels.GetPixel(2, 2);
 
         //Assert
@@ -129,12 +129,12 @@ public class PixelFramePresenterTests
             FrameOrientation.Rotate90, PixelFrameScaleMode.Stretch);
         presenter.PresentFrame(frame);
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var surface = GfxSurface.Create(new GfxImageInfo(width, height, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         //Act - draw at 1:1 so logical pixel (x, y) lands at surface (x, y).
         presenter.DrawCurrentFrame(surface.Canvas, width, height);
         using var snapshot = surface.Snapshot();
-        using var pixels = SKBitmap.FromImage(snapshot);
+        using var pixels = GfxBitmap.FromImage(snapshot);
 
         //Assert - every logical pixel must appear at its logical position.
         for (var y = 0; y < height; y++)
@@ -155,13 +155,13 @@ public class PixelFramePresenterTests
         presenter.Configure(100, 100, PixelBufferFormat.Rgba8888);
         presenter.PresentFrame(SolidFrame(100, 100, 1, 1, 1));
 
-        using var surface = SKSurface.Create(new SKImageInfo(300, 100, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var surface = GfxSurface.Create(new GfxImageInfo(300, 100, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         //Act
         presenter.DrawCurrentFrame(surface.Canvas, 300, 100);
-        var center = presenter.WindowToBuffer(new SKPoint(150, 50));
-        var frameLeftEdge = presenter.WindowToBuffer(new SKPoint(100, 0));
-        var bufferOriginOnSurface = presenter.BufferToWindow(new SKPoint(0, 0));
+        var center = presenter.WindowToBuffer(new GfxPoint(150, 50));
+        var frameLeftEdge = presenter.WindowToBuffer(new GfxPoint(100, 0));
+        var bufferOriginOnSurface = presenter.BufferToWindow(new GfxPoint(0, 0));
 
         //Assert
         center!.Value.X.Should().Be(50f);
@@ -179,8 +179,8 @@ public class PixelFramePresenterTests
         presenter.Configure(320, 200, PixelBufferFormat.Rgba8888);
 
         //Act + Assert
-        presenter.WindowToBuffer(new SKPoint(10, 10)).Should().BeNull();
-        presenter.BufferToWindow(new SKPoint(10, 10)).Should().BeNull();
+        presenter.WindowToBuffer(new GfxPoint(10, 10)).Should().BeNull();
+        presenter.BufferToWindow(new GfxPoint(10, 10)).Should().BeNull();
     }
 
     [Fact]
@@ -192,12 +192,12 @@ public class PixelFramePresenterTests
             scaleMode: PixelFrameScaleMode.PixelPerfect);
         presenter.PresentFrame(SolidFrame(100, 100, 1, 1, 1));
 
-        using var surface = SKSurface.Create(new SKImageInfo(250, 230, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var surface = GfxSurface.Create(new GfxImageInfo(250, 230, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         //Act
         presenter.DrawCurrentFrame(surface.Canvas, 250, 230);
-        var origin = presenter.BufferToWindow(new SKPoint(0, 0));
-        var extent = presenter.BufferToWindow(new SKPoint(100, 100));
+        var origin = presenter.BufferToWindow(new GfxPoint(0, 0));
+        var extent = presenter.BufferToWindow(new GfxPoint(100, 100));
 
         //Assert - a 200x200 draw centered in 250x230 starts at (25, 15).
         origin!.Value.X.Should().Be(25f);
@@ -234,13 +234,13 @@ public class PixelFramePresenterTests
         // Little-endian packed RGBA bytes R=0x11 G=0x22 B=0x33 A=0xFF => 0xFF332211u.
         var frame = new uint[] { 0xFF332211u, 0xFF332211u, 0xFF332211u, 0xFF332211u };
 
-        using var surface = SKSurface.Create(new SKImageInfo(2, 2, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var surface = GfxSurface.Create(new GfxImageInfo(2, 2, GfxColorType.Rgba8888, GfxAlphaType.Premul));
 
         //Act
         presenter.PresentFrame(frame);
         presenter.DrawCurrentFrame(surface.Canvas, 2, 2);
         using var snapshot = surface.Snapshot();
-        using var pixels = SKBitmap.FromImage(snapshot);
+        using var pixels = GfxBitmap.FromImage(snapshot);
         var pixel = pixels.GetPixel(0, 0);
 
         //Assert

@@ -3,9 +3,9 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using CodeBrix.Platform.GameEngine.Timers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,7 +38,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// and dirty-rectangle management.
 /// </para>
 /// <para>
-/// Thread safety: This class is not thread-safe. All operations should be performed on the UI thread.
+/// Thread safety: This class is not thread-safe. It is drawn on the engine thread; change it there too, through Engine.EngineDispatcher from any other thread.
 /// </para>
 /// </remarks>
 public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDrawingBase>
@@ -94,6 +94,12 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
 
     private bool _disposed = false;
 
+    // What lies outside the bounds and was reported as changed last: it has to be reported again when the
+    // drawing no longer reaches as far. In world pixels, or in screen pixels in view mode. Games change
+    // drawings from the UI thread too, so it is only read and replaced under the lock.
+    private Rectangle? _reportedPaintedBounds;
+    private readonly Lock _reportLock = new();
+
     // Fade/opacity state
     private float _opacity = 1f;                 // 0..1
     private float _fadeFrom, _fadeTo;
@@ -136,8 +142,8 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
     /// </param>
     /// <remarks>
     /// <para>
-    /// Override this method in derived classes to implement custom drawing logic using SkiaSharp's
-    /// <see cref="SKCanvas"/> (accessible via <c>backbuffer.Canvas</c>).
+    /// Override this method in derived classes to implement custom drawing logic using Skia's
+    /// <see cref="GfxCanvas"/> (accessible via <c>backbuffer.Canvas</c>).
     /// </para>
     /// <para>
     /// Do not call this method directly. The engine calls it via <see cref="Draw"/> after applying
@@ -215,8 +221,8 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
         else // View
         {
             _worldBounds = Rectangle.Empty;
+            // Kept as given, because the viewport may not have its real size yet. Drawing is clipped to it.
             _screenBounds = screenBounds!.Value;
-            _screenBounds.Intersect(view!.Viewport.TargetRectPx);
         }
 
         DirectDrawingManager.Instance.AddOrReplace(this);
@@ -291,8 +297,8 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
     /// </para>
     /// <para>
     /// When set, the affected screen regions are automatically marked as dirty to ensure
-    /// the drawing is rerendered at the new position. The bounds are clipped to the view's
-    /// viewport rectangle.
+    /// the drawing is rerendered at the new position. The bounds are kept as given, here and in the
+    /// constructor, also where they reach outside the view's viewport; only the drawing is clipped to it.
     /// </para>
     /// </remarks>
     public Rectangle ScreenBounds
@@ -369,14 +375,21 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
     public Guid Id { get; } = Guid.NewGuid();
 
     /// <summary>
-    /// Gets the optional human-readable name for this direct drawing.
+    /// Gets the place of this drawing in the order of creation; see <see cref="DrawOrder"/>.
+    /// </summary>
+    internal long CreationNumber { get; } = DrawOrder.NextCreationNumber();
+
+    /// <summary>
+    /// Gets the name under which the <see cref="DirectDrawingManager"/> keeps this direct drawing.
     /// </summary>
     /// <value>
-    /// A string nickname for debugging and identification purposes, or <see langword="null"/> if not set.
+    /// The name given to the constructor, or the text of <see cref="Id"/> when none was given.
     /// </value>
     /// <remarks>
-    /// Nicknames are useful for logging, debugging, and identifying objects in diagnostic output.
-    /// They are not required to be unique.
+    /// A nickname belongs to one direct drawing at a time, over all scenes, views and hosts: constructing a
+    /// second one with the same nickname disposes the first and takes its place. Use it for
+    /// <see cref="DirectDrawingManager.GetDirectDrawing"/>, logging and diagnostics, and give none when you do
+    /// not need it.
     /// </remarks>
     public string? Nickname { get; private set; }
 
@@ -474,7 +487,7 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
     /// <remarks>
     /// <para>
     /// This is the engine's entry point for rendering a direct drawing. It handles visibility checks,
-    /// opacity blending via <see cref="SKPaint"/> with layer support, and reveal clipping before
+    /// opacity blending via <see cref="GfxPaint"/> with layer support, and reveal clipping before
     /// delegating to <see cref="OnDraw"/> for the actual drawing logic.
     /// </para>
     /// <para>
@@ -504,14 +517,14 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
 
         if (useClip)
         {
-            var r = new SKRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom);
+            var r = new GfxRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom);
 
-            SKRect clipRect = _revealDir switch
+            GfxRect clipRect = _revealDir switch
             {
-                RevealDirection.LeftToRight => new SKRect(r.Left, r.Top, r.Left + r.Width * _revealT, r.Bottom),
-                RevealDirection.RightToLeft => new SKRect(r.Right - r.Width * _revealT, r.Top, r.Right, r.Bottom),
-                RevealDirection.TopToBottom => new SKRect(r.Left, r.Top, r.Right, r.Top + r.Height * _revealT),
-                RevealDirection.BottomToTop => new SKRect(r.Left, r.Bottom - r.Height * _revealT, r.Right, r.Bottom),
+                RevealDirection.LeftToRight => new GfxRect(r.Left, r.Top, r.Left + r.Width * _revealT, r.Bottom),
+                RevealDirection.RightToLeft => new GfxRect(r.Right - r.Width * _revealT, r.Top, r.Right, r.Bottom),
+                RevealDirection.TopToBottom => new GfxRect(r.Left, r.Top, r.Right, r.Top + r.Height * _revealT),
+                RevealDirection.BottomToTop => new GfxRect(r.Left, r.Bottom - r.Height * _revealT, r.Right, r.Bottom),
                 _ => r
             };
 
@@ -526,7 +539,7 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
             var m = canvas.TotalMatrix;
 
             canvas.ResetMatrix();
-            canvas.ClipRect(clipRect, SKClipOperation.Intersect, antialias: false);
+            canvas.ClipRect(clipRect, GfxClipOperation.Intersect, antialias: false);
 
             // Put the prior matrix back so Draw() sees the same transform state
             canvas.SetMatrix(m);
@@ -538,12 +551,12 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
         }
         else
         {
-            using var layerPaint = new SKPaint
+            using var layerPaint = new GfxPaint
             {
-                Color = new SKColor(255, 255, 255, (byte)(_opacity * 255))
+                Color = new GfxColor(255, 255, 255, (byte)(_opacity * 255))
             };
 
-            canvas.SaveLayer(destRectScreen.ToSKRect(), layerPaint);
+            canvas.SaveLayer(destRectScreen.ToGfxRect(), layerPaint);
             OnDraw(backbuffer, destRectScreen);
             canvas.Restore(); // end SaveLayer
         }
@@ -813,26 +826,107 @@ public abstract class DirectDrawingBase : IDirectDrawable, IComparable<DirectDra
     /// </remarks>
     protected internal void ForceRefresh()
     {
+        Rectangle painted;
+        Rectangle? reported;
+
+        lock (_reportLock)
+        {
+            painted = GetPaintedBoundsOnAllViews();
+            reported = _reportedPaintedBounds;
+            _reportedPaintedBounds = painted == (Mode == DirectDrawingMode.View ? _screenBounds : _worldBounds)
+                ? null
+                : painted;
+        }
+
+        if (reported is { } before && before != painted)
+            AddToRefreshQueue(before);
+
+        AddToRefreshQueue(painted);
+    }
+
+    private void AddToRefreshQueue(Rectangle area)
+    {
         switch (Mode)
         {
             case DirectDrawingMode.SceneLayer:
-                // bounds is WORLD-space
+                // area is WORLD-space
                 // there will only be one SceneLayer per DirectDrawing in this mode
-                SceneLayer!.RefreshQueue.AddWorldRect(_worldBounds);
+                SceneLayer!.RefreshQueue.AddWorldRect(area);
                 break;
 
             case DirectDrawingMode.View:
-                // bounds is SCREEN-space
+                // area is SCREEN-space
                 // need to cycle through all SceneLayers for the View to which this DirectDrawing belongs
                 foreach (var sceneLayer in RenderSurfaceHost.Scene.SceneLayers)
                 {
-                    sceneLayer.RefreshQueue.AddViewScreenRect(View!, sceneLayer, _screenBounds);
+                    sceneLayer.RefreshQueue.AddViewScreenRect(View!, sceneLayer, area);
                 }
                 break;
 
             default:
                 break;
         }
+    }
+
+    //CodeBrix (not from Gondwana)
+    /// <summary>
+    /// Gets a value indicating whether <see cref="OnDraw"/> can paint outside the rectangle it is given at
+    /// present. The base constructor asks for it before a derived constructor has run.
+    /// </summary>
+    internal virtual bool PaintsOutsideBounds => false;
+
+    //CodeBrix (not from Gondwana)
+    /// <summary>
+    /// Gets everything that <see cref="OnDraw"/> paints for a destination rectangle. Only asked for while
+    /// <see cref="PaintsOutsideBounds"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="destRectScreen">The destination rectangle, in screen pixels.</param>
+    /// <returns>A rectangle that contains the destination rectangle.</returns>
+    internal virtual RectangleF GetPaintedBounds(RectangleF destRectScreen) => destRectScreen;
+
+    //CodeBrix (not from Gondwana)
+    /// <summary>
+    /// Gets the world area a scene-layer drawing covers when it is drawn with a zoom: its
+    /// <see cref="WorldBounds"/>, and what it paints outside of them. A border has its width in screen
+    /// pixels, so the area depends on the zoom.
+    /// </summary>
+    /// <param name="zoom">The zoom of the view.</param>
+    internal Rectangle GetPaintedWorldBounds(float zoom)
+    {
+        if (!PaintsOutsideBounds)
+            return _worldBounds;
+
+        var bounds = _worldBounds;
+        var destination = new RectangleF(0f, 0f, bounds.Width * zoom, bounds.Height * zoom);
+        var painted = GetPaintedBounds(destination);
+
+        // Only the distance to the bounds is converted: large world coordinates have few decimals.
+        return Rectangle.FromLTRB(
+            bounds.Left - (int)MathF.Ceiling((destination.Left - painted.Left) / zoom),
+            bounds.Top - (int)MathF.Ceiling((destination.Top - painted.Top) / zoom),
+            bounds.Right + (int)MathF.Ceiling((painted.Right - destination.Right) / zoom),
+            bounds.Bottom + (int)MathF.Ceiling((painted.Bottom - destination.Bottom) / zoom));
+    }
+
+    private Rectangle GetPaintedBoundsOnAllViews()
+    {
+        if (Mode == DirectDrawingMode.View)
+            return PaintsOutsideBounds ? GetPaintedBounds(_screenBounds).ToPixelAlignedRect() : _screenBounds;
+
+        if (!PaintsOutsideBounds)
+            return _worldBounds;
+
+        Rectangle? painted = null;
+        var views = _renderSurfaceHost.ViewManager.Views;
+
+        for (int i = 0; i < views.Count; i++)
+        {
+            float zoom = views[i].Viewport.Zoom;
+            var onView = GetPaintedWorldBounds(zoom <= 0f ? 1f : zoom);
+            painted = painted is { } others ? Rectangle.Union(others, onView) : onView;
+        }
+
+        return painted ?? GetPaintedWorldBounds(1f);
     }
 
     /// <summary>

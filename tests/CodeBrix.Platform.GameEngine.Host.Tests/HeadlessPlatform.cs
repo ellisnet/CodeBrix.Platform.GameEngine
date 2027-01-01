@@ -37,19 +37,19 @@ internal static class HeadlessPlatform
             if (_initialized)
                 return;
 
-            var bootstrapType = Type.GetType("CodeBrix.Platform.UI.Skia.SkiaPlatformBootstrap, CodeBrix.Platform.UI");
+            var bootstrapType = Type.GetType("CodeBrix.Platform.UI.Desktop.DesktopPlatformBootstrap, CodeBrix.Platform.UI");
             var ensureRegistered = bootstrapType?.GetMethod("EnsureRegistered", BindingFlags.NonPublic | BindingFlags.Static);
             if (ensureRegistered is null)
             {
                 throw new InvalidOperationException(
-                    "Could not find SkiaPlatformBootstrap.EnsureRegistered in CodeBrix.Platform.UI. The test "
+                    "Could not find DesktopPlatformBootstrap.EnsureRegistered in CodeBrix.Platform.UI. The test "
                     + "project's platform bootstrap needs updating to match the framework.");
             }
 
             ensureRegistered.Invoke(null, null);
 
             var dispatcherType = Type.GetType(
-                "CodeBrix.Platform.UI.Dispatching.Skia.DispatcherPumpSkiaPlatform, CodeBrix.Platform.UI.Dispatching");
+                "CodeBrix.Platform.UI.Dispatching.Desktop.DispatcherPumpDesktopPlatform, CodeBrix.Platform.UI.Dispatching");
             var hasAccessField = dispatcherType?.GetField(
                 "HasThreadAccessOverride", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
             var dispatchField = dispatcherType?.GetField(
@@ -57,7 +57,7 @@ internal static class HeadlessPlatform
             if (hasAccessField is null || dispatchField is null)
             {
                 throw new InvalidOperationException(
-                    "Could not find DispatcherPumpSkiaPlatform.HasThreadAccessOverride/DispatchOverride in "
+                    "Could not find DispatcherPumpDesktopPlatform.HasThreadAccessOverride/DispatchOverride in "
                     + "CodeBrix.Platform.UI.Dispatching. The test project's dispatcher bootstrap needs updating "
                     + "to match the framework.");
             }

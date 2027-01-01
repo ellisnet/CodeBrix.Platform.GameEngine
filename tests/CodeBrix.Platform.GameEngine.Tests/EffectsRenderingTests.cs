@@ -7,13 +7,13 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
 
 /// <summary>
-/// Verifies that both render paths — the dirty-rectangle CPU path and the full-frame GL path —
+/// Verifies that both render paths — the dirty-rectangle CPU path and the full-frame GPU path —
 /// composite view and scene-layer effect opacity into the backbuffer.
 /// </summary>
 public class EffectsRenderingTests
@@ -34,8 +34,8 @@ public class EffectsRenderingTests
     [Fact]
     public void RenderToBackbuffer_composites_view_opacity_on_the_full_frame_path()
     {
-        // GpuBackbuffer uses its CPU fallback surface until a GRContext is attached,
-        // while still exercising the GL-thread/full-frame host path.
+        // GpuBackbuffer uses its CPU fallback surface until a graphics context is attached,
+        // while still exercising the GPU full-frame host path.
         AssertViewOpacityIsComposited<GpuBackbuffer>();
     }
 
@@ -76,9 +76,9 @@ public class EffectsRenderingTests
         host.RenderToBackbuffer(tick: 0);
         host.Backbuffer.EndFrame();
 
-        using SKImage image = host.Backbuffer.Snapshot();
-        using SKBitmap bitmap = SKBitmap.FromImage(image);
-        SKColor pixel = bitmap.GetPixel(50, 25);
+        using GfxImage image = host.Backbuffer.Snapshot();
+        using GfxBitmap bitmap = GfxBitmap.FromImage(image);
+        GfxColor pixel = bitmap.GetPixel(50, 25);
 
         //Assert - red at roughly half strength over the cleared (black) background.
         pixel.Red.Should().BeGreaterThanOrEqualTo((byte)120);
@@ -115,9 +115,9 @@ public class EffectsRenderingTests
         host.RenderToBackbuffer(tick: 0);
         host.Backbuffer.EndFrame();
 
-        using SKImage image = host.Backbuffer.Snapshot();
-        using SKBitmap bitmap = SKBitmap.FromImage(image);
-        SKColor pixel = bitmap.GetPixel(50, 25);
+        using GfxImage image = host.Backbuffer.Snapshot();
+        using GfxBitmap bitmap = GfxBitmap.FromImage(image);
+        GfxColor pixel = bitmap.GetPixel(50, 25);
 
         //Assert - red at roughly half strength over the cleared (black) background.
         pixel.Red.Should().BeGreaterThanOrEqualTo((byte)120);
@@ -134,7 +134,7 @@ public class EffectsRenderingTests
     {
         public FakeRenderSurfaceAdapter(int width, int height) : base(width, height) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

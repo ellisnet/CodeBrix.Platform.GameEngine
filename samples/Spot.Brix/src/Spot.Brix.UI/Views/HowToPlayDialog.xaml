@@ -1,0 +1,50 @@
+<ContentDialog
+    x:Class="Spot.Brix.Views.HowToPlayDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    FontFamily="{StaticResource OpenSansFont}"
+    Title="How to Play"
+    CloseButtonText="Close"
+    DefaultButton="Close">
+
+    <ContentDialog.Resources>
+        <Style x:Key="HeadingStyle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,10,0,2" />
+        </Style>
+        <Style x:Key="ParagraphStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="520">
+        <StackPanel MaxWidth="460" Padding="0,0,16,4">
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="The goal" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="When the game ends, have more spots on the board than anyone else. Two to four players take turns, and each of them can be a person or the computer. Everyone starts with one spot in a corner." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="Your turn" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="Click one of your spots, then click an empty square. To choose another of your spots, click that one instead. To take a choice back, click the same spot again." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="Clone" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="Move to any of the squares around your spot, also diagonally. Your spot stays where it is, and you get a new one." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="Jump" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="Move to an empty square two squares away. It does not have to be in a straight line, and other spots do not stand in the way. Your spot leaves its old square, so you do not get a new one." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="Capture" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="After a clone or a jump, every spot of another player that touches the square you moved to becomes yours, also diagonally." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="When you cannot move" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="A player who has no possible move is skipped until there is one again." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="The end of the game" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="The game ends when nobody can move, or when only one player still has spots. Whoever has the most spots wins. If two or more players have the same number, they share the win." />
+
+            <TextBlock Style="{StaticResource HeadingStyle}" Text="Options" />
+            <TextBlock Style="{StaticResource ParagraphStyle}" Text="New Game sets the number of players, their names and colours, who plays as the computer, and the size of the board. The boxes at the top switch the music, the sound effects, the jiggling spots and the clouds on and off. GPU changes how the game is drawn, from the next start of the program. Press S to show or hide the scores." />
+
+        </StackPanel>
+    </ScrollViewer>
+
+</ContentDialog>

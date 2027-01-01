@@ -12,7 +12,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -100,11 +100,11 @@ public class EngineKenneyAssetsExtensionsTests : IDisposable
 
         //Assert - a loose image is one whole-image tile
         image.Name.Should().Be(imageKey);
-        image[0, 0].SkBitmap!.Width.Should().Be(44);
+        image[0, 0].GfxBitmap!.Width.Should().Be(44);
         //Assert - an atlas is one named region per frame
         atlas.Name.Should().Be(atlasKey);
         atlas.GetRegion("ballBlue").Should().NotBeNull();
-        atlas["ballBlue", 0, 0].SkBitmap!.Width.Should().Be(22);
+        atlas["ballBlue", 0, 0].GfxBitmap!.Width.Should().Be(22);
         //Assert - the first materialization of a key wins
         again.Should().BeSameAs(image);
     }
@@ -121,8 +121,8 @@ public class EngineKenneyAssetsExtensionsTests : IDisposable
             key, new TilesheetMaterializeOptions { VectorRasterSize = new Size(64, 48) });
 
         //Assert
-        sheet.SkBitmap.Width.Should().Be(64);
-        sheet.SkBitmap.Height.Should().Be(48);
+        sheet.GfxBitmap.Width.Should().Be(64);
+        sheet.GfxBitmap.Height.Should().Be(48);
         sheet.DefaultRegion.TileSize.Should().Be(new Size(64, 48));
     }
 
@@ -157,12 +157,12 @@ public class EngineKenneyAssetsExtensionsTests : IDisposable
         string key = FontKey($"kenney:{SimulatedSlug}/Fonts/Kenney Space");
 
         //Act
-        SKTypeface typeface = _registry.LoadFont(key);
+        GfxTypeface typeface = _registry.LoadFont(key);
 
         //Assert
         typeface.GlyphCount.Should().BeGreaterThan(0);
         typeface.FamilyName.Should().Contain("Kenney");
-        FontManager.Instance.TryGet(key, out SKTypeface? registered).Should().BeTrue();
+        FontManager.Instance.TryGet(key, out GfxTypeface? registered).Should().BeTrue();
         registered.Should().BeSameAs(typeface);
     }
 
@@ -335,7 +335,7 @@ public class EngineKenneyAssetsExtensionsTests : IDisposable
         first.Packs.Select(pack => pack.Slug).Should().Equal([SimulatedSlug, PuzzleSlug]);
         first.Packs[1].SourcePath.Should().Be("packaged/puzzle.zip");
         again.WasRead.Should().BeFalse();
-        image[0, 0].SkBitmap!.Width.Should().Be(44);
+        image[0, 0].GfxBitmap!.Width.Should().Be(44);
     }
 
     [Fact]
@@ -535,7 +535,7 @@ public class EngineKenneyAssetsExtensionsTests : IDisposable
 
     private static bool HasAnyVisiblePixel(Frame frame)
     {
-        SKBitmap? bitmap = frame.SkBitmap;
+        GfxBitmap? bitmap = frame.GfxBitmap;
 
         if (bitmap is null) { return false; }
 

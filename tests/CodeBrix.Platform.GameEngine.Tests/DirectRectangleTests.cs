@@ -9,7 +9,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -19,7 +19,7 @@ namespace CodeBrix.Platform.GameEngine.Tests;
 /// baseline: the scene-layer constructor passed its world bounds into the screen-bounds slot (so it
 /// always threw), the two cached paints were never disposed, and the pattern-fill scale was taken
 /// without validation. Also covers the image-fill feature pulled from the same upstream change:
-/// <see cref="DirectRectangle.SetFillImage(SKBitmap, DirectRectangle.ImageFillMode, float, SKPoint?, ImageFilterQuality)"/>,
+/// <see cref="DirectRectangle.SetFillImage(GfxBitmap, DirectRectangle.ImageFillMode, float, GfxPoint?, ImageFilterQuality)"/>,
 /// its image overload, and <see cref="DirectRectangle.ClearFillImage"/>.
 /// </summary>
 public class DirectRectangleTests : IDisposable
@@ -80,10 +80,10 @@ public class DirectRectangleTests : IDisposable
             coordinateSystem: CoordinateSystemTypes.Orthogonal);
     }
 
-    private static SKBitmap NewPatternBitmap()
+    private static GfxBitmap NewPatternBitmap()
     {
-        var bitmap = new SKBitmap(8, 8);
-        bitmap.Erase(new SKColor(10, 20, 30, 255));
+        var bitmap = new GfxBitmap(8, 8);
+        bitmap.Erase(new GfxColor(10, 20, 30, 255));
         return bitmap;
     }
 
@@ -93,7 +93,7 @@ public class DirectRectangleTests : IDisposable
             fieldName,
             BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-        var paint = (SKPaint)field.GetValue(rectangle)!;
+        var paint = (GfxPaint)field.GetValue(rectangle)!;
         return paint.Handle;
     }
 
@@ -246,31 +246,31 @@ public class DirectRectangleTests : IDisposable
             "_fillPaint",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-        ((SKPaint)fillPaintField.GetValue(rectangle)!).Shader.Should().BeNull();
+        ((GfxPaint)fillPaintField.GetValue(rectangle)!).Shader.Should().BeNull();
     }
 
-    private static SKBitmap NewTwoColorBitmap()
+    private static GfxBitmap NewTwoColorBitmap()
     {
-        var bitmap = new SKBitmap(new SKImageInfo(2, 1, SKColorType.Bgra8888, SKAlphaType.Premul));
-        bitmap.SetPixel(0, 0, SKColors.Red);
-        bitmap.SetPixel(1, 0, SKColors.Blue);
+        var bitmap = new GfxBitmap(new GfxImageInfo(2, 1, GfxColorType.Bgra8888, GfxAlphaType.Premul));
+        bitmap.SetPixel(0, 0, GfxColors.Red);
+        bitmap.SetPixel(1, 0, GfxColors.Blue);
         return bitmap;
     }
 
-    private static SKBitmap NewSolidBitmap(int width, int height, SKColor color)
+    private static GfxBitmap NewSolidBitmap(int width, int height, GfxColor color)
     {
-        var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        var bitmap = new GfxBitmap(new GfxImageInfo(width, height, GfxColorType.Bgra8888, GfxAlphaType.Premul));
         bitmap.Erase(color);
         return bitmap;
     }
 
-    private static SKBitmap DrawToBitmap(DirectRectangle rectangle, int width, int height)
+    private static GfxBitmap DrawToBitmap(DirectRectangle rectangle, int width, int height)
     {
         using var backbuffer = new BitmapBackbuffer(width, height);
         rectangle.Draw(backbuffer, new RectangleF(0, 0, width, height));
 
         using var snapshot = backbuffer.Snapshot();
-        return SKBitmap.FromImage(snapshot);
+        return GfxBitmap.FromImage(snapshot);
     }
 
     private DirectRectangle NewImageFillRectangle(Color color, Rectangle screenBounds)
@@ -302,10 +302,10 @@ public class DirectRectangleTests : IDisposable
         using var result = DrawToBitmap(rectangle, 6, 4);
 
         //Assert
-        result.GetPixel(0, 0).Should().Be(SKColors.Red);
-        result.GetPixel(1, 0).Should().Be(SKColors.Blue);
-        result.GetPixel(2, 0).Should().Be(SKColors.Red);
-        result.GetPixel(5, 3).Should().Be(SKColors.Blue);
+        result.GetPixel(0, 0).Should().Be(GfxColors.Red);
+        result.GetPixel(1, 0).Should().Be(GfxColors.Blue);
+        result.GetPixel(2, 0).Should().Be(GfxColors.Red);
+        result.GetPixel(5, 3).Should().Be(GfxColors.Blue);
     }
 
     [Fact]
@@ -324,10 +324,10 @@ public class DirectRectangleTests : IDisposable
         using var result = DrawToBitmap(rectangle, 8, 4);
 
         //Assert
-        result.GetPixel(0, 2).Should().Be(SKColors.Red);
-        result.GetPixel(3, 2).Should().Be(SKColors.Red);
-        result.GetPixel(4, 2).Should().Be(SKColors.Blue);
-        result.GetPixel(7, 2).Should().Be(SKColors.Blue);
+        result.GetPixel(0, 2).Should().Be(GfxColors.Red);
+        result.GetPixel(3, 2).Should().Be(GfxColors.Red);
+        result.GetPixel(4, 2).Should().Be(GfxColors.Blue);
+        result.GetPixel(7, 2).Should().Be(GfxColors.Blue);
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public class DirectRectangleTests : IDisposable
         //Arrange
         var rectangle = NewImageFillRectangle(Color.White, new Rectangle(0, 0, 8, 4));
         using var bitmap = NewTwoColorBitmap();
-        using var source = SKImage.FromBitmap(bitmap);
+        using var source = GfxImage.FromBitmap(bitmap);
 
         //Act
         rectangle.SetFillImage(
@@ -347,8 +347,8 @@ public class DirectRectangleTests : IDisposable
         using var result = DrawToBitmap(rectangle, 8, 4);
 
         //Assert
-        result.GetPixel(0, 2).Should().Be(SKColors.Red);
-        result.GetPixel(7, 2).Should().Be(SKColors.Blue);
+        result.GetPixel(0, 2).Should().Be(GfxColors.Red);
+        result.GetPixel(7, 2).Should().Be(GfxColors.Blue);
     }
 
     [Theory]
@@ -406,8 +406,8 @@ public class DirectRectangleTests : IDisposable
         shaderField.GetValue(rectangle).Should().BeNull();
 
         using var result = DrawToBitmap(rectangle, 8, 4);
-        result.GetPixel(0, 2).Should().Be(SKColors.Red);
-        result.GetPixel(7, 2).Should().Be(SKColors.Blue);
+        result.GetPixel(0, 2).Should().Be(GfxColors.Red);
+        result.GetPixel(7, 2).Should().Be(GfxColors.Blue);
     }
 
     [Theory]
@@ -428,7 +428,7 @@ public class DirectRectangleTests : IDisposable
     {
         //Arrange - a 4x2 source in an 8x8 rectangle, so every mode lands on whole pixels.
         var rectangle = NewImageFillRectangle(Color.White, new Rectangle(0, 0, 8, 8));
-        using var source = NewSolidBitmap(4, 2, SKColors.Red);
+        using var source = NewSolidBitmap(4, 2, GfxColors.Red);
 
         //Act
         rectangle.SetFillImage(source, mode, filterQuality: ImageFilterQuality.None);
@@ -437,9 +437,9 @@ public class DirectRectangleTests : IDisposable
 
         //Assert
         if (expectPainted)
-            result.GetPixel(x, y).Should().Be(SKColors.Red);
+            result.GetPixel(x, y).Should().Be(GfxColors.Red);
         else
-            result.GetPixel(x, y).Should().NotBe(SKColors.Red);
+            result.GetPixel(x, y).Should().NotBe(GfxColors.Red);
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public class DirectRectangleTests : IDisposable
         //Arrange
         var rectangle = NewImageFillRectangle(Color.White, new Rectangle(0, 0, 8, 8));
         using var source = NewPatternBitmap();
-        var sourceColor = new SKColor(10, 20, 30, 255);
+        var sourceColor = new GfxColor(10, 20, 30, 255);
 
         //Act
         rectangle
@@ -483,7 +483,7 @@ public class DirectRectangleTests : IDisposable
         using var result = DrawToBitmap(rectangle, 8, 4);
 
         //Assert
-        var lime = new SKColor(0, 255, 0, 255);
+        var lime = new GfxColor(0, 255, 0, 255);
         result.GetPixel(0, 2).Should().Be(lime);
         result.GetPixel(7, 2).Should().Be(lime);
     }
@@ -517,7 +517,7 @@ public class DirectRectangleTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(64, 64) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

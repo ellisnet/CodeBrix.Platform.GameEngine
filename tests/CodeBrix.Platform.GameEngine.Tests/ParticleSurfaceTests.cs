@@ -7,7 +7,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Timers;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -40,21 +40,21 @@ public class ParticleSurfaceTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private SKColor ApplyTint(SKColor color, byte lifeAlpha, SKColor tint)
+    private GfxColor ApplyTint(GfxColor color, byte lifeAlpha, GfxColor tint)
     {
         var method = typeof(ParticleSurface).GetMethod(
             "ApplyTint",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-        return (SKColor)method.Invoke(_surface, new object[] { color, lifeAlpha, tint })!;
+        return (GfxColor)method.Invoke(_surface, new object[] { color, lifeAlpha, tint })!;
     }
 
     [Fact]
     public void ApplyTint_carries_the_particle_base_alpha_into_the_result()
     {
         //Arrange - a half-transparent particle colour, no life fade, an opaque white tint.
-        var particleColor = new SKColor(200, 100, 50, 128);
-        var tint = new SKColor(255, 255, 255, 255);
+        var particleColor = new GfxColor(200, 100, 50, 128);
+        var tint = new GfxColor(255, 255, 255, 255);
 
         //Act
         var result = ApplyTint(particleColor, lifeAlpha: 255, tint);
@@ -70,8 +70,8 @@ public class ParticleSurfaceTests : IDisposable
     public void ApplyTint_keeps_an_opaque_particle_opaque()
     {
         //Arrange
-        var particleColor = new SKColor(10, 20, 30, 255);
-        var tint = new SKColor(255, 255, 255, 255);
+        var particleColor = new GfxColor(10, 20, 30, 255);
+        var tint = new GfxColor(255, 255, 255, 255);
 
         //Act
         var result = ApplyTint(particleColor, lifeAlpha: 255, tint);
@@ -84,8 +84,8 @@ public class ParticleSurfaceTests : IDisposable
     public void ApplyTint_multiplies_the_base_alpha_by_the_life_fade_and_the_tint_alpha()
     {
         //Arrange - 128 base * 128 life * 128 tint, all over 255*255.
-        var particleColor = new SKColor(255, 255, 255, 128);
-        var tint = new SKColor(255, 255, 255, 128);
+        var particleColor = new GfxColor(255, 255, 255, 128);
+        var tint = new GfxColor(255, 255, 255, 128);
 
         //Act
         var result = ApplyTint(particleColor, lifeAlpha: 128, tint);
@@ -95,77 +95,25 @@ public class ParticleSurfaceTests : IDisposable
     }
 
     [Fact]
-    public void the_gpu_tier_paints_a_copy_taken_at_the_last_update_and_the_cpu_tier_the_live_particles()
+    public void both_tiers_paint_the_live_particles()
     {
         //Arrange - one still, long-lived particle in the top-left quarter
         _surface.Burst(StillEmitter(16, 16), 1);
         using var gpu = new GpuBackbuffer(64, 64);
-        var tick = HighResTimer.GetCurrentTick() + HighResTimer.TicksPerSecond;
+        using var cpu = new BitmapBackbuffer(64, 64);
 
-        //Act - the first GPU-tier paint only starts the copying; the next update publishes the particle;
-        //  a burst after that update reaches the CPU tier at once and the GPU tier only with the next update
+        //Act - painting runs on the engine thread on both tiers, so a burst shows without another update
         var gpuFirstFrame = AlphaAt(gpu, 16, 16);
-        var cpuFirstFrame = AlphaAt(new BitmapBackbuffer(64, 64), 16, 16);
-        _surface.Update(tick);
-        var gpuAfterUpdate = AlphaAt(gpu, 16, 16);
+        var cpuFirstFrame = AlphaAt(cpu, 16, 16);
         _surface.Burst(StillEmitter(48, 48), 1);
-        var gpuNewBurstBeforeUpdate = AlphaAt(gpu, 48, 48);
-        var cpuNewBurstBeforeUpdate = AlphaAt(new BitmapBackbuffer(64, 64), 48, 48);
-        _surface.Update(tick + (HighResTimer.TicksPerSecond / 60));
-        var gpuNewBurstAfterUpdate = AlphaAt(gpu, 48, 48);
+        var gpuNewBurst = AlphaAt(gpu, 48, 48);
+        var cpuNewBurst = AlphaAt(cpu, 48, 48);
 
         //Assert
-        gpuFirstFrame.Should().Be(0);
-        cpuFirstFrame.Should().BeGreaterThan(0);
-        gpuAfterUpdate.Should().BeGreaterThan(0);
-        gpuNewBurstBeforeUpdate.Should().Be(0);
-        cpuNewBurstBeforeUpdate.Should().BeGreaterThan(0);
-        gpuNewBurstAfterUpdate.Should().BeGreaterThan(0);
-    }
-
-    [Fact]
-    public void the_gpu_tier_draw_survives_updates_and_bursts_on_another_thread()
-    {
-        //Arrange - the engine thread bursts, integrates and compacts while a second thread paints the way the
-        //  UI thread does on the GPU tier
-        var emitter = new ParticleEmitter { Position = new PointF(32, 32), LifeRange = (0.01f, 0.2f), SizeRange = (2f, 4f) };
-        Exception? failure = null;
-        var stop = 0;
-        var painter = new Thread(() =>
-        {
-            using var gpu = new GpuBackbuffer(64, 64);
-            var until = DateTime.UtcNow.AddSeconds(1);
-
-            try
-            {
-                while (DateTime.UtcNow < until && failure is null)
-                    _surface.Draw(gpu, new RectangleF(0, 0, 64, 64));
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-            finally
-            {
-                Volatile.Write(ref stop, 1);
-            }
-        });
-
-        //Act
-        var tick = HighResTimer.GetCurrentTick();
-        painter.Start();
-
-        while (Volatile.Read(ref stop) == 0)
-        {
-            tick += HighResTimer.TicksPerSecond / 60;
-            _surface.Burst(emitter, 50);
-            _surface.Update(tick);
-        }
-
-        painter.Join();
-
-        //Assert
-        failure.Should().BeNull();
+        gpuFirstFrame.Should().BeGreaterThan(0);
+        cpuFirstFrame.Should().Be(gpuFirstFrame);
+        gpuNewBurst.Should().BeGreaterThan(0);
+        cpuNewBurst.Should().Be(gpuNewBurst);
     }
 
     private static ParticleEmitter StillEmitter(float x, float y) => new()
@@ -177,25 +125,18 @@ public class ParticleSurfaceTests : IDisposable
         SizeRange = (4f, 4f),
         GravityX = 0f,
         GravityY = 0f,
-        Color = SKColors.Red
+        Color = GfxColors.Red
     };
 
     private byte AlphaAt(BackbufferBase backbuffer, int x, int y)
     {
-        try
-        {
-            backbuffer.Canvas.Clear(SKColors.Transparent);
-            _surface.Draw(backbuffer, new RectangleF(0, 0, 64, 64));
+        backbuffer.Canvas.Clear(GfxColors.Transparent);
+        _surface.Draw(backbuffer, new RectangleF(0, 0, 64, 64));
+        backbuffer.EndFrame();
 
-            using var snapshot = backbuffer.Snapshot();
-            using var bitmap = SKBitmap.FromImage(snapshot);
-            return bitmap.GetPixel(x, y).Alpha;
-        }
-        finally
-        {
-            if (backbuffer is BitmapBackbuffer)
-                backbuffer.Dispose();
-        }
+        using var snapshot = backbuffer.Snapshot();
+        using var bitmap = GfxBitmap.FromImage(snapshot);
+        return bitmap.GetPixel(x, y).Alpha;
     }
 
     /// <summary>A render-surface adapter that presents nowhere.</summary>
@@ -203,7 +144,7 @@ public class ParticleSurfaceTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(64, 64) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

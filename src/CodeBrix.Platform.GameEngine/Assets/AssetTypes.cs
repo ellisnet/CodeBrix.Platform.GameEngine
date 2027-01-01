@@ -28,10 +28,8 @@ public enum AssetTypes
     /// </summary>
     Video = 2,
 
-    /// <summary>
-    /// Mouse cursor; not currently supported
-    /// </summary>
-    Cursor = 3,
+    // 3 stays unused: it was the type "Cursor", which the engine never read. Bundles made with it
+    // still load, see AssetsFileEntry.FromString.
 
     /// <summary>
     /// Specifies that the content type is a font.

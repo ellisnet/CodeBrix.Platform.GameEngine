@@ -7,7 +7,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -20,7 +20,7 @@ namespace CodeBrix.Platform.GameEngine.Tests;
 /// The unsubscribe half is covered indirectly, by asserting that disposing a removed child
 /// leaves the composite alone. A direct test of the leak needs a WeakReference plus
 /// GC.WaitForPendingFinalizers, and that reliably DEADLOCKED this assembly's process exit
-/// against SkiaSharp's own finalizers - the tests all passed and then the run never ended.
+/// against the native graphics library's own finalizers - the tests all passed and then the run never ended.
 /// Do not reintroduce one.
 /// </para>
 /// </summary>
@@ -196,7 +196,7 @@ public class DirectCompositeTests : IDisposable
     {
         public FakeRenderSurfaceAdapter() : base(64, 64) { }
 
-        public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+        public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
         {
         }
 

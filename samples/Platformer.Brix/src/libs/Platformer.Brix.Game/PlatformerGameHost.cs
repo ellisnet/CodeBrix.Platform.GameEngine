@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using CodeBrix.Platform.GameEngine.Drawing;
@@ -17,7 +18,7 @@ using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
 using Platformer.Brix.Game.Art;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Windows.System;
 
 namespace Platformer.Brix.Game;
@@ -62,6 +63,7 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
 
     private static readonly Vector2 SpawnPosition = new(2f, 15f);
 
+    private readonly GfxTypeface _font;
     private readonly HashSet<VirtualKey> _keysDown = [];
     private readonly List<SceneLayerTile> _hazards = [];
     private readonly List<SceneLayerTile> _relics = [];
@@ -95,9 +97,12 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
     /// Initializes a new instance of the <see cref="PlatformerGameHost"/> class.
     /// </summary>
     /// <param name="renderSurface">The render surface to draw into.</param>
-    public PlatformerGameHost(GameSurfaceCanvas renderSurface)
+    /// <param name="fontPath">The font file for everything the game writes.</param>
+    public PlatformerGameHost(GameSurfaceCanvas renderSurface, string fontPath)
         : base(renderSurface)
     {
+        _font = GfxTypeface.FromFile(fontPath)
+            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
     }
 
     /// <summary>
@@ -172,7 +177,7 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
     protected override void OnSceneBound()
     {
         var backbuffer = RenderSurface.Host.Backbuffer;
-        backbuffer.ClearColor = new SKColor(110, 190, 235);
+        backbuffer.ClearColor = new GfxColor(110, 190, 235);
 
         // Pixel art: never smooth the scaled-up tiles.
         if (backbuffer is BitmapBackbuffer bitmapBackbuffer)
@@ -240,9 +245,9 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
                 view,
                 new Rectangle(26, 22, 446, 48),
                 "hud-text")
-            .SetFont(SKTypeface.Default, 17f)
-            .SetColors(SKColors.White, SKColors.Transparent)
-            .SetAlignment(SKTextAlign.Left, TextBlock.VerticalAlign.Center)
+            .SetFont(_font, 17f)
+            .SetColors(GfxColors.White, GfxColors.Transparent)
+            .SetAlignment(GfxTextAlign.Left, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .UseShadow();
         _hudText.ZOrder = 1001;
@@ -252,9 +257,9 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
                 view,
                 new Rectangle(150, 220, 660, 136),
                 "status-text")
-            .SetFont(SKTypeface.Default, 30f, minSize: 20f)
-            .SetColors(SKColors.White, new SKColor(28, 39, 51, 210))
-            .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+            .SetFont(_font, 30f, minSize: 20f)
+            .SetColors(GfxColors.White, new GfxColor(28, 39, 51, 210))
+            .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
             .SetMaxLines(3)
             .UseShadow()
             .UseOutline();
@@ -313,6 +318,13 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
 
         Engine.BeforeBackgroundTasksExecute -= BeforeBackgroundTasksExecute;
         Engine.AfterBackgroundTasksExecute -= AfterBackgroundTasksExecute;
+    }
+
+    /// <inheritdoc />
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _font.Dispose();
     }
 
     #endregion CodeBrixGameHost overrides
@@ -788,7 +800,7 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
         var state = _gameState == PlayState.Won ? "Road found" : "Find the old road";
         var hud =
             $"Relics {_relicsCollected}/{_relics.Count}   {state}\n" +
-            "A/D or ←/→ move   W/↑/Space jump   R restart   Esc quit";
+            "A/D/arrows move   W/Up/Space jump   R restart   Esc quit";
 
         if (!force && string.Equals(hud, _lastHudText, StringComparison.Ordinal))
             return;

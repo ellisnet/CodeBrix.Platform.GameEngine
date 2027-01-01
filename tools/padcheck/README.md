@@ -1,7 +1,7 @@
 # padcheck
 
-Interactive hardware check for the SDL2 gamepad add-in
-(`CodeBrix.Platform.GameEngine.Sdl2`).
+Interactive hardware check for the gamepad support of the engine's host layer
+(`CodeBrix.Platform.GameEngine.Host.Input.Gamepad`).
 
 **Nothing in this folder runs as part of the library build, the test run, or the
 NuGet packaging.** It is a run-by-hand utility, and it is deliberately NOT
@@ -11,9 +11,8 @@ only product projects.
 ## Why this exists
 
 The unit tests cover everything that can be asserted without hardware: the
-loader shim, the availability and reason logic, the button-name table ordering,
-and the axis conversions (which are tested with fabricated raw values, since a
-real stick cannot be asked to report a specific number on demand).
+availability and reason logic, the button-name table ordering, the axis
+conversions, and the behaviour with a gamepad that SDL simulates.
 
 What they cannot cover is the part most likely to be wrong in practice:
 
@@ -21,6 +20,8 @@ What they cannot cover is the part most likely to be wrong in practice:
 * whether pushing a stick **up** actually reports `Up`
 * whether the **left** trigger is the one reporting as left
 * whether a controller that **sleeps and wakes** is picked back up
+* whether its sticks stay **centered** until it is touched for the first time
+* whether the **keyboard focus** rule works on a real desktop
 
 Those need a person with a controller. This tool is how that is checked.
 
@@ -49,27 +50,16 @@ that only exercises the driver it supplies itself cannot see a missing driver.
 cd tools/padcheck
 dotnet run -- 45                  # direct mode; seconds to poll, defaults to 30
 dotnet run -- 45 --pump           # InputPump (Mode-B) path
+dotnet run -- 120 --window        # with a window, to check the keyboard focus rule
+dotnet run -- 120 --window --without-focus   # starts with input allowed without focus
 ```
 
-### Testing engine changes that are not published yet
+There is nothing to install. It compiles against the engine source in this
+repository.
 
-This tool sits downstream of `CodeBrix.Platform.GameEngine.Sdl2`, which compiles
-against the **published** engine package — so by default it cannot see engine
-changes still in the working tree, and a local engine fix will appear to do
-nothing. To test local engine source:
-
-```
-dotnet build ../../tools/padcheck/padcheck.csproj -p:UseLocalEngineProject=true
-./bin/Debug/net10.0/padcheck 10 --pump
-```
-
-That flag swaps the engine `PackageReference` for a `ProjectReference` and
-disables package generation; it is for local verification only and `Pack`
-refuses to run with it set.
-
-It prints the detected controllers and their SDL2 mapping string up front, then
-stays quiet and reports only **changes**: button presses, engaged sticks,
-triggers, and hotplug transitions. A summary follows at the end.
+It prints the detected controllers and their SDL mapping string up front, then
+reports only **changes**: buttons, stick directions, triggers, the keyboard focus,
+and hotplug transitions. With `--window` the same is shown live in the window. A summary follows at the end.
 
 ## Suggested sequence
 
@@ -83,7 +73,22 @@ With the controller **on**, during the polling window:
 5. Squeeze **both triggers** fully.
 
 Then, in a second run started with the controller **off**, power it **on**
-partway through to exercise reconnect.
+partway through to exercise reconnect. Do not touch it for five seconds after it
+appears.
+
+### The keyboard focus (`--window`)
+
+By default a gamepad does nothing while no window of the game has the keyboard
+focus (`AllowGamepadInputWithoutFocus`). Keep a second window of another program
+visible.
+
+1. Hold **LB** and push the **left stick** with one hand, and click into the other
+   window with the other: both are released at once. Click back while still
+   holding: both come back.
+2. In the other window, press **B**: nothing is reported.
+3. Click into padcheck, press the **space bar** (input without focus is now
+   allowed), click into the other window, press **B**: it is reported, marked
+   `WITHOUT FOCUS`.
 
 ## What to look for
 
@@ -96,7 +101,9 @@ partway through to exercise reconnect.
 | `Buttons NOT seen` | `(none - all 15 confirmed)` |
 | Hotplug off then on | a `1 -> 0` line, then a `0 -> 1` line |
 | After reconnect | buttons still work; the `GamepadId` has **changed** |
+| Before the first touch | `STICKS CENTERED`, and no stick direction |
 | `Resting-glitch seen` | `False` |
+| Another window has the focus | nothing, unless it is allowed |
 
 The face-button order check is the important one. Controller mappings are not
 sequential — an Xbox pad over Bluetooth reports A, B, X, Y as buttons `b0`,
@@ -112,7 +119,7 @@ a movement-speed scalar, or diagonals will be faster than the cardinals.
 ## Note on the reconnect case
 
 A reconnected controller gets a **new** `GamepadId`, because the id derives from
-SDL2's joystick instance id and that is not reused while a device stays
+SDL's joystick instance id and that is not reused while a device stays
 connected. This is by design, but it means anything registered against the old
 id — button monitoring on the engine's gamepad event poller in particular — has
 to be registered again. Bluetooth controllers power themselves down after a few

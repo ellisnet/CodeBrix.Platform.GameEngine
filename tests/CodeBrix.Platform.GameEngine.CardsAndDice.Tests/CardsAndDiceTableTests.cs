@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using System.Linq;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
 using CodeBrix.Platform.GameEngine.CardsAndDice.Dice;
 using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
@@ -199,5 +202,24 @@ public class CardsAndDiceTableTests
         table.Pointer(new(100, 100), released: true);
         clicks.Should().Be(0);
         deck.DrawPile.Count.Should().Be(52);
+    }
+
+    [Fact]
+    public void Die_labels_use_the_typeface_of_the_table()
+    {
+        // Arrange
+        using var typeface = GfxTypeface.FromFile(Path.Combine(AppContext.BaseDirectory, "ArchitectsDaughter-Regular.ttf"));
+        using var table = new CardsAndDiceTable(1) { LabelTypeface = typeface };
+        table.AddDie(new Die(20) { IsHeld = true }, new(50, 50));
+        var list = new DrawList();
+
+        // Act
+        table.Draw(list);
+
+        // Assert
+        var labels = list.Commands.Where(c => c.Kind == DrawCommandKind.Text).ToArray();
+        labels.Select(c => c.Text).Should().Contain("HELD");
+        labels.Length.Should().Be(2);
+        labels.All(c => ReferenceEquals(c.Typeface, typeface)).Should().BeTrue();
     }
 }

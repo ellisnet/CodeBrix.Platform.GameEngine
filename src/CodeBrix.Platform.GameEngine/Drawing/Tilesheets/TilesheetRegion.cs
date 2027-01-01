@@ -1,7 +1,8 @@
 using System.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Navigation;
+using CodeBrix.Platform.GameEngine.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,11 +22,24 @@ public sealed class TilesheetRegion : IDisposable
     /// </summary>
     public static readonly string DefaultRegionName = "default";
 
+    // The atlas costs memory and an upload of all frames, so it is made for a region that fills much of a frame,
+    // and not for one that shows a few tiles of a large sheet.
+    internal const int TilesForAtlas = 32;
+
     private TilesheetRegionSlice?[,]? _tileCache;
+    private readonly Lock _atlasLock = new();
+    private TileAtlas? _atlas;
+    private TileAtlas?[,]? _frameAtlases;
+    private bool _atlasTried;
+    private long _atlasPass;
+    private int _atlasTiles;
     private readonly Dictionary<(int x, int y), CollisionAdjust> _frameCollisionAdjustments = new();
     private readonly Dictionary<(int x, int y), TileCollisionType> _frameCollisionTypes = new();
     private CollisionAdjust _collisionAdjust = CollisionAdjust.None;
     private TileCollisionType _collisionType = TileCollisionType.None;
+    private readonly Dictionary<(int x, int y), FrameNavigation> _frameNavigation = new();
+    private NavigationSettings? _navigation;
+    private NavigationSettings _defaultNavigation = NavigationSettings.Resolve(null, null, null);
     private bool _disposed;
 
     #region ctors
@@ -178,6 +192,8 @@ public sealed class TilesheetRegion : IDisposable
     /// Assigning this property re-applies the new default to inheriting frames only; frames with
     /// an explicit override (see <see cref="SetFrameCollisionAdjust"/>) keep their own value until
     /// it is removed with <see cref="ClearFrameCollisionAdjustOverride"/>.
+    /// The values are pixels of the picture, not of the screen: a tile drawn larger or smaller than the
+    /// frame uses insets that are larger or smaller in the same proportion.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
     public CollisionAdjust CollisionAdjust
@@ -250,9 +266,9 @@ public sealed class TilesheetRegion : IDisposable
     /// </summary>
     /// <param name="x">The column index of the tile.</param>
     /// <param name="y">The row index of the tile.</param>
-    /// <returns>The SKImage for the tile, or null if the coordinates are out of bounds or the tile cache is invalid.</returns>
+    /// <returns>The GfxImage for the tile, or null if the coordinates are out of bounds or the tile cache is invalid.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
-    public SKImage? GetImage(int x, int y)
+    public GfxImage? GetImage(int x, int y)
     {
         ThrowIfDisposed();
 
@@ -274,9 +290,9 @@ public sealed class TilesheetRegion : IDisposable
     /// </summary>
     /// <param name="x">The column index of the tile.</param>
     /// <param name="y">The row index of the tile.</param>
-    /// <returns>The SKBitmap for the tile, or null if the coordinates are out of bounds or the tile cache is invalid.</returns>
+    /// <returns>The GfxBitmap for the tile, or null if the coordinates are out of bounds or the tile cache is invalid.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
-    public SKBitmap? GetBitmap(int x, int y)
+    public GfxBitmap? GetBitmap(int x, int y)
     {
         ThrowIfDisposed();
 
@@ -296,16 +312,16 @@ public sealed class TilesheetRegion : IDisposable
     /// <summary>
     /// Gets all bitmaps in this region as a dictionary keyed by their grid coordinates.
     /// </summary>
-    /// <returns>A dictionary mapping (x, y) coordinates to their corresponding SKBitmap instances.</returns>
+    /// <returns>A dictionary mapping (x, y) coordinates to their corresponding GfxBitmap instances.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
-    public Dictionary<(int x, int y), SKBitmap> GetAllBitmaps()
+    public Dictionary<(int x, int y), GfxBitmap> GetAllBitmaps()
     {
         ThrowIfDisposed();
 
         if (_tileCache == null)
             BuildTileCache();
 
-        var bitmaps = new Dictionary<(int x, int y), SKBitmap>();
+        var bitmaps = new Dictionary<(int x, int y), GfxBitmap>();
 
         if (_tileCache == null)
             return bitmaps;
@@ -327,16 +343,16 @@ public sealed class TilesheetRegion : IDisposable
     /// <summary>
     /// Gets all images in this region as a dictionary keyed by their grid coordinates.
     /// </summary>
-    /// <returns>A dictionary mapping (x, y) coordinates to their corresponding SKImage instances.</returns>
+    /// <returns>A dictionary mapping (x, y) coordinates to their corresponding GfxImage instances.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
-    public Dictionary<(int x, int y), SKImage> GetAllImages()
+    public Dictionary<(int x, int y), GfxImage> GetAllImages()
     {
         ThrowIfDisposed();
 
         if (_tileCache == null)
             BuildTileCache();
 
-        var images = new Dictionary<(int x, int y), SKImage>();
+        var images = new Dictionary<(int x, int y), GfxImage>();
 
         if (_tileCache == null)
             return images;
@@ -605,6 +621,98 @@ public sealed class TilesheetRegion : IDisposable
         return _frameCollisionTypes.Remove((x, y));
     }
 
+    /// <summary>
+    /// Gets or sets how units may move over tiles that show a frame of this region. A frame or a tile may
+    /// replace single values.
+    /// </summary>
+    /// <value>Defaults to <see langword="null"/>: open, at a cost of 1.</value>
+    /// <exception cref="ArgumentException">Thrown when a value is not valid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when setting a value after disposal.</exception>
+    public NavigationSettings? Navigation
+    {
+        get => _navigation;
+        set
+        {
+            ThrowIfDisposed();
+            value?.ThrowIfInvalid();
+
+            _navigation = value;
+            _defaultNavigation = NavigationSettings.Resolve(null, null, value);
+
+            foreach (var key in _frameNavigation.Keys.ToArray())
+                _frameNavigation[key] = ResolveFrameNavigation(_frameNavigation[key].Overrides);
+        }
+    }
+
+    /// <summary>
+    /// Gets the navigation settings of one frame, without those it inherits from the region.
+    /// </summary>
+    /// <param name="x">The column index of the frame.</param>
+    /// <param name="y">The row index of the frame.</param>
+    /// <returns>The settings, or <see langword="null"/> when the frame inherits all of them.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
+    public NavigationSettings? GetFrameNavigationOverride(int x, int y)
+    {
+        ThrowIfDisposed();
+
+        return _frameNavigation.TryGetValue((x, y), out var frame) ? frame.Overrides : null;
+    }
+
+    /// <summary>
+    /// Sets the navigation settings of one frame.
+    /// </summary>
+    /// <param name="x">The column index of the frame.</param>
+    /// <param name="y">The row index of the frame.</param>
+    /// <param name="settings">
+    /// The settings; values that are not set are inherited from the region. <see langword="null"/> inherits
+    /// all of them.
+    /// </param>
+    /// <exception cref="ArgumentException">Thrown when a value is not valid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when this instance has been disposed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the coordinates fall outside the region.</exception>
+    public void SetFrameNavigation(int x, int y, NavigationSettings? settings)
+    {
+        ThrowIfDisposed();
+
+        if (_tileCache == null)
+            BuildTileCache();
+
+        if (!IsFrameCoordinateValid(x, y))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(x),
+                $"Frame coordinates ({x}, {y}) are outside region '{Name}'.");
+        }
+
+        if (settings is null)
+        {
+            _frameNavigation.Remove((x, y));
+            return;
+        }
+
+        settings.ThrowIfInvalid();
+        _frameNavigation[(x, y)] = ResolveFrameNavigation(settings);
+    }
+
+    /// <summary>
+    /// Gets the navigation settings of one frame together with those it inherits from the region.
+    /// </summary>
+    /// <param name="x">The column index of the frame.</param>
+    /// <param name="y">The row index of the frame.</param>
+    internal NavigationSettings GetFrameNavigation(int x, int y)
+    {
+        ThrowIfDisposed();
+
+        return _frameNavigation.TryGetValue((x, y), out var frame) ? frame.Effective : _defaultNavigation;
+    }
+
+    private FrameNavigation ResolveFrameNavigation(NavigationSettings settings) =>
+        new(settings, NavigationSettings.Resolve(null, settings, _navigation));
+
+    // A search reads the settings of the same frames many times, so the inherited values are worked out
+    // once, when something is set. Only the frame's own values are written to definition files.
+    private readonly record struct FrameNavigation(NavigationSettings Overrides, NavigationSettings Effective);
+
     #endregion public methods
 
     #region internal methods
@@ -622,14 +730,14 @@ public sealed class TilesheetRegion : IDisposable
         if (Tilesheet == null)
             return;
 
-        if (Tilesheet.SkBitmap == null || Tilesheet.SkBitmap.IsEmpty)
+        if (Tilesheet.GfxBitmap == null || Tilesheet.GfxBitmap.IsEmpty)
             return;
 
-        if (_tileSize.Width <= 0 || _tileSize.Height <= 0)
+        if (_tileSize.Width <= 0 || _tileSize.Height <= 0 || _area.Width <= 0 || _area.Height <= 0)
+        {
+            _frameNavigation.Clear();
             return;
-
-        if (_area.Width <= 0 || _area.Height <= 0)
-            return;
+        }
 
         if (_tilePadding.Left < 0 || _tilePadding.Top < 0 || _tilePadding.Right < 0 || _tilePadding.Bottom < 0)
             throw new InvalidOperationException("Tilesheet region tile padding cannot be negative.");
@@ -644,15 +752,19 @@ public sealed class TilesheetRegion : IDisposable
         int yTiles = (_area.Height - _regionMargin.Top - _regionMargin.Bottom) / TileHeightIncludingPadding;
 
         if (xTiles <= 0 || yTiles <= 0)
+        {
+            _frameNavigation.Clear();
             return;
+        }
 
         PruneFrameCollisionAdjustments(xTiles, yTiles);
         PruneFrameCollisionTypes(xTiles, yTiles);
+        PruneFrameNavigation(xTiles, yTiles);
 
-        _tileCache = new TilesheetRegionSlice?[xTiles, yTiles];
+        var tileCache = new TilesheetRegionSlice?[xTiles, yTiles];
 
         var regionArea = Area;
-        var bitmapBounds = Tilesheet.SkBitmap.Info.Rect;
+        var bitmapBounds = Tilesheet.GfxBitmap.Info.Rect;
 
         for (int y = 0; y < yTiles; y++)
         {
@@ -665,14 +777,59 @@ public sealed class TilesheetRegion : IDisposable
                     continue;
 
                 // Prevent invalid reads outside the source image.
-                if (!bitmapBounds.Contains(srcRect.ToSKRectI()))
+                if (!bitmapBounds.Contains(srcRect.ToGfxRectI()))
                     continue;
 
                 var slice = CreateSlice(srcRect, GetStoredFrameCollisionAdjust(x, y));
 
                 if (slice.HasValue)
-                    _tileCache[x, y] = slice.Value;
+                    tileCache[x, y] = slice.Value;
             }
+        }
+
+        // Only now, so that a frame that is recorded meanwhile never finds half of it.
+        _tileCache = tileCache;
+    }
+
+    /// <summary>
+    /// Gets the atlas to draw a tile from: one with all frames of this region, once the region draws enough tiles in
+    /// one pass for it, and one with the single frame otherwise.
+    /// </summary>
+    /// <param name="pass">A number that is different for every pass.</param>
+    /// <param name="x">The frame's column.</param>
+    /// <param name="y">The frame's row.</param>
+    /// <returns>The atlas, or <see langword="null"/> when there is no such frame.</returns>
+    internal TileAtlas? GetAtlas(long pass, int x, int y)
+    {
+        // A game can change a tilesheet on another thread.
+        lock (_atlasLock)
+        {
+            if (!IsFrameCoordinateValid(x, y) || _tileCache is not { } cache || cache[x, y] is not { } slice)
+                return null;
+
+            if (_atlas is not null)
+                return _atlas;
+
+            if (!_atlasTried)
+            {
+                if (_atlasPass != pass)
+                {
+                    _atlasPass = pass;
+                    _atlasTiles = 0;
+                }
+
+                if (++_atlasTiles >= TilesForAtlas)
+                {
+                    _atlasTried = true;
+                    _atlas = TileAtlas.Create(cache);
+
+                    if (_atlas is not null)
+                        return _atlas;
+                }
+            }
+
+            _frameAtlases ??= new TileAtlas?[cache.GetLength(0), cache.GetLength(1)];
+            return _frameAtlases[x, y] ??= TileAtlas.ForFrame(slice.Image);
         }
     }
 
@@ -681,20 +838,36 @@ public sealed class TilesheetRegion : IDisposable
     /// </summary>
     internal void ClearTileCache()
     {
-        if (_tileCache == null)
-            return;
-
-        for (int y = 0; y < _tileCache.GetLength(1); y++)
+        lock (_atlasLock)
         {
-            for (int x = 0; x < _tileCache.GetLength(0); x++)
-            {
-                _tileCache[x, y]?.Bitmap.Dispose();
-                _tileCache[x, y]?.Image.Dispose();
-                _tileCache[x, y] = null;
-            }
-        }
+            _atlas?.Dispose();
+            _atlas = null;
+            _atlasTried = false;
+            _atlasTiles = 0;
 
-        _tileCache = null;
+            if (_frameAtlases is not null)
+            {
+                foreach (var atlas in _frameAtlases)
+                    atlas?.Dispose();
+
+                _frameAtlases = null;
+            }
+
+            if (_tileCache == null)
+                return;
+
+            for (int y = 0; y < _tileCache.GetLength(1); y++)
+            {
+                for (int x = 0; x < _tileCache.GetLength(0); x++)
+                {
+                    _tileCache[x, y]?.Bitmap.Dispose();
+                    _tileCache[x, y]?.Image.Dispose();
+                    _tileCache[x, y] = null;
+                }
+            }
+
+            _tileCache = null;
+        }
     }
 
     #endregion internal methods
@@ -711,24 +884,24 @@ public sealed class TilesheetRegion : IDisposable
 
     private TilesheetRegionSlice? CreateSlice(Rectangle srcRect, CollisionAdjust collisionAdjust)
     {
-        var srcInfo = Tilesheet.SkBitmap.Info;
+        var srcInfo = Tilesheet.GfxBitmap.Info;
 
-        var sliceInfo = new SKImageInfo(
+        var sliceInfo = new GfxImageInfo(
             srcRect.Width,
             srcRect.Height,
             srcInfo.ColorType,
             srcInfo.AlphaType);
 
-        var bmp = new SKBitmap(sliceInfo);
-        bmp.Erase(SKColors.Transparent);
+        var bmp = new GfxBitmap(sliceInfo);
+        bmp.Erase(GfxColors.Transparent);
 
-        if (!Tilesheet.SkBitmap.ExtractSubset(bmp, srcRect.ToSKRectI()))
+        if (!Tilesheet.GfxBitmap.ExtractSubset(bmp, srcRect.ToGfxRectI()))
         {
             bmp.Dispose();
             return null;
         }
 
-        var img = SKImage.FromBitmap(bmp);
+        var img = GfxImage.FromBitmap(bmp);
 
         return new TilesheetRegionSlice(bmp, img, collisionAdjust);
     }
@@ -781,6 +954,15 @@ public sealed class TilesheetRegion : IDisposable
         }
     }
 
+    private void PruneFrameNavigation(int columns, int rows)
+    {
+        foreach (var key in _frameNavigation.Keys.ToArray())
+        {
+            if ((uint)key.x >= (uint)columns || (uint)key.y >= (uint)rows)
+                _frameNavigation.Remove(key);
+        }
+    }
+
     private void ThrowIfDisposed()
     {
         if (_disposed)
@@ -804,6 +986,7 @@ public sealed class TilesheetRegion : IDisposable
         ClearTileCache();
         _frameCollisionAdjustments.Clear();
         _frameCollisionTypes.Clear();
+        _frameNavigation.Clear();
     }
 
     #endregion IDisposable

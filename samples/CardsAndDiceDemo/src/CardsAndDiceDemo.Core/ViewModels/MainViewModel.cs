@@ -1,7 +1,9 @@
 using CodeBrix.Platform.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using CardsAndDiceDemo.Game;
+using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace CardsAndDiceDemo.ViewModels;
 
@@ -35,7 +37,9 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
     public void CanvasFirstStart(GameSurfaceCanvas canvas)
     {
-        _game = new FortuneTableGame(canvas);
+        _game = new FortuneTableGame(
+            canvas,
+            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
         _game.InitializeGame();
     }
 

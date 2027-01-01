@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <!-- Not "Torchlight.Brix.Windows": inside that namespace the platform's Windows namespace could not be named. -->
+    <RootNamespace>Torchlight.Brix.WindowsHead</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Tell MSBuild to treat .xaml files as CodeBrix.Platform XAML pages -->
+  <ItemGroup>
+    <Page Include="**\*.xaml" Exclude="bin\**\*.xaml;obj\**\*.xaml" />
+    <None Remove="**\*.xaml" />
+  </ItemGroup>
+
+  <!-- Shared UI files (App.xaml + Views) -->
+  <Import Project="..\Torchlight.Brix.UI\Torchlight.Brix.UI.projitems" Label="Shared" />
+  <ItemGroup>
+    <ProjectReference Include="..\Torchlight.Brix.Core\Torchlight.Brix.Core.csproj" />
+  </ItemGroup>
+
+  <!-- EXACTLY ONE platform head package; all other packages come from Torchlight.Brix.Core -->
+  <ItemGroup>
+    <PackageReference Include="CodeBrix.Platform.Runtime.Windows.ApacheLicenseForever" Version="1.0.365.1555" />
+  </ItemGroup>
+</Project>

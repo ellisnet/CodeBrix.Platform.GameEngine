@@ -2,7 +2,7 @@ using CodeBrix.Platform.GameEngine.Effects;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,6 +32,13 @@ public abstract class RenderSurfaceHostBase : IDisposable
         Effects = new EffectsManager(this);
         RenderSurfaceHostRegistry.Register(this);
     }
+
+    /// <summary>
+    /// Gets whether the host can be used by the engine thread. A host whose constructor still has work to do after
+    /// this class registered it returns <see langword="false"/> until that is done, and then calls
+    /// <see cref="RenderSurfaceHostRegistry.OnConstructed"/>.
+    /// </summary>
+    internal virtual bool IsConstructed => true;
 
     /// <summary>
     /// Finalizes an instance of the <see cref="RenderSurfaceHostBase"/> class, ensuring resources
@@ -167,14 +174,13 @@ public abstract class RenderSurfaceHostBase : IDisposable
     /// (<see cref="Engine.Pause"/>) took effect: an immutable snapshot of this surface's
     /// backbuffer, captured before the <see cref="Engine.Paused"/> event is raised — so a
     /// pause handler can, for example, display a dimmed version of it as a pause screen.
-    /// For GL-thread-rendered (GPU) surfaces the capture is the adapter's copy of its most
-    /// recently presented frame (see
+    /// For GPU surfaces the capture is the newest recorded frame, drawn once more on the CPU (see
     /// <see cref="RenderSurfaceAdapterBase.CaptureLatestPresentedFrame"/>). <c>null</c> until
-    /// the first pause, or when a GPU surface has not presented a frame yet. The image is
+    /// the first pause, or when no frame of a GPU surface was recorded yet. The image is
     /// owned by the engine and remains valid until the next <see cref="Engine.Pause"/>
     /// capture; copy it to keep it longer.
     /// </summary>
-    public SKImage? LastFrameBeforePause { get; internal set; }
+    public GfxImage? LastFrameBeforePause { get; internal set; }
 
     /// <summary>
     /// Returns <see cref="LastFrameBeforePause"/> as a raw RGBA8888 bitmap (4 bytes per
@@ -189,178 +195,116 @@ public abstract class RenderSurfaceHostBase : IDisposable
         => RgbaPixelExport.FromImage(LastFrameBeforePause, out width, out height);
 
     /// <summary>
-    /// Renders the current scene frame on the GL thread and returns a snapshot of the GPU backbuffer
-    /// ready to be drawn to the window surface.
+    /// Draws the newest frame the engine has recorded on the GPU and returns a snapshot of the backbuffer.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This method is intended to be called from <c>SKGLControl.PaintSurface</c> (the GL thread)
-    /// by a <c>WinFormGpuRenderSurfaceAdapter</c> that has been set as the host's adapter.
-    /// It is the Option-A equivalent of the engine loop's <c>RenderToBackbuffer</c> +
-    /// <c>PresentBackbufferToAdapter</c> pair; both operations happen synchronously on the GL
-    /// thread, with no cross-thread posting.
+    /// Call it on the thread that owns the graphics context, from the paint callback of the adapter. A
+    /// presenter that only draws the frame on a canvas should use
+    /// <see cref="GpuRenderToCanvas(GfxCanvas)"/> instead: the snapshot is a copy of the whole surface.
     /// </para>
     /// <para>
-    /// The returned <see cref="SKImage"/> is a lightweight GPU-backed view of the backbuffer
-    /// texture.  The caller <strong>must dispose</strong> it after drawing (typically with a
-    /// <c>using</c> statement), and must do so within the same <c>PaintSurface</c> call to avoid
-    /// aliasing with the next frame's rendering pass.
-    /// </para>
-    /// <para>
-    /// Returns <see langword="null"/> when <see cref="BackbufferBase.IsGlThreadRendered"/> is
-    /// <see langword="false"/> (i.e. this is not a GPU-rendered surface).
+    /// The pixels of a snapshot of a GPU surface cannot be read synchronously. The caller must dispose the
+    /// image.
     /// </para>
     /// </remarks>
-    /// <param name="renderWhilePaused">
-    /// <see langword="true"/> to render even while the engine is globally paused — used by the
-    /// adapter's <see cref="RenderSurfaceAdapterBase.PresentPausedFrame"/> path to produce the one
-    /// post-<see cref="Engine.Paused"/> frame that makes pause-screen scene changes visible.
-    /// The default (<see langword="false"/>) returns <see langword="null"/> while paused, so the
-    /// window keeps showing the last presented frame.
-    /// </param>
     /// <returns>
-    /// A GPU-backed <see cref="SKImage"/> snapshot of the rendered frame, or
-    /// <see langword="null"/> if this surface does not use GL-thread rendering.
+    /// The snapshot, or <see langword="null"/> when <see cref="BackbufferBase.IsGpuThreadRendered"/> is
+    /// <see langword="false"/>. The image is empty when no frame was recorded yet.
     /// </returns>
-    public SKImage? GlRenderAndSnapshot(bool renderWhilePaused = false)
-    {
-        if (!Backbuffer.IsGlThreadRendered)
-            return null;
-
-        // The global engine pause halts GL-thread rendering too: no new frame is produced,
-        // so the window keeps showing the last presented one. The single exception is the
-        // adapter-driven paused-overlay frame (renderWhilePaused), which runs after the Paused
-        // event while the engine is quiescent.
-        if (Engine.Instance.IsPaused && !renderWhilePaused)
-            return null;
-
-        var tick = CodeBrix.Platform.GameEngine.Timers.HighResTimer.GetCurrentTick();
-
-        RenderToBackbuffer(tick);
-        Backbuffer.EndFrame();
-
-        var img = Backbuffer.Snapshot();
-
-        Backbuffer.BeginFrame();
-
-        return img;
-    }
+    public GfxImage? GpuRenderAndSnapshot()
+        => Backbuffer.IsGpuThreadRendered ? Backbuffer.Snapshot() : null;
 
     /// <summary>
-    /// Renders the current scene frame and draws the GPU backbuffer surface directly to another
-    /// GPU canvas without creating an intermediate <see cref="SKImage"/> snapshot.
+    /// Draws the newest frame the engine has recorded on the GPU, and then on another canvas of the same
+    /// graphics device, without copying it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Call only from the active GPU paint callback while both surfaces share the current
-    /// <c>GRContext</c>. The surface is drawn through the adapter's aspect-preserving presentation
-    /// transform, so a surface larger or smaller than the logical backbuffer is fitted and centred.
-    /// Linear scaling uses a scoped GPU texture snapshot — a texture view, not a readback — because
-    /// Skia's direct surface drawing does not expose sampling options.
+    /// Call it only from the paint callback of the adapter, with a canvas of the window whose graphics
+    /// context the backbuffer uses. The frame is drawn through an aspect-preserving presentation
+    /// transform, so a surface larger or smaller than the frame is fitted and centred.
     /// </para>
     /// <para>
-    /// While the engine is globally paused (<see cref="Engine.Pause"/>) no new scene frame is
-    /// rendered: the surface that was last rendered is drawn instead, so a presentation loop that
-    /// keeps running during a pause cannot advance the scene. Pass <paramref name="renderWhilePaused"/>
-    /// to override that, matching <see cref="GlRenderAndSnapshot"/>.
+    /// No game code runs here: the engine thread has recorded the frame. When there is no newer one - while the
+    /// engine is paused, for example - the frame that was drawn last is drawn again.
     /// </para>
     /// </remarks>
-    /// <param name="destinationCanvas">The active platform GPU canvas.</param>
-    /// <param name="renderWhilePaused">
-    /// <see langword="true"/> to render a new frame even while the engine is globally paused — used
-    /// by the adapter's paused-overlay path to produce the one post-<see cref="Engine.Paused"/>
-    /// frame that makes pause-screen scene changes visible. The default (<see langword="false"/>)
-    /// re-presents the current surface while paused.
-    /// </param>
+    /// <param name="destinationCanvas">The canvas to draw the frame on.</param>
     /// <returns>
-    /// <see langword="true"/> when a GPU surface was drawn to <paramref name="destinationCanvas"/>;
-    /// otherwise <see langword="false"/>.
+    /// <see langword="true"/> when a frame was drawn to <paramref name="destinationCanvas"/>;
+    /// otherwise <see langword="false"/>, for example because none was recorded yet.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="destinationCanvas"/> is <see langword="null"/>.
     /// </exception>
-    public bool GlRenderToCanvas(SKCanvas destinationCanvas, bool renderWhilePaused = false)
+    public bool GpuRenderToCanvas(GfxCanvas destinationCanvas)
+        => GpuRenderToCanvas(destinationCanvas, Backbuffer.ClearColor, out _);
+
+    internal bool GpuRenderToCanvas(GfxCanvas destinationCanvas, GfxColor marginColor, out bool isNewFrame)
     {
         ArgumentNullException.ThrowIfNull(destinationCanvas);
 
-        if (!Backbuffer.IsGlThreadRendered)
-            return false;
+        isNewFrame = Backbuffer.IsGpuThreadRendered && Backbuffer.PlayNewestFrame();
 
-        // The global engine pause halts GL-thread rendering too: no new frame is produced, so the
-        // presenter re-draws the surface it last rendered. The single exception is the
-        // adapter-driven paused-overlay frame (renderWhilePaused).
-        if (Engine.Instance.IsPaused && !renderWhilePaused)
-            return GlDrawCurrentFrameToCanvas(destinationCanvas);
-
-        var tick = CodeBrix.Platform.GameEngine.Timers.HighResTimer.GetCurrentTick();
-
-        RenderToBackbuffer(tick);
-        Backbuffer.EndFrame();
-
-        try
-        {
-            var surface = Backbuffer.Canvas.Surface;
-
-            if (surface is null)
-                return false;
-
-            DrawCurrentSurface(destinationCanvas);
-            return true;
-        }
-        finally
-        {
-            Backbuffer.BeginFrame();
-        }
+        return Backbuffer.IsGpuThreadRendered && DrawCurrentFrame(destinationCanvas, marginColor);
     }
 
     /// <summary>
-    /// Draws the existing GPU backbuffer surface directly to another GPU canvas without rendering
-    /// a new scene frame.
+    /// Draws the frame that was drawn last on another canvas of the same graphics device, even when the engine
+    /// has recorded a newer one.
     /// </summary>
     /// <remarks>
-    /// Call only from the active GPU paint callback while both surfaces share the current
-    /// <c>GRContext</c>. This is intended for presentation loops that run more frequently than the
-    /// engine's configured foreground/render cadence. The surface is drawn through the adapter's
-    /// aspect-preserving presentation transform; linear scaling uses a scoped GPU texture snapshot
-    /// without transferring any pixels to the CPU.
+    /// Call it only from the paint callback of the adapter. The frame is drawn through an
+    /// aspect-preserving presentation transform, and nothing is copied.
     /// </remarks>
-    /// <param name="destinationCanvas">The active platform GPU canvas.</param>
+    /// <param name="destinationCanvas">The canvas to draw the frame on.</param>
     /// <returns>
-    /// <see langword="true"/> when the current GPU surface was drawn; otherwise
-    /// <see langword="false"/>.
+    /// <see langword="true"/> when the current frame was drawn; otherwise <see langword="false"/>.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="destinationCanvas"/> is <see langword="null"/>.
     /// </exception>
-    public bool GlDrawCurrentFrameToCanvas(SKCanvas destinationCanvas)
+    public bool GpuDrawCurrentFrameToCanvas(GfxCanvas destinationCanvas)
     {
         ArgumentNullException.ThrowIfNull(destinationCanvas);
 
-        if (!Backbuffer.IsGlThreadRendered)
-            return false;
-
-        var surface = Backbuffer.Canvas.Surface;
-
-        if (surface is null)
-            return false;
-
-        DrawCurrentSurface(destinationCanvas);
-        return true;
+        return Backbuffer.IsGpuThreadRendered && DrawCurrentFrame(destinationCanvas, Backbuffer.ClearColor);
     }
 
     /// <summary>
-    /// Draws the backbuffer's current surface onto <paramref name="canvas"/> through the adapter's
-    /// presentation transform, clearing the margins first.
+    /// Records one frame of a GPU-rendered surface for the thread that draws it. Called by the engine loop, on the
+    /// thread that renders CPU surfaces too.
     /// </summary>
-    /// <param name="canvas">The destination GPU canvas.</param>
-    private void DrawCurrentSurface(SKCanvas canvas)
-    {
-        var presentation = RenderSurfaceAdapter?.Presentation ?? default;
+    /// <param name="tick">The tick of the frame.</param>
+    /// <param name="always">
+    /// <see langword="true"/> to record even when nobody has taken the last frame yet.
+    /// </param>
+    /// <returns><see langword="true"/> when a frame was recorded.</returns>
+    internal virtual bool RecordGpuFrame(long tick, bool always = false) => false;
 
-        canvas.Clear(Backbuffer.ClearColor);
+    /// <summary>
+    /// Draws the backbuffer onto <paramref name="canvas"/>, fitted into the adapter's size, filling the margins
+    /// first.
+    /// </summary>
+    /// <remarks>
+    /// The transform follows from the size of the frame itself. The adapter's own one already has a resolution
+    /// that was requested but has not reached the screen.
+    /// </remarks>
+    private bool DrawCurrentFrame(GfxCanvas canvas, GfxColor marginColor)
+    {
+        var frame = Backbuffer.DrawnSize;
+        var presentation = RenderSurfaceAdapter is { } adapter
+            ? PresentationTransform.Fit(frame.Width, frame.Height, adapter.Width, adapter.Height)
+            : default;
+
+        canvas.Clear(marginColor);
+
+        if (frame.IsEmpty)
+            return false;
 
         if (presentation.Scale <= 0)
-            return;
+            return true;
 
         canvas.Save();
 
@@ -369,23 +313,7 @@ public abstract class RenderSurfaceHostBase : IDisposable
             canvas.Translate(presentation.DestinationRect.Left, presentation.DestinationRect.Top);
             canvas.Scale(presentation.Scale);
 
-            bool needsLinearSampling =
-                Engine.Instance.Configuration.RenderScalingFilter == RenderScalingFilter.Linear &&
-                (presentation.Scale != 1f ||
-                 presentation.DestinationRect.Left != MathF.Floor(presentation.DestinationRect.Left) ||
-                 presentation.DestinationRect.Top != MathF.Floor(presentation.DestinationRect.Top));
-
-            if (needsLinearSampling)
-            {
-                // Skia's DrawSurface does not expose sampling and ignores paint filtering.
-                // A scoped snapshot is a GPU texture view, not a readback or an intermediate copy.
-                using var image = Backbuffer.Snapshot();
-                canvas.DrawImage(image, 0, 0, RenderSurfaceAdapterBase.PresentationSampling);
-            }
-            else
-            {
-                canvas.DrawSurface(Backbuffer.Canvas.Surface, 0, 0);
-            }
+            return Backbuffer.DrawTo(canvas, RenderSurfaceAdapterBase.PresentationSampling);
         }
         finally
         {
@@ -394,30 +322,19 @@ public abstract class RenderSurfaceHostBase : IDisposable
     }
 
     /// <summary>
-    /// Returns a snapshot of the current GPU backbuffer without rendering a new scene frame.
+    /// Returns a snapshot of the frame that was drawn last, even when the engine has recorded a newer one.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// This is intended for GPU presentation loops that run more frequently than the engine's
-    /// configured foreground/render cadence. It allows the platform surface to re-blit the most
-    /// recently rendered backbuffer while preserving
-    /// <see cref="Configuration.EngineConfiguration.TargetFPS"/>.
-    /// </para>
-    /// <para>
-    /// Call only from the active GPU paint callback while the backbuffer's <c>GRContext</c> is
-    /// current. The returned <see cref="SKImage"/> must be disposed before that callback returns.
-    /// </para>
+    /// Call it on the thread that owns the graphics context. The snapshot is a copy of the whole surface; to
+    /// draw the frame, <see cref="GpuDrawCurrentFrameToCanvas(GfxCanvas)"/> is cheaper. The caller must
+    /// dispose the image.
     /// </remarks>
     /// <returns>
-    /// A GPU-backed snapshot of the current backbuffer, or <see langword="null"/> when the surface
-    /// does not use GL-thread rendering.
+    /// The snapshot, or <see langword="null"/> when no frame was drawn yet or the surface is not GPU-rendered.
     /// </returns>
-    public SKImage? GlSnapshotCurrentFrame()
+    public GfxImage? GpuSnapshotCurrentFrame()
     {
-        if (!Backbuffer.IsGlThreadRendered)
-            return null;
-
-        return Backbuffer.Snapshot();
+        return (Backbuffer as GpuBackbuffer)?.SnapshotSurface();
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
 using CodeBrix.Platform.GameEngine.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
 
@@ -12,7 +12,7 @@ namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
 public sealed class ArtworkPreparation
 {
     private readonly Queue<(string Key, string? Svg)> _remaining;
-    private Task<SKImage>? _pending;
+    private Task<GfxImage>? _pending;
     private string? _key;
     internal ArtworkPreparation(IEnumerable<(string Key, string? Svg)> images)
     {
@@ -45,7 +45,7 @@ public sealed class ArtworkPreparation
             return CardsAndDiceTable.Rasterize(resource, next.Key);
         });
     }
-    internal void Pump(Dictionary<string, SKImage> cache)
+    internal void Pump(Dictionary<string, GfxImage> cache)
     {
         if (_pending is not { IsCompleted: true } task) return;
         _pending = null;

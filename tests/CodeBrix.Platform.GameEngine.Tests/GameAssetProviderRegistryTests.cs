@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.Assets.Providers;
 using CodeBrix.Platform.GameEngine.Audio;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -895,7 +895,7 @@ public class GameAssetProviderRegistryTests : IDisposable
             MaterializedKeys.Add(descriptor.Key);
             LastOptions = options;
 
-            var sheet = TilesheetFactory.FromBitmap(descriptor.Key, new SKBitmap(16, 16));
+            var sheet = TilesheetFactory.FromBitmap(descriptor.Key, new GfxBitmap(16, 16));
             _sheets.Add(sheet);
 
             return sheet;

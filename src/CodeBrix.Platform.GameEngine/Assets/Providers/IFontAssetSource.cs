@@ -1,10 +1,10 @@
 using System;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Assets.Providers; //CodeBrix (not from Gondwana)
 /// <summary>
 /// Implemented by an <see cref="IGameAssetProvider"/> that can turn font assets into
-/// <see cref="SKTypeface"/> instances.
+/// <see cref="GfxTypeface"/> instances.
 /// </summary>
 public interface IFontAssetSource
 {
@@ -16,5 +16,5 @@ public interface IFontAssetSource
     /// <returns>The registered typeface. Calling this twice for the same asset returns the same instance.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="descriptor"/> is null.</exception>
     /// <exception cref="UnsupportedGameAssetException">Thrown when the asset cannot be represented as a typeface.</exception>
-    SKTypeface MaterializeFont(GameAssetDescriptor descriptor);
+    GfxTypeface MaterializeFont(GameAssetDescriptor descriptor);
 }

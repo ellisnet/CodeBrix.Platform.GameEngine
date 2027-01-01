@@ -202,11 +202,12 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     internal void RehydrateAfterDeserialization()
     {
         _sceneLayerTileArray ??= new SceneLayerTile[0, 0];
+        _tilesWithZOrder = 0;
 
         ColliderRegistry = new ColliderRegistry { SceneLayer = this };
         CollisionResolver = new CollisionResolver(ColliderRegistry);
         // Unbound scenes retain dirty regions for a future dirty-region host. Once bound,
-        // the scene policy disables queue writes for full-frame GL rendering.
+        // the scene policy disables queue writes for full-frame GPU rendering.
         RefreshQueue = new RefreshQueue(() => Scene?.UsesDirtyRegionRendering ?? true);
 
         for (int x = 0; x <= _sceneLayerTileArray.GetUpperBound(0); x++)
@@ -224,6 +225,10 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
 
                 tile.parentSceneLayer = this;
                 tile.sceneLayerCoordinates = new Point(x, y);
+
+                if (tile.zOrder != 0)
+                    _tilesWithZOrder++;
+
                 tile.RehydrateCollisionAdjustAfterDeserialization();
                 tile.EnsureCollider();
 
@@ -366,7 +371,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// Layers with lower z-order values are rendered first and appear behind layers with higher values.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="ZOrderChanged"/> event and typically triggers
+    /// Changing this property raises the <see cref="ZOrderChanged"/> event and typically triggers
     /// a full scene refresh to ensure correct layer ordering.
     /// </para>
     /// </remarks>
@@ -376,6 +381,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get => _zOrder;
         set
         {
+            if (_zOrder == value)
+                return;
+
             _zOrder = value;
             ZOrderChanged?.Invoke(this);
         }
@@ -400,7 +408,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// <item><description>Values greater than 1.0 (e.g., 1.5) create a foreground effect, moving faster than the camera</description></item>
     /// </list>
     /// <para>
-    /// Setting this property raises the <see cref="ParallaxChanged"/> event and triggers a full scene refresh.
+    /// Changing this property raises the <see cref="ParallaxChanged"/> event and triggers a full scene refresh.
     /// </para>
     /// </remarks>
     [JsonInclude]
@@ -409,6 +417,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return _parallax; }
         set
         {
+            if (_parallax.Equals(value))
+                return;
+
             _parallax = value;
             ParallaxChanged?.Invoke(this);
         }
@@ -424,7 +435,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// affect how tiles are positioned and rendered within the layer's coordinate system.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="SceneLayerTileSizeChanged"/> event and triggers
+    /// Changing this property raises the <see cref="SceneLayerTileSizeChanged"/> event and triggers
     /// a full scene refresh. Consider using <see cref="SetTileSize"/> to update both width and
     /// height atomically with a single event.
     /// </para>
@@ -435,6 +446,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return _tileHeight; }
         set
         {
+            if (_tileHeight == value)
+                return;
+
             _tileHeight = value;
             SceneLayerTileSizeChanged?.Invoke(this);
         }
@@ -450,7 +464,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// affect how tiles are positioned and rendered within the layer's coordinate system.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="SceneLayerTileSizeChanged"/> event and triggers
+    /// Changing this property raises the <see cref="SceneLayerTileSizeChanged"/> event and triggers
     /// a full scene refresh. Consider using <see cref="SetTileSize"/> to update both width and
     /// height atomically with a single event.
     /// </para>
@@ -461,6 +475,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return _tileWidth; }
         set
         {
+            if (_tileWidth == value)
+                return;
+
             _tileWidth = value;
             SceneLayerTileSizeChanged?.Invoke(this);
         }
@@ -477,7 +494,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// without removing them from the scene.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="VisibleChanged"/> event, invalidates the
+    /// Changing this property raises the <see cref="VisibleChanged"/> event, invalidates the
     /// parent scene's visible layer cache, and triggers a full scene refresh.
     /// </para>
     /// </remarks>
@@ -487,6 +504,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return _visible; }
         set
         {
+            if (_visible == value)
+                return;
+
             _visible = value;
             VisibleChanged?.Invoke(this);
         }
@@ -542,23 +562,6 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     private SceneLayerTile[,] _sceneLayerTileArray;    // array of points; 2 dimensions (X, Y)
 
     /// <summary>
-    /// Gets the two-dimensional array of tiles that comprise this layer's grid.
-    /// </summary>
-    /// <value>A 2D array of <see cref="SceneLayerTile"/> instances indexed by [column, row].</value>
-    /// <remarks>
-    /// <para>
-    /// This property provides direct access to the underlying tile array. The array is indexed
-    /// by [x, y] or [column, row], where [0, 0] represents the top-left tile.
-    /// </para>
-    /// <para>
-    /// For safer access with bounds checking and wrapping support, prefer using the layer's
-    /// indexer properties (<c>layer[x, y]</c>, <c>layer[point]</c>, or <c>layer[pointf]</c>).
-    /// </para>
-    /// </remarks>
-    [JsonIgnore]
-    public SceneLayerTile[,] SceneLayerTileArray => _sceneLayerTileArray;
-
-    /// <summary>
     /// Gets the number of columns (tiles wide) in this layer's grid.
     /// </summary>
     /// <value>The width of the tile grid in tiles.</value>
@@ -594,7 +597,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// wrap-around game worlds, and continuous map designs.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="WrappingChanged"/> event and triggers a full scene refresh.
+    /// Changing this property raises the <see cref="WrappingChanged"/> event and triggers a full scene refresh.
     /// </para>
     /// </remarks>
     [JsonIgnore]
@@ -603,6 +606,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return _wrapHoriz; }
         set
         {
+            if (_wrapHoriz == value)
+                return;
+
             _wrapHoriz = value;
             WrappingChanged?.Invoke(this);
         }
@@ -622,7 +628,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// wrap-around game worlds, and continuous map designs.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="WrappingChanged"/> event and triggers a full scene refresh.
+    /// Changing this property raises the <see cref="WrappingChanged"/> event and triggers a full scene refresh.
     /// </para>
     /// </remarks>
     [JsonIgnore]
@@ -631,6 +637,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return _wrapVerti; }
         set
         {
+            if (_wrapVerti == value)
+                return;
+
             _wrapVerti = value;
             WrappingChanged?.Invoke(this);
         }
@@ -649,7 +658,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// for aligning content, debugging tile positions, and verifying coordinate system behavior.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="ShowGridLinesChanged"/> event and triggers a full scene refresh.
+    /// Changing this property raises the <see cref="ShowGridLinesChanged"/> event and triggers a full scene refresh.
     /// </para>
     /// </remarks>
     [JsonIgnore]
@@ -658,6 +667,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return showGridLines; }
         set
         {
+            if (showGridLines == value)
+                return;
+
             showGridLines = value;
             ShowGridLinesChanged?.Invoke(this);
         }
@@ -677,7 +689,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// boundaries, and tuning collision detection.
     /// </para>
     /// <para>
-    /// Setting this property raises the <see cref="ShowCollisionBoxesChanged"/> event and triggers a full scene refresh.
+    /// Changing this property raises the <see cref="ShowCollisionBoxesChanged"/> event and triggers a full scene refresh.
     /// </para>
     /// </remarks>
     [JsonIgnore]
@@ -686,6 +698,9 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         get { return showCollisionBoxes; }
         set
         {
+            if (showCollisionBoxes == value)
+                return;
+
             showCollisionBoxes = value;
             ShowCollisionBoxesChanged?.Invoke(this);
         }
@@ -734,6 +749,19 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// </remarks>
     [JsonIgnore]
     public ColliderRegistry ColliderRegistry { get; private set; } = new();
+
+    /// <summary>
+    /// Gets or sets whether the engine resolves the collisions of this layer after it has moved the
+    /// sprites. The default is <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// While it is <see langword="false"/> no sprite of the layer is pushed out of a solid and no overlap
+    /// is reported, but the colliders stay registered and can be asked for with
+    /// <see cref="ColliderRegistry"/>. The setting does not depend on <see cref="Visible"/> and is not
+    /// saved with the game.
+    /// </remarks>
+    [JsonIgnore]
+    public bool CollisionResolutionEnabled { get; set; } = true;
 
     [JsonIgnore]
     internal CollisionResolver CollisionResolver { get; private set; } = null!;
@@ -805,11 +833,15 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     /// and two scene refreshes.
     /// </para>
     /// <para>
-    /// The method raises the <see cref="SceneLayerTileSizeChanged"/> event after updating both dimensions.
+    /// The method raises the <see cref="SceneLayerTileSizeChanged"/> event after updating both dimensions,
+    /// unless both are as before.
     /// </para>
     /// </remarks>
     public void SetTileSize(int newWidth, int newHeight)
     {
+        if (_tileWidth == newWidth && _tileHeight == newHeight)
+            return;
+
         _tileWidth = newWidth;
         _tileHeight = newHeight;
         SceneLayerTileSizeChanged?.Invoke(this);
@@ -909,7 +941,25 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         return contentBounds.IntersectsWith(queryBounds) ? new[] { PointF.Empty } : Array.Empty<PointF>();
     }
 
-    internal LayerPeriod GetPeriod() => CoordinateSystem.GetWrapPeriod(this);
+    internal LayerPeriod GetPeriod()
+    {
+        // A search for a way asks for it at every step, so it is kept until something it depends on changes.
+        var key = new PeriodKey(CoordinateSystem, GridColumnCount, GridRowCount, TileWidth, TileHeight,
+            OriginPx, WrapHorizontally, WrapVertically);
+
+        if (_period is not { } cached || cached.Key != key)
+            _period = cached = new CachedPeriod(key, CoordinateSystem.GetWrapPeriod(this));
+
+        return cached.Period;
+    }
+
+    private CachedPeriod? _period;
+
+    private readonly record struct PeriodKey(ISceneLayerCoordinates Coordinates, int Columns, int Rows,
+        int TileWidth, int TileHeight, Point Origin, bool WrapHorizontally, bool WrapVertically);
+
+    // A class, so that another thread reads either the old or the new one.
+    private sealed record CachedPeriod(PeriodKey Key, LayerPeriod Period);
 
     /// <summary>
     /// Computes the world-space pixel bounding rectangle for this SceneLayer.
@@ -984,7 +1034,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         SaveGridCoordinatesToSceneLayerTiles();
         BuildTileColliders();
         // Unbound scenes retain dirty regions for a future dirty-region host. Once bound,
-        // the scene policy disables queue writes for full-frame GL rendering.
+        // the scene policy disables queue writes for full-frame GPU rendering.
         RefreshQueue = new RefreshQueue(() => Scene?.UsesDirtyRegionRendering ?? true);
     }
 
@@ -1033,11 +1083,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
         if (WrapHorizontally || WrapVertically)
             return GetWrappedDrawables(worldRect);
 
-        // Make selection rect covering so we never miss the edge tile.
-        // Drawing is still clipped later, so over-selecting is safe.
-        var queryRect = worldRect;
-        queryRect.Inflate(TileWidth, TileHeight); // <- KEY (tile-sized)
-        queryRect.Inflate(1, 1); // optional boundary insurance
+        var queryRect = GetQueryRect(worldRect);
 
         // Gather into a list so we can sort it.
         var list = new List<IDrawable>(64);
@@ -1070,6 +1116,83 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
             }
         }
 
+        // 2) and 3) Sprites and DirectDrawing instances
+        AddSpritesAndDrawings(list, worldRect);
+
+        // 4) Sort using Tile.CompareTo
+        list.Sort(CompareDrawables); // ← this calls Tile.CompareTo internally
+        return list;
+    }
+
+    #region frames that are drawn completely
+
+    private LayerFrameQuery? _frameQuery;
+    private int _tileArrangement;
+    private int _tilesWithZOrder;
+
+    /// <summary>Gets what finds the content of this layer for a frame that is drawn completely.</summary>
+    internal LayerFrameQuery FrameQuery => _frameQuery ??= new LayerFrameQuery(this);
+
+    /// <summary>Gets the grid itself.</summary>
+    internal SceneLayerTile[,] TileArray => _sceneLayerTileArray;
+
+    /// <summary>
+    /// Gets a number that changes when the order of the tiles, or the tilesheet region of a tile, may have changed.
+    /// </summary>
+    internal int TileArrangement => Volatile.Read(ref _tileArrangement);
+
+    /// <summary>Gets whether a tile has a Z-order of its own within this layer.</summary>
+    internal bool HasTileZOrders => Volatile.Read(ref _tilesWithZOrder) != 0;
+
+    /// <summary>The order of <see cref="GetDrawablesInWorldRect"/> on a layer without wrapping.</summary>
+    internal static readonly Comparison<IDrawable> DrawableOrder = CompareDrawables;
+
+    /// <summary>The order of <see cref="GetDrawablesInWorldRect"/> on a wrapped layer.</summary>
+    internal static readonly Comparison<IDrawable> WrappedDrawableOrder = CompareWrappedDrawables;
+
+    /// <summary>Notes that a tile has another tilesheet region now. Any thread.</summary>
+    internal void TilesRearranged() => Interlocked.Increment(ref _tileArrangement);
+
+    /// <summary>Notes that a tile has another Z-order now. Any thread.</summary>
+    /// <param name="before">The Z-order it had.</param>
+    /// <param name="now">The Z-order it has.</param>
+    internal void TileZOrderChanged(int before, int now)
+    {
+        if (before == now)
+            return;
+
+        if (before == 0)
+            Interlocked.Increment(ref _tilesWithZOrder);
+        else if (now == 0)
+            Interlocked.Decrement(ref _tilesWithZOrder);
+
+        TilesRearranged();
+    }
+
+    #endregion frames that are drawn completely
+
+    /// <summary>
+    /// Makes a selection rectangle covering, so that the tile at the edge is never missed. Drawing is still clipped
+    /// later, so over-selecting is safe.
+    /// </summary>
+    /// <param name="worldRect">The world rectangle, in pixels.</param>
+    /// <returns>The larger rectangle.</returns>
+    internal Rectangle GetQueryRect(Rectangle worldRect)
+    {
+        worldRect.Inflate(TileWidth, TileHeight); // <- KEY (tile-sized)
+        worldRect.Inflate(1, 1); // optional boundary insurance
+        return worldRect;
+    }
+
+    /// <summary>
+    /// Adds the sprites and drawings of this layer that can be seen in a world rectangle, in no particular order.
+    /// </summary>
+    /// <param name="list">The list to add them to.</param>
+    /// <param name="worldRect">The world rectangle, in pixels.</param>
+    internal void AddSpritesAndDrawings(List<IDrawable> list, Rectangle worldRect)
+    {
+        var queryRect = GetQueryRect(worldRect);
+
         // 2) Sprites
         var sprites = SpriteManager.Instance.GetSpritesInWorldRectRange(queryRect, this, fullEnclosures: false);
 
@@ -1089,6 +1212,7 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
 
         // 3) DirectDrawing instances
         var drawings = DirectDrawingManager.Instance.GetDrawingsForLayer(this);
+        float zoom = RenderContext.Current?.ViewportZoom ?? 1f;
 
         for (int i = 0; i < drawings.Count; i++)
         {
@@ -1101,61 +1225,74 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
             if (drawing.Mode != DirectDrawingMode.SceneLayer)
                 continue;
 
-            // Only include if it intersects this dirty rect
-            if (!drawing.WorldBounds.IntersectsWith(worldRect))
+            // Only include if it intersects this dirty rect, with a border or whatever else it paints
+            // outside its bounds
+            if (!drawing.GetPaintedWorldBounds(zoom).IntersectsWith(worldRect))
                 continue;
 
             list.Add(drawing);
         }
-
-        // 4) Sort using Tile.CompareTo
-        list.Sort(CompareDrawables); // ← this calls Tile.CompareTo internally
-        return list;
     }
 
     private List<IDrawable> GetWrappedDrawables(Rectangle worldRect)
     {
         var period = GetPeriod();
         var instances = new List<IDrawable>();
-        void Add(IDrawable drawable, RectangleF bounds)
-        {
-            if (!drawable.Visible) return;
-            foreach (var offset in period.Offsets(bounds, worldRect))
-            {
-                if (instances.Count >= 1_000_000)
-                    throw new InvalidOperationException("Too many visible wrapped instances.");
-                instances.Add(new WrappedDrawable(drawable, this, offset));
-            }
-        }
         // Inspect actual artwork bounds, including overhang, rather than assuming
         // a tile-sized margin can enclose all content.
         if (!_isPixelLayer)
             foreach (var tile in _sceneLayerTileArray)
-                if (tile is not null) Add(tile, tile.DrawLocationWorld);
-        foreach (var sprite in SpriteManager.Instance.AllSprites)
-            if (ReferenceEquals(sprite.SceneLayer, this)) Add(sprite, sprite.VisualBoundsWorld);
-        foreach (var drawing in DirectDrawingManager.Instance.GetDrawingsForLayer(this))
-            if (drawing.Mode == DirectDrawingMode.SceneLayer) Add(drawing, drawing.WorldBounds);
-        instances.Sort((a, b) =>
-        {
-            var x = (WrappedDrawable)a;
-            var y = (WrappedDrawable)b;
-            int z = a.ZOrder.CompareTo(b.ZOrder);
-            if (z != 0) return z;
-            if (x.Owner is Tile ta && y.Owner is Tile tb)
-            {
-                if (ta.IsPositionFixed != tb.IsPositionFixed) return ta.IsPositionFixed ? -1 : 1;
-                float ay = (ta.IsPositionFixed ? ta.DrawLocationWorld.Top + ta.Overhang.Top : ta.DrawLocationWorld.Bottom - ta.Overhang.Bottom - 1) + x.Offset.Y;
-                float by = (tb.IsPositionFixed ? tb.DrawLocationWorld.Top + tb.Overhang.Top : tb.DrawLocationWorld.Bottom - tb.Overhang.Bottom - 1) + y.Offset.Y;
-                int depth = ay.CompareTo(by);
-                if (depth != 0) return depth;
-                int horizontal = (ta.DrawLocationWorld.Left + x.Offset.X).CompareTo(tb.DrawLocationWorld.Left + y.Offset.X);
-                if (horizontal != 0) return horizontal;
-            }
-            int identity = a.Id.CompareTo(b.Id);
-            return identity != 0 ? identity : (x.Offset.Y, x.Offset.X).CompareTo((y.Offset.Y, y.Offset.X));
-        });
+                if (tile is not null) AddWrapped(instances, tile, tile.DrawLocationWorld, period, worldRect);
+        AddWrappedSpritesAndDrawings(instances, worldRect);
+        instances.Sort(CompareWrappedDrawables);
         return instances;
+    }
+
+    /// <summary>
+    /// Adds the repetitions of the sprites and drawings of this wrapped layer that can be seen in a world
+    /// rectangle, in no particular order.
+    /// </summary>
+    /// <param name="instances">The list to add them to.</param>
+    /// <param name="worldRect">The world rectangle, in pixels.</param>
+    internal void AddWrappedSpritesAndDrawings(List<IDrawable> instances, Rectangle worldRect)
+    {
+        var period = GetPeriod();
+        foreach (var sprite in SpriteManager.Instance.AllSprites)
+            if (ReferenceEquals(sprite.SceneLayer, this)) AddWrapped(instances, sprite, sprite.VisualBoundsWorld, period, worldRect);
+        float zoom = RenderContext.Current?.ViewportZoom ?? 1f;
+        foreach (var drawing in DirectDrawingManager.Instance.GetDrawingsForLayer(this))
+            if (drawing.Mode == DirectDrawingMode.SceneLayer) AddWrapped(instances, drawing, drawing.GetPaintedWorldBounds(zoom), period, worldRect);
+    }
+
+    private void AddWrapped(List<IDrawable> instances, IDrawable drawable, RectangleF bounds, LayerPeriod period, Rectangle worldRect)
+    {
+        if (!drawable.Visible) return;
+        foreach (var offset in period.Offsets(bounds, worldRect))
+        {
+            if (instances.Count >= 1_000_000)
+                throw new InvalidOperationException("Too many visible wrapped instances.");
+            instances.Add(new WrappedDrawable(drawable, this, offset));
+        }
+    }
+
+    private static int CompareWrappedDrawables(IDrawable a, IDrawable b)
+    {
+        var x = (WrappedDrawable)a;
+        var y = (WrappedDrawable)b;
+        int z = a.ZOrder.CompareTo(b.ZOrder);
+        if (z != 0) return z;
+        if (x.Owner is Tile ta && y.Owner is Tile tb)
+        {
+            if (ta.IsPositionFixed != tb.IsPositionFixed) return ta.IsPositionFixed ? -1 : 1;
+            float ay = (ta.IsPositionFixed ? ta.DrawLocationWorld.Top + ta.Overhang.Top : ta.DrawLocationWorld.Bottom - ta.Overhang.Bottom - 1) + x.Offset.Y;
+            float by = (tb.IsPositionFixed ? tb.DrawLocationWorld.Top + tb.Overhang.Top : tb.DrawLocationWorld.Bottom - tb.Overhang.Bottom - 1) + y.Offset.Y;
+            int depth = ay.CompareTo(by);
+            if (depth != 0) return depth;
+            int horizontal = (ta.DrawLocationWorld.Left + x.Offset.X).CompareTo(tb.DrawLocationWorld.Left + y.Offset.X);
+            if (horizontal != 0) return horizontal;
+        }
+        int tie = DrawOrder.CompareTies(x.Owner, y.Owner);
+        return tie != 0 ? tie : (x.Offset.Y, x.Offset.X).CompareTo((y.Offset.Y, y.Offset.X));
     }
 
     private static int CompareDrawables(IDrawable a, IDrawable b)
@@ -1166,10 +1303,14 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
 
         // Preserve legacy ordering for tiles/sprites when Z ties
         if (a is Tile ta && b is Tile tb)
-            return ta.CompareTo(tb);
+        {
+            int order = ta.CompareTo(tb);
+            if (order != 0)
+                return order;
+        }
 
-        // Stable tie-breaker (avoid flicker)
-        return a.Id.CompareTo(b.Id);
+        // Tiles and sprites below direct drawings, then the order of creation
+        return DrawOrder.CompareTies(a, b);
     }
 
     #endregion private methods

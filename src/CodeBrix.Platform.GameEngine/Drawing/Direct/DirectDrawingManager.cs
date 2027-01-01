@@ -102,8 +102,8 @@ public sealed class DirectDrawingManager : IDisposable
     /// <remarks>
     /// <para>
     /// This method performs a case-sensitive ordinal comparison using the drawing's
-    /// <see cref="IDirectDrawable.Nickname"/>. If multiple drawings share the same nickname
-    /// (which should generally be avoided), only one will be returned.
+    /// <see cref="IDirectDrawable.Nickname"/>. A nickname belongs to one drawing at a
+    /// time: constructing a second one with the same nickname disposes the first and takes its place.
     /// </para>
     /// <para>
     /// For reliable lookup, consider using the drawing's <see cref="IDirectDrawable.Id"/> instead,
@@ -151,8 +151,7 @@ public sealed class DirectDrawingManager : IDisposable
     /// is <see langword="null"/> or empty, this method does nothing.
     /// </para>
     /// <para>
-    /// This method uses case-sensitive ordinal comparison. If multiple drawings share the same nickname,
-    /// only one will be removed.
+    /// This method uses case-sensitive ordinal comparison.
     /// </para>
     /// </remarks>
     public void Clear(string name)
@@ -209,14 +208,14 @@ public sealed class DirectDrawingManager : IDisposable
     }
 
     /// <summary>
-    /// Adds a new direct drawing or replaces an existing one with the same ID.
+    /// Adds a new direct drawing or replaces an existing one with the same nickname.
     /// </summary>
     /// <param name="drawing">The direct drawing to add. Must not be <see langword="null"/>.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="drawing"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
     /// This method is called internally by direct drawing constructors to register themselves with the manager.
-    /// If a drawing with the same <see cref="IDirectDrawable.Id"/> already exists, the old instance is
+    /// If a drawing with the same <see cref="IDirectDrawable.Nickname"/> already exists, the old instance is
     /// disposed and replaced by the new one.
     /// </para>
     /// <para>
@@ -270,8 +269,9 @@ public sealed class DirectDrawingManager : IDisposable
             int z = a.ZOrder.CompareTo(b.ZOrder);
             if (z != 0) return z;
 
-            // If ZOrder equal, fall back to Name
-            return string.Compare(a.Nickname, b.Nickname, StringComparison.Ordinal);
+            // The same ZOrder: the order of creation. Not the nickname: a drawing without one gets its
+            // random Id as nickname.
+            return a.CreationNumber.CompareTo(b.CreationNumber);
         }));
 
     private void OnDrawingDisposing(object? sender, IDirectDrawable drawing)
@@ -283,13 +283,13 @@ public sealed class DirectDrawingManager : IDisposable
     #region helper methods
 
     /// <summary>
-    /// Returns all direct drawings associated with a specific scene layer, ordered by Z-order then nickname.
+    /// Returns all direct drawings associated with a specific scene layer, ordered by Z-order, then by creation.
     /// </summary>
     /// <param name="layer">The scene layer to query. May be <see langword="null"/>.</param>
     /// <returns>
     /// A read-only list of <see cref="DirectDrawingBase"/> instances attached to the specified layer,
-    /// sorted by <see cref="DirectDrawingBase.ZOrder"/> (ascending) and then by <see cref="DirectDrawingBase.Nickname"/>
-    /// (ordinal comparison). Returns an empty list if <paramref name="layer"/> is <see langword="null"/>
+    /// sorted by <see cref="DirectDrawingBase.ZOrder"/> (ascending) and then in the order of
+    /// their creation. Returns an empty list if <paramref name="layer"/> is <see langword="null"/>
     /// or if no drawings are attached to the layer.
     /// </returns>
     /// <remarks>
@@ -327,13 +327,13 @@ public sealed class DirectDrawingManager : IDisposable
     }
 
     /// <summary>
-    /// Returns all direct drawings associated with a specific view, ordered by Z-order then nickname.
+    /// Returns all direct drawings associated with a specific view, ordered by Z-order, then by creation.
     /// </summary>
     /// <param name="view">The view to query. May be <see langword="null"/>.</param>
     /// <returns>
     /// A read-only list of <see cref="DirectDrawingBase"/> instances attached to the specified view,
-    /// sorted by <see cref="DirectDrawingBase.ZOrder"/> (ascending) and then by <see cref="DirectDrawingBase.Nickname"/>
-    /// (ordinal comparison). Returns an empty list if <paramref name="view"/> is <see langword="null"/>
+    /// sorted by <see cref="DirectDrawingBase.ZOrder"/> (ascending) and then in the order of
+    /// their creation. Returns an empty list if <paramref name="view"/> is <see langword="null"/>
     /// or if no drawings are attached to the view.
     /// </returns>
     /// <remarks>

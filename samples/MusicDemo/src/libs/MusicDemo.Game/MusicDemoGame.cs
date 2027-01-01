@@ -10,7 +10,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Host.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using static CodeBrix.Platform.GameEngine.Drawing.Direct.TextBlock;
 
 namespace MusicDemo.Game;
@@ -34,6 +34,7 @@ namespace MusicDemo.Game;
 public sealed class MusicDemoGame
 {
     private readonly GameSurfaceCanvas _canvas;
+    private readonly GfxTypeface _font;
 
     private MusicPlaylist _playlist;
     private MusicStemSet _stems;
@@ -47,8 +48,13 @@ public sealed class MusicDemoGame
 
     /// <summary>Creates the demo over a render surface.</summary>
     /// <param name="canvas">The surface to draw the readout into.</param>
-    public MusicDemoGame(GameSurfaceCanvas canvas)
-        => _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
+    /// <param name="fontPath">The font file for everything the game writes.</param>
+    public MusicDemoGame(GameSurfaceCanvas canvas, string fontPath)
+    {
+        _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
+        _font = GfxTypeface.FromFile(fontPath)
+            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+    }
 
     /// <summary>The stem set, for the per-layer controls.</summary>
     public MusicStemSet Stems => _stems;
@@ -218,9 +224,9 @@ public sealed class MusicDemoGame
 
         _readout = new TextBlock(renderSurface, renderSurface.ViewManager.Views[0],
                 new Rectangle(32, 32, Math.Max(300, width - 64), Math.Max(160, height - 64)), null)
-            .SetFont(SKTypeface.Default, 16f, minSize: 12f)
+            .SetFont(_font, 16f, minSize: 12f)
             .SetColors(Color.Gainsboro, Color.Transparent)
-            .SetAlignment(SKTextAlign.Left, VerticalAlign.Top)
+            .SetAlignment(GfxTextAlign.Left, VerticalAlign.Top)
             .EnableWrapping()
             .SetMaxLines(20);
 
@@ -461,7 +467,8 @@ public sealed class MusicDemoGame
         _trackA?.Dispose();
         _trackB?.Dispose();
 
-        Engine.Instance.Stop();
+        Engine.Instance.StopAndWait();
+        _font.Dispose();
         AudioSystem.Shutdown();
     }
 }

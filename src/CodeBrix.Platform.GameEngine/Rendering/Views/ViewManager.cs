@@ -19,7 +19,11 @@ namespace CodeBrix.Platform.GameEngine.Rendering.Views; //was previously: Gondwa
 public sealed class ViewManager
 {
     private readonly RenderSurfaceHostBase _renderSurfaceHost;
-    private readonly List<View> _views = new();
+    private readonly object _viewsLock = new();
+
+    // Replaced under _viewsLock and never changed afterwards: the engine thread can go through the views while
+    // another thread adds one or changes a z-order.
+    private volatile List<View> _views = new();
 
     /// <summary>
     /// Occurs after a new <see cref="View"/> is added.
@@ -40,10 +44,12 @@ public sealed class ViewManager
 
     /// <summary>
     /// Gets a read-only collection of all views currently managed by this view manager.
-    /// Views are sorted by Z-order, with lower values appearing first (drawn behind).
+    /// Views are sorted by Z-order, with lower values appearing first (drawn behind); views with
+    /// the same Z-order keep the order in which they were added.
     /// </summary>
     /// <value>
-    /// A <see cref="ReadOnlyCollection{T}"/> of <see cref="View"/> instances.
+    /// A <see cref="ReadOnlyCollection{T}"/> of <see cref="View"/> instances as they are now. It does not
+    /// follow later changes: read the property again after a view was added or its Z-order was changed.
     /// </value>
     public ReadOnlyCollection<View> Views => _views.AsReadOnly();
 
@@ -96,11 +102,12 @@ public sealed class ViewManager
         var view = new View(cam, vp) { ZOrder = zOrder };
         view.Viewport.TargetRectChanged += OnViewportTargetRectChanged;
         view.Viewport.ZoomChanged += OnViewportZoomChanged;
+        view.ZOrderChanged += OnViewZOrderChanged;
 
-        _views.Add(view);
-        _renderSurfaceHost.Scene.FullRefreshNeeded = true;
+        lock (_viewsLock)
+            _views = Sort(_views.Append(view));
 
-        SortViews();
+        RequestFullRefresh();
 
         ViewAdded?.Invoke(view);
     }
@@ -212,17 +219,23 @@ public sealed class ViewManager
     /// </remarks>
     public void ClearViews()
     {
-        foreach (var view in _views!)
+        List<View> removed;
+
+        lock (_viewsLock)
+        {
+            removed = _views;
+            _views = new List<View>();
+        }
+
+        foreach (var view in removed)
         {
             view.Viewport.TargetRectChanged -= OnViewportTargetRectChanged;
             view.Viewport.ZoomChanged -= OnViewportZoomChanged;
+            view.ZOrderChanged -= OnViewZOrderChanged;
             ViewRemoved?.Invoke(view);
         }
 
-        _views.Clear();
-
-        if (_renderSurfaceHost.Scene is not null)
-            _renderSurfaceHost.Scene.FullRefreshNeeded = true;
+        RequestFullRefresh();
     }
 
     /// <summary>
@@ -239,12 +252,13 @@ public sealed class ViewManager
     /// </returns>
     public IReadOnlyList<View> GetViewsBelow(View view)
     {
-        int idx = _views.IndexOf(view);
+        var views = _views;
+        int idx = views.IndexOf(view);
         if (idx <= 0)
             return Array.Empty<View>();
 
         // views with lower Z (earlier in sorted list)
-        return _views.GetRange(0, idx);
+        return views.GetRange(0, idx);
     }
 
     /// <summary>
@@ -261,12 +275,13 @@ public sealed class ViewManager
     /// </returns>
     public IReadOnlyList<View> GetViewsAbove(View view)
     {
-        int idx = _views.IndexOf(view);
-        if (idx < 0 || idx >= _views.Count - 1)
+        var views = _views;
+        int idx = views.IndexOf(view);
+        if (idx < 0 || idx >= views.Count - 1)
             return Array.Empty<View>();
 
         // views with higher Z (later in sorted list)
-        return _views.GetRange(idx + 1, _views.Count - (idx + 1));
+        return views.GetRange(idx + 1, views.Count - (idx + 1));
     }
 
     #region internal methods
@@ -299,31 +314,28 @@ public sealed class ViewManager
 
     #region private methods
 
-    private void OnViewportZoomChanged(ViewportZoomChangedEventArgs args)
+    private void OnViewportZoomChanged(ViewportZoomChangedEventArgs args) => RequestFullRefresh();
+
+    private void OnViewportTargetRectChanged(ViewportResizedEventArgs args) => RequestFullRefresh();
+
+    private void OnViewZOrderChanged()
     {
-        if (_renderSurfaceHost.Scene is not null)
-            _renderSurfaceHost.Scene.FullRefreshNeeded = true;
+        lock (_viewsLock)
+            _views = Sort(_views);
+
+        RequestFullRefresh();
     }
 
-    private void OnViewportTargetRectChanged(ViewportResizedEventArgs args)
+    private void RequestFullRefresh()
     {
-        if (_renderSurfaceHost.Scene is not null)
-            _renderSurfaceHost.Scene.FullRefreshNeeded = true;
+        if (_renderSurfaceHost.Scene is { } scene)
+            scene.FullRefreshNeeded = true;
     }
 
-    private void SortViews()
-    {
-        _views.Sort(static (a, b) =>
-        {
-            int cmp = a.ZOrder.CompareTo(b.ZOrder);
-
-            if (cmp != 0)
-                return cmp;
-
-            // deterministic tie-breaker
-            return a.Id.CompareTo(b.Id);
-        });
-    }
+    // Each key is read once, so a z-order that another thread changes meanwhile cannot confuse the sort; that
+    // thread sorts again. The same z-order: the order in which the views were added, AddView creates each view.
+    private static List<View> Sort(IEnumerable<View> views) =>
+        [.. views.OrderBy(static view => view.ZOrder).ThenBy(static view => view.CreationNumber)];
 
     #endregion private methods
 }

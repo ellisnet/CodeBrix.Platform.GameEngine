@@ -9,7 +9,7 @@
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
       </ResourceDictionary.MergedDictionaries>
       <!-- Open Sans font - reference the .ttf file directly (the Fonts.xaml
-           merge does not work on Skia targets) -->
+           merge does not work on the desktop and frame buffer targets) -->
       <FontFamily x:Key="OpenSansFont">ms-appx:///CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf</FontFamily>
     </ResourceDictionary>
   </Application.Resources>

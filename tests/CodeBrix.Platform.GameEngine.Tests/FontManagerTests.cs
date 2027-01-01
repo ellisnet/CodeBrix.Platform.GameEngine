@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -261,13 +261,13 @@ public class FontManagerTests : IDisposable
     {
         try
         {
-            var typeface = SKTypeface.Default;
+            var typeface = GfxTypeface.Default;
             using var fontStream = typeface.OpenStream(out _);
 
             if (fontStream is null || fontStream.Length <= 0)
                 return null;
 
-            using var data = SKData.Create(fontStream);
+            using var data = GfxData.Create(fontStream);
             var bytes = data?.ToArray();
 
             return bytes is { Length: > 0 } ? bytes : null;

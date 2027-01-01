@@ -5,13 +5,12 @@
     <AssemblyName>CodeBrix.Platform.GameEngine</AssemblyName>
     <RootNamespace>CodeBrix.Platform.GameEngine</RootNamespace>
     <!-- NRT is left enabled for this vendored port (upstream repo relies on
-         nullable reference annotations throughout); this mirrors the sanctioned
-         CodeBrix.Platform.OpenGL exception. See AGENT-README.txt. -->
+         nullable reference annotations throughout). See MAINTAINER-README.txt. -->
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!--
       Scoped warning suppression for this vendored port (documented port exception,
-      like CodeBrix.Platform.OpenGL / CodeBrix.AssemblyTools). These categories are inherent to
+      like CodeBrix.AssemblyTools). These categories are inherent to
       the 31k-line upstream and NOT introduced by the port:
         * 1591              - undocumented public members (upstream set NoWarn 1591).
         * 1573/1574/1572/1587/0419 - upstream XML-doc <param>/cref issues (unresolved/ambiguous crefs).
@@ -85,15 +84,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.12" />
-    <PackageReference Include="SkiaSharp" Version="4.153.1" />
-    <PackageReference Include="CodeBrix.SkiaSvg.MitLicenseForever" Version="1.0.340.514" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+    <PackageReference Include="CodeBrix.GraphicsCore.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.Svg.ApacheLicenseForever" Version="1.0.365.278" />
     <PackageReference Include="CodeBrix.Compression.MitLicenseForever" Version="1.0.284.1022" />
-    <PackageReference Include="CodeBrix.Audio.MitLicenseForever" Version="1.0.340.1438" />
+    <PackageReference Include="CodeBrix.Audio.MitLicenseForever" Version="1.0.361.211" />
     <PackageReference Include="CodeBrix.Json.Extensions.MitLicenseForever" Version="1.0.275.121" />
   </ItemGroup>
 

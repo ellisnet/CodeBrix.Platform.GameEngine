@@ -29,7 +29,8 @@ namespace CodeBrix.Platform.GameEngine.Serialization; //CodeBrix (not from Gondw
 /// For each handled type this resolver supplies an object-kind contract with: a deserialization
 /// constructor free of registry side effects, every member carrying <c>[JsonInclude]</c> or
 /// <c>[JsonPropertyName]</c> (any visibility, fields included, readonly included), and every
-/// public read/write property not marked <c>[JsonIgnore]</c>. All other types fall through to
+/// public read/write property not marked <c>[JsonIgnore]</c>. A property marked to be ignored when it is
+/// null is left out of the save only then. All other types fall through to
 /// the default resolver. When a registered converter claims a handled type (the
 /// reference-aware converter during a save/load operation), the resolver defers to it so
 /// <c>$id</c>/<c>$ref</c> handling stays in charge.
@@ -112,6 +113,10 @@ public sealed class EngineSaveContractResolver : DefaultJsonTypeInfoResolver
                     byName[name] = CreateMemberInfo<T>(options, name, property.PropertyType,
                         getter: property.GetMethod is null ? null : property.GetValue,
                         setter: property.SetMethod is null ? null : property.SetValue);
+
+                    // A member that most objects do not use is left out of the save while it is null.
+                    if (IsOmittedWhenNull(property))
+                        byName[name].ShouldSerialize = static (_, value) => value is not null;
                 }
             }
 
@@ -139,7 +144,7 @@ public sealed class EngineSaveContractResolver : DefaultJsonTypeInfoResolver
 
     private static bool IncludeProperty(PropertyInfo property)
     {
-        if (property.GetCustomAttribute<JsonIgnoreAttribute>() is not null)
+        if (property.GetCustomAttribute<JsonIgnoreAttribute>() is not null && !IsOmittedWhenNull(property))
         {
             return false;
         }
@@ -153,6 +158,9 @@ public sealed class EngineSaveContractResolver : DefaultJsonTypeInfoResolver
         // Default convention: public read/write properties round-trip.
         return property.GetMethod?.IsPublic == true && property.SetMethod is not null;
     }
+
+    private static bool IsOmittedWhenNull(PropertyInfo property)
+        => property.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition == JsonIgnoreCondition.WhenWritingNull;
 
     private static bool IncludeField(FieldInfo field)
         => field.GetCustomAttribute<JsonIgnoreAttribute>() is null

@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using CodeBrix.Platform.GameEngine.Rendering.Text;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -58,10 +58,10 @@ public class FontMaterializerTests : IDisposable
         string key = Key(entry);
 
         //Act
-        SKTypeface typeface = _materializer.Materialize(entry, key);
+        GfxTypeface typeface = _materializer.Materialize(entry, key);
 
         //Assert - registered under the key the engine looks a font up by, and carrying real font data.
-        //  The family name is the font manager's platform-neutral one: SKTypeface.FamilyName is what the
+        //  The family name is the font manager's platform-neutral one: GfxTypeface.FamilyName is what the
         //  native font back end reports, and DirectWrite (Windows) reports "Kenney Future Narrow" as
         //  "Kenney Future"
         FontManager.Instance.GetFamilyName(key).Should().Be(expectedFamilyName);
@@ -81,7 +81,7 @@ public class FontMaterializerTests : IDisposable
         KenneyAssetEntry entry = FontEntry(TestFixtures.SimulatedBundleFileName, path);
 
         //Act
-        SKTypeface typeface = _materializer.Materialize(entry, Key(entry));
+        GfxTypeface typeface = _materializer.Materialize(entry, Key(entry));
         ushort[] glyphs = typeface.GetGlyphs(BasicLatin);
 
         //Assert - glyph 0 is "no glyph for this character", so a text font maps every one of these
@@ -98,7 +98,7 @@ public class FontMaterializerTests : IDisposable
         KenneyAssetEntry entry = FontEntry(TestFixtures.SimulatedBundleFileName, TouchFontPath);
 
         //Act
-        SKTypeface typeface = _materializer.Materialize(entry, Key(entry));
+        GfxTypeface typeface = _materializer.Materialize(entry, Key(entry));
         ushort[] glyphs = typeface.GetGlyphs("ABCabc");
 
         //Assert
@@ -113,11 +113,11 @@ public class FontMaterializerTests : IDisposable
         //Arrange
         KenneyAssetEntry entry = FontEntry(TestFixtures.SimulatedBundleFileName, SpaceFontPath);
         string key = Key(entry);
-        SKTypeface first = _materializer.Materialize(entry, key);
+        GfxTypeface first = _materializer.Materialize(entry, key);
 
         //Act
-        SKTypeface second = _materializer.Materialize(entry, key);
-        SKTypeface fromAnotherMaterializer = new FontMaterializer().Materialize(entry, key);
+        GfxTypeface second = _materializer.Materialize(entry, key);
+        GfxTypeface fromAnotherMaterializer = new FontMaterializer().Materialize(entry, key);
 
         //Assert - re-registering a key disposes the typeface already under it, which text elements may
         //  still be drawing with, so the first materialization of a key wins
@@ -134,8 +134,8 @@ public class FontMaterializerTests : IDisposable
         KenneyAssetEntry fromFolder = FolderFontEntry(TestFixtures.SimulatedBundleFileName, NarrowFontPath);
 
         //Act
-        SKTypeface zipTypeface = _materializer.Materialize(fromZip, Key(fromZip, "zip"));
-        SKTypeface folderTypeface = _materializer.Materialize(fromFolder, Key(fromFolder, "folder"));
+        GfxTypeface zipTypeface = _materializer.Materialize(fromZip, Key(fromZip, "zip"));
+        GfxTypeface folderTypeface = _materializer.Materialize(fromFolder, Key(fromFolder, "folder"));
 
         //Assert
         folderTypeface.Should().NotBeSameAs(zipTypeface);

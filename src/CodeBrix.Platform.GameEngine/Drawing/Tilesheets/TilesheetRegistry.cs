@@ -1,7 +1,7 @@
 using CodeBrix.Platform.GameEngine.Assets;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System.Collections.Immutable;
 using System;
 using System.Collections.Generic;
@@ -371,12 +371,12 @@ public sealed class TilesheetRegistry : IDisposable
     #region public shims to TilesheetFactory
 
     /// <summary>
-    /// Creates a new tilesheet from an existing SKBitmap and registers it in the registry.
+    /// Creates a new tilesheet from an existing GfxBitmap and registers it in the registry.
     /// </summary>
     /// <param name="name">The name to assign to the tilesheet.</param>
-    /// <param name="bitmap">The SKBitmap containing the tilesheet image data.</param>
+    /// <param name="bitmap">The GfxBitmap containing the tilesheet image data.</param>
     /// <returns>The newly created and registered <see cref="Tilesheet"/>.</returns>
-    public Tilesheet LoadFromBitmap(string name, SKBitmap bitmap)
+    public Tilesheet LoadFromBitmap(string name, GfxBitmap bitmap)
     {
         var tilesheet = TilesheetFactory.FromBitmap(name, bitmap);
         Register(tilesheet);

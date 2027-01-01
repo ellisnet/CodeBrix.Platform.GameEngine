@@ -47,6 +47,9 @@ public partial class App : Application
             rootFrame.Navigate(typeof(Views.MainPage), args.Arguments);
         }
 
+        //Pause while the window is minimized, and give the keyboard back to the game when it is activated.
+        CodeBrix.Platform.GameEngine.Host.Hosting.GameWindowLifecycle.Attach(MainWindow);
+        MainWindow.Closed += (_, _) => CodeBrix.Platform.GameEngine.Engine.Instance.Dispose();
         MainWindow.Activate();
     }
 

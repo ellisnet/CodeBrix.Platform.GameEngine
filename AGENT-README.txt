@@ -6,7 +6,8 @@ A Guide for AI Coding Agents — CONSUMING the CodeBrix.Platform.GameEngine.MitL
 OVERVIEW
 ========
 CodeBrix.Platform.GameEngine is a fully managed, cross-platform 2D / 2.5D game
-engine for .NET, built on SkiaSharp. It provides tile maps, tilesheets, sprites,
+engine for .NET that draws with Skia through CodeBrix.GraphicsCore. It provides
+tile maps, tilesheets, sprites,
 layered scenes, camera/view systems, animation, physics/collision, input, audio,
 a save/load system, and a global pause system. Target: .NET 10 or later.
 
@@ -14,13 +15,14 @@ The package carries TWO assemblies that mirror the classic core/host split:
 
   * CodeBrix.Platform.GameEngine        -- the platform-agnostic engine CORE.
         No UI-framework dependency; headless-usable. Its rendering seam is a
-        SkiaSharp SKImage plus the RenderSurfaceAdapterBase abstraction.
+        GfxImage plus the RenderSurfaceAdapterBase abstraction.
 
   * CodeBrix.Platform.GameEngine.Host   -- the HOST layer that runs the engine
-        on CodeBrix.Platform (all six heads: Win32-Skia, WPF-Skia, X11, Wayland,
-        Frame Buffer, macOS). Contains the CpuRendering (CPU) and GpuRendering
-        (GPU) render-surface adapters, keyboard/mouse/touch input adapters, a
-        UI dispatcher, and the game-host base classes games derive from.
+        on CodeBrix.Platform (every head: Linux, Windows, macOS and the Linux
+        frame buffer). Contains the CpuRendering (CPU) and GpuRendering (GPU)
+        render-surface adapters, keyboard/mouse/touch input adapters, the
+        gamepad support (SDL), a UI dispatcher, and the game-host base classes
+        games derive from.
 
 The engine core is a vendored port of an open-source, MIT-licensed game engine
 (MIT, (c) 2025 Michael Adkins). Its namespaces are
@@ -30,13 +32,6 @@ project name and the exact revision this port tracks.
 
 OTHER PACKAGES FROM THE SAME REPOSITORY
 ---------------------------------------
-  CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever — gamepads (SDL2 game
-  controller support, optional add-on); see
-  src/CodeBrix.Platform.GameEngine.Sdl2/AGENT-README.txt. This engine package
-  has NO gamepad backend of its own: it defines the IGamepadManager<T> /
-  IGamepadAdapter seam and the GamepadEventPoller, and the Sdl2 package fills
-  the seam.
-
   CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever — Kenney asset
   bundle support (optional add-on); see
   src/CodeBrix.Platform.GameEngine.KenneyAssets/AGENT-README.txt. This engine
@@ -81,11 +76,10 @@ License: MIT.
 
 NuGet dependencies (pulled in automatically, listed by id):
     CodeBrix.Platform.ApacheLicenseForever                 -- the UI platform
-    CodeBrix.Platform.SkiaSharp.Views.MitLicenseForever    -- SKXamlCanvas base
-    CodeBrix.Platform.Graphics3DGL.ApacheLicenseForever    -- GPU render path
     CodeBrix.Platform.Svg.ApacheLicenseForever
-    SkiaSharp
-    CodeBrix.SkiaSvg.MitLicenseForever
+    CodeBrix.GraphicsCore.ApacheLicenseForever             -- all drawing (Gfx* types)
+    CodeBrix.GraphicsCore.Svg.ApacheLicenseForever
+    CodeBrix.Sdl3.ZlibLicenseForever                       -- gamepads
     CodeBrix.Compression.MitLicenseForever
     CodeBrix.Audio.MitLicenseForever                       -- device audio I/O
     CodeBrix.Json.Extensions.MitLicenseForever             -- save/load refs
@@ -94,20 +88,24 @@ NuGet dependencies (pulled in automatically, listed by id):
 
 Requirements:
   * A CodeBrix.Platform application with exactly ONE head package per
-    executable project (for example CodeBrix.Platform.Runtime.Skia.X11.
-    ApacheLicenseForever for Linux X11, CodeBrix.Platform.Runtime.Skia.Win32.
-    ApacheLicenseForever for Windows, CodeBrix.Platform.Runtime.Skia.MacOS.
-    ApacheLicenseForever for macOS). The engine renders into a XAML control.
-  * The head application supplies the SkiaSharp native libraries. A HEADLESS
-    consumer on Linux (a test project driving the core directly) must add
-    SkiaSharp.NativeAssets.Linux itself; the base SkiaSharp package carries
-    Windows/macOS natives only.
-  * GpuRendering on Windows needs a real OpenGL driver (see RENDER MODES).
+    executable project: CodeBrix.Platform.Runtime.Linux.ApacheLicenseForever,
+    CodeBrix.Platform.Runtime.Windows.ApacheLicenseForever,
+    CodeBrix.Platform.Runtime.MacOS.ApacheLicenseForever or
+    CodeBrix.Platform.Runtime.FrameBuffer.ApacheLicenseForever. The engine
+    renders into a XAML control.
+  * The head package brings the native graphics library. A HEADLESS consumer (a
+    test project driving the core directly) references the
+    CodeBrix.GraphicsCore.Native.<platform> packages it needs itself, for
+    example CodeBrix.GraphicsCore.Native.LinuxX64.ApacheLicenseForever.
+  * No package that depends on SkiaSharp fits with this one. SkiaSharp's types
+    are not the Gfx* types of this API, and there is no conversion.
   * Optional: CodeBrix.Audio.Opus.BsdLicenseForever for .opus assets (see
     AUDIO / FORMATS).
 
 KEY NAMESPACES / USINGS
 =======================
+    using CodeBrix.GraphicsCore.Skia;                   // GfxCanvas, GfxPaint, GfxImage,
+                                                        //   GfxColor, GfxTypeface, ...
     using CodeBrix.Platform.GameEngine;                 // Engine, EngineState, dispatchers,
                                                         //   TypedValueBag, ValueKey<T>
     using CodeBrix.Platform.GameEngine.Assets;          // AssetsFile
@@ -132,6 +130,8 @@ KEY NAMESPACES / USINGS
     using CodeBrix.Platform.GameEngine.Scenes;          // Scene, SceneLayer, SceneLayerTile
     using CodeBrix.Platform.GameEngine.Physics.Movement;       // MovementController, easing
     using CodeBrix.Platform.GameEngine.Physics.Movement.Easing; // EasingFunctions, EasingKind
+    using CodeBrix.Platform.GameEngine.Navigation;      // NavigationGrid, NavigationSettings,
+                                                        //   NavigationProfile, DistanceField
     using CodeBrix.Platform.GameEngine.Physics.Collisions;     // ICollider, Aabb, registries,
                                                         //   CollisionAdjust, TileCollisionType,
                                                         //   CollisionProfile[Names|Registry]
@@ -143,6 +143,8 @@ KEY NAMESPACES / USINGS
     using CodeBrix.Platform.GameEngine.Input.Touch;     // TouchEventPoller, TouchPoint
     using CodeBrix.Platform.GameEngine.Input.Touch.Gestures;   // Tap/Swipe/Pinch recognizers
     using CodeBrix.Platform.GameEngine.Input.Gamepad;   // IGamepadAdapter, GamepadStickState
+    using CodeBrix.Platform.GameEngine.Host.Input.Gamepad; // InitializeSdlGamepadManager,
+                                                        //   SdlGamepadManager, SdlGamepadButtons
     using CodeBrix.Platform.GameEngine.Input.Actions;   // InputActionMap, InputBindingProfile,
                                                         //   InputBinding, InputRepeat
     using CodeBrix.Platform.GameEngine.Timers;          // Timer, HighResTimer, FixedRateGameLoop
@@ -295,7 +297,8 @@ Managers, Input, UiDispatcher, EngineDispatcher, LastFrameBeforePause; static
 Engine.Logger (an ILogger<Engine>).
 
 Engine events (all Action unless noted): PreInitialization, PostInitialization,
-InitializationComplete, BeforeBackgroundTasksExecute, AfterBackgroundTasksExecute,
+InitializationComplete, SimulationUpdating (Action<double>: seconds),
+BeforeBackgroundTasksExecute, AfterBackgroundTasksExecute,
 BeforeFrameRender, AfterFrameRender, CPSCalculated
 (Action<CyclesPerSecondCalculatedEventArgs>), FixedUpdate
 (Action<FixedUpdateStep>), AfterFixedUpdates (Action<int>), Paused, Resumed,
@@ -304,6 +307,8 @@ Disposing, Disposed.
 One cycle executes, in order (engine plugins get OnPreCycle / OnPreFrameRender /
 OnPostFrameRender / OnPostCycle hooks around the same points — see PLUGINS):
    1. EngineDispatcher.Drain()          -- runs actions posted to the engine thread
+  1a. SimulationUpdating event          -- with the simulated seconds since the
+      cycle before; then the plugins' OnPreCycle
    2. BeforeBackgroundTasksExecute event
    3. PreCycle Timer events
    4. Gamepad state refresh (throttled) then input pollers -- keyboard, mouse,
@@ -319,7 +324,8 @@ OnPostFrameRender / OnPostCycle hooks around the same points — see PLUGINS):
   10. THROTTLE CHECK: if TargetFPS interval has not elapsed, skip 11-15
   11. BeforeFrameRender event
   12. DirectDrawingManager.UpdateAll    -- immediate-mode drawable state updates
-  13. Render + present each non-GPU render surface
+  13. Render each render surface: a CPU surface is drawn and presented, the frame
+      of a GPU surface is recorded and drawn later, when its window is painted
   14. AfterFrameRender event
   15. PostCycle Timer events
   16. CPS/FPS sampling (CPSCalculated event, posted to the UI thread)
@@ -374,52 +380,32 @@ by InputPump.PollNow run there — and the same UI-thread and audio-thread rules
 apply. IKeyboardAdapter.IsDown(keyCode) is the one deliberate exception: it is
 lock-free and valid from ANY thread at any time.
 
-RETAINED OBJECTS AND THE GPU TIER — WHAT IS AND IS NOT SAFE
-  CpuRendering (the default): the scene is rendered ON the engine thread, as
-  a step of the cycle. Sprites, tiles, layers and direct drawings changed on the
-  engine thread are always seen whole; nothing below applies.
+WHERE A FRAME IS DRAWN — ONE RULE FOR BOTH TIERS
+  All drawing code of the engine and of the game runs ON THE ENGINE THREAD, as a
+  step of the cycle: sprites, tiles, layers, every DirectDrawingBase.OnDraw,
+  RenderBackbufferBegin / PostScene / End and IEnginePlugin.OnPostRenderCanvas.
+  Whatever the engine thread changed before that step is in the frame, whole, and
+  no lock is needed.
 
-  GpuRendering: the UI thread renders the scene while the engine thread is
-  already running the next cycle, and there is NO scene lock between them.
-  What IS guaranteed there:
-    * The collections the renderer walks are copied first: the sprite list
-      under SpriteManager's lock, the direct drawings from a concurrent
-      registry. Creating, moving or disposing sprites, and creating or
-      moving direct drawings, on the engine thread never makes the renderer
-      throw.
-    * ImageInstanceLayer and ParticleSurface paint a copy. Each Update (and
-      ImageInstanceLayer.InitializeInstances) copies what is to be painted
-      under a lock, and the UI thread paints its own copy of the last one, so
-      adding, removing or recycling instances, and emitting, moving and
-      compacting particles, never makes the GPU frame throw, skip or repeat
-      an item, or mix two steps. What the GPU tier shows is the state at the
-      end of the last Update: an instance added between updates appears with
-      the next one, and a ParticleSurface draws no particles on its very
-      first GPU frame (copying starts once the UI thread has painted it). The
-      CpuRendering tier still paints their live state, exactly as before.
-  What is NOT guaranteed:
-    * A consistent frame. One GPU frame can show some sprites after this
-      cycle's movement and others before it, or one sprite's position, frame
-      or rotation from two different steps. It lasts one frame and corrects
-      itself, but it is not the frame the game logic saw.
-    * A custom DirectDrawingBase whose OnDraw reads collections or state the
-      engine thread writes. Iterating a List<T> the engine thread changes
-      throws "Collection was modified" inside the GPU frame; the adapter logs
-      "GPU rendering frame failed." and that frame is dropped. Check
-      backbuffer.IsGlThreadRendered in OnDraw and paint a copy published by
-      Update (as ImageInstanceLayer does), or build the drawing on a draw
-      list.
-    * Adding or removing scene layers during play: the UI thread may rebuild
-      the visible-layer list while the engine thread changes the layer list.
-    * Disposing native resources the UI thread may be drawing at that
-      moment: a picture, tilesheet or font, or a direct drawing (most free
-      their SKPaints in Dispose, DrawListDrawing included). Dispose them
-      after Engine.Stop(), or stop using them first (hide the drawing with
-      Visible = false, drop the picture from the list) and dispose them a
-      rendered frame or more later.
-  Safe BY CONSTRUCTION on both tiers: a draw list (DRAW LISTS below). The game
-  builds it on the engine thread and publishes an immutable copy; the render
-  side only reads published copies.
+  On CpuRendering that code draws into the backbuffer. On GpuRendering it RECORDS
+  the frame, and the UI thread plays the newest finished recording on the GPU when
+  the window is painted. From that follows, on GpuRendering:
+    * What a drawing used may be changed, moved or disposed as soon as the frame
+      is recorded: a recording keeps its own copy of paints and paths and its own
+      reference to images and fonts. The one exception is memory the game lent to
+      an image or bitmap without copying it, and pixels written into a bitmap
+      that was marked immutable: leave those alone while a frame may show them.
+    * The canvas has no surface and no pixels (GfxCanvas.Surface is null; nothing
+      can be read back), and it is another object in every frame. Do not keep it.
+    * An image that exists only on the GPU (made with a graphics context) cannot
+      be drawn in a frame. Use ordinary images.
+    * XAML elements must not be touched in drawing code, as on CpuRendering.
+    * Not every engine frame is shown, and with TargetFPS 0 not every one is
+      recorded (see RENDER MODES), so drawing code must not advance the game.
+  A game that changes sprites, layers or drawings from the UI thread races with the
+  drawing on both tiers: use EngineDispatcher.Post.
+  A draw list (DRAW LISTS below) may be built on any one thread: the drawing only
+  reads published copies.
 
 THE GLOBAL PAUSE SYSTEM
 --------------------------------------------------------------------------------
@@ -453,15 +439,16 @@ What Pause() guarantees:
 
 The last-frame-before-pause snapshot:
   Pause() captures what the player was seeing BEFORE raising Paused:
-    Engine.Instance.LastFrameBeforePause            (SKImage, global)
+    Engine.Instance.LastFrameBeforePause            (GfxImage, global)
     RenderSurfaceHostBase.LastFrameBeforePause      (per scene surface)
     PixelFramePresenter.LastFrameBeforePause        (per presenter)
   Both the hosting application and the game can read it while paused — e.g. a
   Paused handler can build a dimmed "GAME PAUSED" screen from it. The image is
   owned by the engine/surface and stays valid through the resume, until the
   NEXT Pause() replaces it; copy it to keep it longer. GPU (GpuRendering)
-  surfaces are captured too, from the adapter's copy of the most recently
-  presented frame (null only if the surface never presented a frame).
+  surfaces are captured too: the pixels stay on the GPU, so the newest recorded
+  frame is drawn once more on the CPU for it (null only if none was recorded
+  yet). Edges can differ from the screen by their anti-aliasing.
 
   Skia-free access — LastFrameBeforePauseAsRgba(out int width, out int height)
   on all three (Engine, RenderSurfaceHostBase, PixelFramePresenter) returns the
@@ -574,8 +561,9 @@ throws ArgumentNullException. Never block the UI thread waiting on the task.
 
 GETTING ON SCREEN: GameSurfaceCanvas (both modes)
 --------------------------------------------------------------------------------
-The one control games render into is GameSurfaceCanvas (a SKXamlCanvas
-subclass in the Host assembly), placed in a XAML page:
+The one control games render into is GameSurfaceCanvas (in the Host assembly; it
+draws straight on the window, a GfxCanvasElement subclass), placed in a XAML
+page:
 
     xmlns:game="using:CodeBrix.Platform.GameEngine.Host.Rendering"
     <game:GameSurfaceCanvas x:Name="GameCanvas" />
@@ -636,70 +624,81 @@ RENDER MODES: CpuRendering (CPU, default) vs GpuRendering (GPU, opt-in) — Mode
   (CodeBrixPlatformBitmapRenderSurfaceAdapter) blits it to the canvas.
   Dirty-rectangle present optimisation applies. Right for most 2D tile games.
 
-  GpuRendering (opt-in): the scene is rasterised BY THE GPU into a GpuBackbuffer
-  through a backend-neutral off-screen Skia GPU context (SkiaGpuContext, in
-  CodeBrix.Platform.Graphics3DGL) — GpuRendering-OpenGL on the Windows, X11,
-  Wayland and Frame Buffer heads (OpenGL/GLES), GpuRendering-Metal on macOS
-  (Skia-on-Metal, since the stock SkiaSharp macOS binary has no OpenGL(ES)
-  interface). The frame is then read back to CPU pixels once and presented
-  through the same canvas path — letterboxing, resize behaviour,
-  SetRenderResolution, and input mapping are identical either way. The engine
-  loop never touches GPU-thread surfaces; the adapter
-  (CodeBrixPlatformGpuRenderSurfaceAdapter) drives one GPU frame on the UI thread
-  per engine frame notification (TargetFPS cadence, coalesced latest-wins). The
-  full surface is re-rendered every frame (no dirty-rectangle path on GPU).
+  GpuRendering (opt-in): the scene is drawn BY THE GPU into a GpuBackbuffer, on
+  the same graphics device the window is drawn with, and the backbuffer is then
+  drawn on the window. The pixels never leave the GPU. Letterboxing, resize
+  behaviour, SetRenderResolution, and input mapping are identical either way. The
+  engine thread records each frame (TargetFPS cadence); the adapter
+  (CodeBrixPlatformGpuRenderSurfaceAdapter) then asks for a paint of the canvas,
+  and the paint, on the UI thread, plays the newest recording on the GPU. Neither
+  thread waits for the other, and a frame no paint has taken is replaced by the
+  next one. The full surface is drawn every frame (no dirty-rectangle path on
+  GPU).
+  * THE WINDOW SETS THE UPPER LIMIT. A window is painted at most once per
+    picture of its display, so GpuFps never exceeds the display's refresh rate,
+    whatever TargetFPS says - TargetFPS 0 included.
+  * TARGETFPS 0 RECORDS ONLY WHAT IS SHOWN: the next frame is recorded when the
+    window has taken the last one, and the engine spends the rest of its time on
+    cycles. BeforeFrameRender and AfterFrameRender still come every cycle, the
+    drawing hooks only with a recorded frame. With a TargetFPS every frame is
+    recorded, also above the refresh rate of the display, so set it no higher
+    than the display needs. For a window that is not painted, frames are recorded
+    a few times per second in both cases.
+  * A MINIMIZED WINDOW IS NOT A REASON TO STOP: its frames may go on being drawn,
+    although nobody sees them. GameWindowLifecycle.Attach pauses the engine while
+    the window is hidden, and with it the rendering.
   * Worth it when GPU raster beats CPU raster for the scene: heavy blending,
-    scaling/rotation, full-surface shader effects (SKRuntimeEffect/SkSL runs
+    scaling/rotation, full-surface shader effects (GfxRuntimeEffect/SkSL runs
     ON the GPU — the GpuRender sample's plasma runs ~60 FPS on GpuRendering vs
-    single-digit FPS on CpuRendering at 1024x640). A plain tile blit may not benefit.
-  * EngineConfiguration.MsaaSampleCount applies the next time the GPU render
-    target is ALLOCATED — that is once, at start-up, and again only on an
-    explicit render-resolution change; a window resize no longer reallocates it.
-    Set it before the first GPU frame (SpaceDuel.Brix sets it from
-    Engine.InitializationComplete). VSync has no effect on this adapter (no swap
-    chain — pacing comes from TargetFPS); CPSCalculated reports the actual
-    rendered GPU PRESENTATION rate (GpuFps), which can differ from NetCPS where
-    the platform's presentation cadence is independent of the engine's.
+    single-digit FPS on CpuRendering at 1024x640), and maps that show many tiles.
+  * THE TILES OF A LAYER ARE DRAWN IN BATCHES, so a view full of tiles, also a
+    zoomed-out one, costs little more than a few tiles. What to know about it:
+      - A tilesheet region that shows more than a few tiles gets one extra image
+        with all its frames, about as large as the region (width x height x 4
+        bytes). It is made again when the sheet changes, and goes with the sheet.
+        So do not change a sheet in every frame.
+      - Grid tiles have hard edges at every zoom and camera position: nothing
+        shines through between two of them. Sprites keep their smooth edges.
+      - A sprite or drawing that belongs between two tiles needs tiles with a
+        ZOrder of their own; such a layer keeps a sorted list of its tiles, which
+        is made again when the camera moves. The same goes for wrapped layers and
+        for layouts other than Orthogonal.
+  * VSync has no effect on this adapter: the platform presents the window.
+    CPSCalculated reports the rate of the frames really drawn on the GPU
+    (GpuFps), which can differ from NetCPS, the engine's own frame cadence.
   * Dirty-region rendering is OFF for a scene bound to a GPU host: binding
     clears every layer's refresh queue and closes it, so nothing accumulates,
     and DirectDrawingBase.ForceRefresh() (protected internal — call it from
-    your DirectDrawingBase subclass) is a no-op there (correct — the GL path
+    your DirectDrawingBase subclass) is a no-op there (correct — the GPU path
     repaints the whole viewport every frame anyway). Games that call
     ForceRefresh() every frame in a view-mode drawable are safe under either
     backbuffer.
   * RenderBackbufferPostScene and custom DirectDrawingBase.OnDraw run on the
-    UI thread with the GRContext current under GpuRendering — never marshal that
-    canvas elsewhere; keep OnDraw a pure function of engine time/game state, or
-    paint a published draw list (DRAW LISTS), which is safe there by
-    construction. See "RETAINED OBJECTS AND THE GPU TIER" under THE THREADING
-    MODEL for what retained sprites and drawings do and do not guarantee.
+    engine thread, and the canvas they get RECORDS the frame. See "WHERE A FRAME
+    IS DRAWN" under THE THREADING MODEL for what that allows and what not.
+  * IMAGES are uploaded to the GPU the first time a frame draws them and stay
+    there while they are used; a memory budget drops the ones that are not. An
+    image is known by its identity: to change a picture, draw another GfxImage
+    instead of writing new pixels into one that was drawn already.
   * Pause: fully supported — rendering parks, LastFrameBeforePause is captured
-    (from the adapter's latest presented frame), and one paused-overlay frame
-    is rendered after the Paused handlers run, same as CpuRendering.
-  * When no GPU context is available (no driver / no GPU support, or macOS in
-    software-rendering mode) the adapter logs one warning and falls back to
-    CPU-rendering the GpuBackbuffer's fallback surface (the game still runs);
-    IsGpuInitialized (bool?, null until the first attempt) on the adapter
-    reports the outcome, and the init log records the chosen backend ("GPU
-    rendering initialized (backend: Metal)").
-  * WINDOWS: GpuRendering needs a real OpenGL driver (ICD). Most x64 machines
-    have one from their GPU vendor; many Windows-on-ARM devices do NOT, and get
-    OpenGL only from Microsoft's free "OpenCL and OpenGL Compatibility Pack"
-    (Microsoft Store: https://apps.microsoft.com/detail/9NQPSL29BFFF). Without
-    it the head cannot create a GPU context and GpuRendering silently uses the
-    CPU fallback above — the warning it logs points the user at that pack
-    (Windows only). Installing it is a one-time, per-device end-user step.
+    (the newest frame, drawn once more on the CPU), and one paused-overlay frame
+    is recorded and shown after the Paused handlers run, same as CpuRendering.
+  * A window that is drawn by the platform's software renderer (no usable
+    graphics device, or an application that asked for software rendering) has no
+    graphics context: the adapter logs one warning and draws the GpuBackbuffer
+    on the CPU, so the game still runs. IsGpuInitialized on the adapter (bool?,
+    null until the first paint) reports the outcome, and the log records the
+    success ("GPU rendering initialized (backend: ...)").
   * Unload/reload aware: when the canvas leaves the visual tree (window close or
-    page navigation) the adapter stops driving frames and tears the GPU surface
-    and context down while the owning window is still alive — on WGL the
-    off-screen context is bound to a window's device context, so Unloaded is
-    the last moment teardown can reliably run. When the canvas returns, the
-    context is rebuilt lazily on the next frame notification. The CpuRendering
-    adapter and the Mode-B presenter likewise stop scheduling canvas paints
-    while unloaded, so an engine still cycling after the last window closed no
-    longer keeps the process alive (stopping the engine on close remains the
-    application's job, but exit no longer depends on it).
-  * The mode is fixed once Host is created; presenter mode (Mode B) is CPU-only.
+    page navigation) the adapter stops driving frames and gives up its GPU
+    surface; when it returns, the next paint makes the surface again and shows the
+    newest frame, also during a pause. A lost graphics device is handled the same
+    way. The CpuRendering adapter and the
+    Mode-B presenter likewise stop scheduling canvas paints while unloaded, so
+    an engine still cycling after the last window closed does not keep the
+    process alive (stopping the engine on close remains the application's job).
+  * The mode is fixed once Host is created; presenter mode (Mode B) draws the
+    game's own CPU pixels in both cases.
 
 RENDER RESOLUTION AND PRESENTATION (Mode A)
 --------------------------------------------------------------------------------
@@ -757,7 +756,7 @@ and no longer shows more of the world.
                                               ScreenRectToAdapterRect).
     RenderSurfaceAdapterBase.AdapterPxToScreenPx(PointF)
                                               control pixels -> logical ScreenPx.
-    RenderSurfaceAdapterBase.DrawImage(SKCanvas, SKImage, SKColor)
+    RenderSurfaceAdapterBase.DrawImage(GfxCanvas, GfxImage, GfxColor)
                                               present an image through that same
                                               transform (bars cleared, filter
                                               honoured).
@@ -779,20 +778,22 @@ and no longer shows more of the world.
     the SURFACE's, not ScreenPx, and a resize no longer changes the Backbuffer.
     Overlays that used to be re-anchored there should be anchored from the
     Backbuffer size once (Spot.Brix, SpaceDuel.Brix and GpuRender show the shape).
-  * GPU surfaces allocate their render target once and again only on an explicit
-    resolution change (GpuBackbuffer.RequestResize / EnsureInitialized), so a
-    drag-resize costs nothing. On a head with no GPU context the GPU tier's
-    temporary CPU raster surface honours the request too.
-  * The three GL presentation helpers on RenderSurfaceHostBase —
-    GlRenderToCanvas(SKCanvas, bool renderWhilePaused = false),
-    GlDrawCurrentFrameToCanvas(SKCanvas) and GlSnapshotCurrentFrame() — let a GPU
-    presenter draw the backbuffer surface straight onto a platform canvas with no
-    intermediate SKImage, and re-present the current frame on presentation loops
-    that run faster than the render cadence. All three return false/null on a
-    surface that is not GL-thread rendered, and must be called from the platform
-    GPU paint callback with the GRContext current. GlRenderToCanvas honours the
-    global pause: while paused it RE-PRESENTS the frame last rendered (and
-    returns true) instead of advancing the scene, unless renderWhilePaused.
+  * GPU surfaces allocate their render target once and again only when the first
+    frame of another resolution is drawn, so a drag-resize costs nothing. A frame
+    is always shown in its own size: until the new resolution has reached the
+    screen, the old picture keeps its place.
+  * RenderSurfaceHostBase has four presentation helpers for an adapter of your
+    own that draws on a GPU. GpuRenderToCanvas(GfxCanvas) plays the newest recorded
+    frame on the backbuffer and draws the backbuffer straight onto the window's
+    canvas without copying it; GpuDrawCurrentFrameToCanvas(GfxCanvas) draws the
+    frame that was drawn last, even when there is a newer one.
+    GpuRenderAndSnapshot() and GpuSnapshotCurrentFrame() do the same but return a
+    GfxImage, which is a COPY of the surface on the GPU. None of them runs game
+    code or advances the scene, paused or not. They return false/null on a surface
+    that is not GPU rendered, and must be called from the paint callback of the
+    window whose graphics context the backbuffer uses (GpuBackbuffer.
+    EnsureInitialized(context) first). The adapter gets its cue from
+    Engine.AfterFrameRender, and PresentPausedFrame asks it for one paint.
 
 MODE A WALKTHROUGH 1: DERIVING FROM CodeBrixGameHost (recommended)
 --------------------------------------------------------------------------------
@@ -927,8 +928,8 @@ at 70 Hz with raw-PCM audio):
         protected override void ConfigureAudio()      // opt-in
             => AudioSystem.Initialize(44100, 2);
 
-        protected override void ConfigureGamepads()   // opt-in; needs the
-            => _gamepads = Engine.Instance.InitializeSdlGamepadManager(); // Sdl2 package
+        protected override void ConfigureGamepads()   // opt-in; see GAMEPADS
+            => _gamepads = Engine.Instance.InitializeSdlGamepadManager();
 
         protected override void OnTic() { /* one tic of game logic */ }
 
@@ -979,7 +980,7 @@ PixelFramePresenter details:
     zero per-frame managed allocations, latest-frame-wins triple buffering.
   * Rotate90 displays column-major (transposed) buffers with NO CPU transpose
     — for column-major renderers.
-  * WindowToBuffer(SKPoint) / BufferToWindow(SKPoint) map pointer coordinates
+  * WindowToBuffer(GfxPoint) / BufferToWindow(GfxPoint) map pointer coordinates
     across the letterbox (exposed on the canvas too, in XAML points).
 
 TIMERS AND THE PER-CYCLE EVENTS (Mode A)
@@ -998,7 +999,11 @@ inside the cycle:
   * TimerType.PreCycle fires at step 3 (before input/movement); PostCycle at
     step 15 (after rendering). TimerCycles.Once auto-removes after firing, and
     fires EXACTLY ONCE even when the engine was stalled long enough for several
-    of its intervals to elapse.
+    of its intervals to elapse. Its handler may add a timer under the same ID
+    to run it once more; the new timer stays.
+  * A timer ID belongs to one timer: adding another under it replaces the
+    first, which raises no further events. Disposing the replaced one leaves
+    the new one alone.
   * Repeating timers are schedule-preserving: a late cycle does not shift the
     next due time (no drift), and a missed interval fires as soon as possible.
   * `length` is VALIDATED: both Timer.Add overloads throw
@@ -1013,6 +1018,10 @@ inside the cycle:
     GetDuration(start, stop) in seconds, TicksPerSecond.
 
 Choosing an event hook:
+    SimulationUpdating           -- per-cycle logic that needs the elapsed time
+                                    (position += speed * seconds); runs before
+                                    the cycle's input is read; no time passes
+                                    while the engine is paused (CHEAP ONLY)
     BeforeBackgroundTasksExecute -- per-cycle pre-input logic (CHEAP ONLY)
     AfterBackgroundTasksExecute  -- per-cycle post-movement logic (CHEAP ONLY)
     FixedUpdate / AfterFixedUpdates -- deterministic logic at a fixed rate
@@ -1091,14 +1100,26 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   THE MOUSE THROTTLE IS REAL (it silently did nothing in earlier versions).
   With the 0.03 s default, at most one mouse event per 30 ms reaches the game.
   Set Configuration.TimeBetweenMouseEvents = 0 for an event on every cycle
-  (mouse-look, drawing tools, anything sampling the pointer path). A press and
-  release that both fall inside one 30 ms window are collapsed. Automated UI
-  tests must therefore HOLD the button for ~300 ms or more — a synthetic click
-  as short as xdotool's default (~12 ms press-to-release) is dropped entirely.
-  Human clicks are far longer and are unaffected.
-  Also gone: the phantom "scroll delta 0" event that used to follow every real
-  scroll. A scroll event is raised only when the delta is non-zero AND differs
-  from the previous poll's delta.
+  (mouse-look, drawing tools, anything sampling the pointer path).
+
+  SHORT PRESSES ARE NOT LOST. A mouse button or key that goes down and comes up
+  between two polls still gives its press and its release, one poll after the
+  other: two MouseEvents (JustPressed, then JustReleased, each with the position
+  where it happened), KeyDown with Pressed and then Released, and one WasPressed
+  of an InputActionMap. The CodeBrix adapters keep what happened for the engine.
+  Dropped on purpose: presses made while the engine or the poller was paused or
+  while nothing polled for half a second, and a mouse press the system took away
+  before the game was told of it (a cancelled pointer, a lost capture).
+  Still level only: IsDown and PressedButtons show the present moment, so a game
+  that polls them itself can miss a short press.
+  An adapter of your own keeps working as before and gets this by overriding
+  IMouseAdapter.ConsumeButtonChanges() (IReadOnlyList<MouseButtonChange>;
+  MouseButtonChange is Button, Kind, Position, Modifiers; Kind is Pressed,
+  Released or Canceled) and IKeyboardAdapter.GetPressCount(int keyCode).
+  A scroll event is raised for every poll that reads a delta other than zero, so
+  two wheel steps of the same size are two events; no "scroll delta 0" event
+  follows. An IMouseAdapter of your own must therefore start again at zero each
+  time ScrollDelta is read (CodeBrixMouseAdapter does).
 
   POLLING: IKeyboardAdapter.IsDown(int keyCode) (reach it via
   Engine.Instance.Input.KeyboardEventPoller?.Adapter — an instance property;
@@ -1112,14 +1133,14 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   IGamepadManager.Update() yourself — the engine refreshes gamepad state in
   BOTH modes (engine cycle step 4, or InputPump.PollNow in Mode B), throttled
   by Configuration.TimeBetweenGamepadStateUpdates. A game that calls it too gets
-  unthrottled native device polling on top of the engine's. A gamepad BACKEND
-  is a separate package — see the Sdl2 AGENT-README named in OVERVIEW.
+  unthrottled native device polling on top of the engine's. Starting gamepad
+  support and everything specific to it: GAMEPADS below.
 
   INPUT ACTIONS (the layer most games want over the raw paths above):
   InputActionMap in CodeBrix.Platform.GameEngine.Input.Actions turns keys,
   gamepad buttons, D-pad and stick directions into NAMED ACTIONS, for menu
-  games and action games alike. It needs no gamepad backend of its own (it
-  reads IGamepadAdapter) and leaves the raw pollers untouched.
+  games and action games alike. It reads any IGamepadAdapter and leaves the raw
+  pollers untouched.
       var classic = new InputBindingProfile("Classic")
           .Bind("Left",  InputBinding.Key((int)VirtualKey.Left),
                          InputBinding.DPad(StickDirection.Left))
@@ -1300,7 +1321,10 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
           ActiveTouches; ConsumeEndedTouches(); ConsumeBeganTouches()
   Or pass your own adapters to Engine.Initialize(...) (see LIFECYCLE).
 
-  FOCUS: keyboard input reaches the canvas only while it HAS focus. Call
+  FOCUS: keyboard input reaches the canvas only while it HAS focus. The keyboard
+  adapter takes it when the canvas is loaded; made for a canvas that is loaded
+  already, it takes it at once, but not from a text control or from an open popup
+  or dialog. Call
   canvas.EnsureFocus() (host bases apply it) — and remember that clicking any
   other control (a toolbar button) steals focus; hand it back (see the
   Spot.Brix MainPage for the toolbar refocus recipe). KeyDown bubbles from the
@@ -1348,6 +1372,134 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   that is where pause-toggle input belongs. With the mouse adapter on the
   canvas, subscribe a pointer pause toggle with handledEventsToo: true (see
   POINTER EVENTS ON THE SURFACE ARE THE GAME'S above).
+
+GAMEPADS (both modes)
+--------------------------------------------------------------------------------
+Gamepad support is built in. It uses SDL, the library the CodeBrix.Platform
+heads have their windows from, so there is nothing to install on any platform.
+One call starts it; from then on the engine refreshes the state every cycle
+(Mode A) or every tic (Mode B) and raises its gamepad events:
+
+    using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+
+    // Mode A (CodeBrixGameHost)
+    protected override void OnConfigureGamepads()
+        => _gamepads = Engine.Instance.InitializeSdlGamepadManager();
+
+    // Mode B (SoftwareRenderedGameHostBase)
+    protected override void ConfigureGamepads()
+        => _gamepads = Engine.Instance.InitializeSdlGamepadManager();
+
+Without a host base class, call it once on the UI thread after the input
+adapters exist. It assigns the manager to Engine.Instance.Input.GamepadManager,
+never throws and always returns a manager.
+
+    public static SdlGamepadManager InitializeSdlGamepadManager(
+        this Engine engine, bool logStatus = true)
+
+    logStatus writes the outcome to the engine log once: a warning with the
+    reason when support could not start, a hint when no controller is connected,
+    or one line per controller with its name, id and SDL mapping string (the
+    first thing to look at when a controller behaves oddly).
+
+SdlGamepadManager : IGamepadManager<SdlGamepadAdapter>, IDisposable
+    static bool TryStart(out SdlGamepadManager manager)
+                              -- what InitializeSdlGamepadManager calls; the
+                                 manager is usable even when it returns false
+    bool IsAvailable          -- support WORKS; not "a controller is connected"
+    string? UnavailableReason -- text for the player; null when available
+    SdlGamepadUnavailableCause UnavailableCause
+                              -- None, NativeLibraryMissing (a packaging bug),
+                                 SubsystemInitializationFailed
+    IReadOnlyCollection<SdlGamepadAdapter> ConnectedAdapters
+                              -- a LIVE view, always the same object
+    string? GetNoControllersHint()
+                              -- advice when support works and nothing is
+                                 connected; on Linux it notices a controller this
+                                 account may not read (add the account to the
+                                 'input' group), a likely case on a kiosk
+    void Update()             -- the ENGINE calls it, never the game
+    void Dispose()            -- the ENGINE does not call it; see below
+
+SdlGamepadAdapter : IGamepadAdapter (made and owned by the manager)
+    string GamepadId ("sdl:<n>"), int InstanceId, string Name, bool IsConnected,
+    string GetMappingString(), IReadOnlyCollection<string> PressedButtons,
+    GamepadStickState? LeftStick / RightStick, float LeftTrigger / RightTrigger
+    (0 to 1). All of it is a snapshot of the last refresh, so reading it is free.
+
+SdlGamepadButtons holds the button names: A (bottom), B (right), X (left), Y
+(top), Back, Guide, Start, LeftStick, RightStick, LeftShoulder, RightShoulder,
+DPadUp, DPadDown, DPadLeft, DPadRight, and All. They mean POSITIONS in the Xbox
+layout, whatever is printed on the pad. Use the constants: a misspelled name
+registers happily and never fires.
+
+    foreach (SdlGamepadAdapter pad in _gamepads.ConnectedAdapters)
+    {
+        GamepadStickState move = pad.LeftStick?.WithDeadzone() ?? default;
+        float speed = MathF.Min(move.Magnitude, 1f) * MaxSpeed;   // clamp, see below
+        _x += move.X * speed * deltaSeconds;
+        _y -= move.Y * speed * deltaSeconds;                      // +Y of a stick is UP
+        bool fire = pad.PressedButtons.Contains(SdlGamepadButtons.A)
+                    || pad.RightTrigger > 0.5f;
+    }
+
+Event driven, through the engine's poller (nullable, so ?.):
+
+    var poller = Engine.Instance.Input.GamepadEventPoller;
+    poller?.StartMonitoringButton(pad.GamepadId, SdlGamepadButtons.Start);
+    if (poller is not null)
+        poller.ButtonDown += args => { /* args.Config.Button, args.Adapter */ };
+
+Most games are better served by the input actions above, which read every
+connected pad.
+
+  GAMEPADS AND THE KEYBOARD FOCUS. BY DEFAULT A GAMEPAD DOES NOTHING WHILE NO
+  WINDOW OF THE GAME HAS THE KEYBOARD FOCUS. It stays in ConnectedAdapters and
+  reports that nothing is pressed or pushed. (THIS IS A CHANGE from the former
+  CodeBrix.Platform.GameEngine.Sdl2 package, where gamepads always worked.) A
+  game that wants them to keep working, for example on a second screen, opts in,
+  in code or in the configuration file:
+
+      Engine.Instance.Configuration.AllowGamepadInputWithoutFocus = true;
+      "AllowGamepadInputWithoutFocus": true
+
+    * It can be changed at any time and applies from the next refresh. Setting it
+      in code before Engine.Initialize is lost, like every configuration value
+      (see the pitfall under MODE A WALKTHROUGH 1).
+    * A button that is held when the focus goes away is reported as RELEASED at
+      once, and a pushed stick or trigger as centred. When the focus comes back
+      and the player never let go, the button is reported as pressed again.
+    * What is newly pressed without focus is ignored, also later: after the focus
+      comes back it counts once it was released and pressed again.
+    * Where the game has no windows, as on the Linux frame buffer, there is no
+      focus, and gamepads always work.
+    * An environment variable SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS (0 or 1), which
+      SDL reads itself, has priority over the setting.
+
+  What goes wrong most often:
+    * A CONTROLLER THAT RECONNECTS GETS A NEW GamepadId. Wireless controllers
+      switch themselves off, so this is normal use. Register button monitoring
+      again for the new adapter.
+    * GamepadStickState.Magnitude CAN EXCEED 1 (up to the square root of 2 in a
+      corner), because X and Y are clamped one by one. Clamp it before using it as
+      a speed, or diagonals are faster.
+    * A RESTING STICK DOES NOT READ ZERO. Use WithDeadzone() / IsEngaged() /
+      Direction() instead of != 0.
+    * A stick or trigger of a new controller that is at its end counts as centred
+      until it has moved, on purpose: wireless controllers read full deflection
+      until the player touches them for the first time.
+    * Do not keep PressedButtons or a copy of ConnectedAdapters.
+    * Engine.Dispose() does not dispose the manager. When the process goes on
+      without the engine, call Dispose() on it after Engine.Dispose().
+    * Check gamepad changes in both hosting modes. tools/padcheck in the
+      repository does that with a real controller, and it has a window to try the
+      focus rule with.
+
+MOVING FROM CodeBrix.Platform.GameEngine.Sdl2: remove that package, replace
+"using CodeBrix.Platform.GameEngine.Sdl2" and "...Sdl2.Gamepad" by "using
+CodeBrix.Platform.GameEngine.Host.Input.Gamepad", and drop the SDL2 installation
+from your Linux instructions. The type and member names are the same. The raw
+SDL2 functions of its Native namespace have no counterpart here.
 
 AUDIO
 --------------------------------------------------------------------------------
@@ -1885,8 +2037,20 @@ PIXEL LAYERS — a layer with NO tile grid, for a game that has no tile map:
     (make the layer periodic — see LAYER WRAPPING),
     OriginPx (world origin of tile (0,0)), ShowGridLines/ShowCollisionBoxes
     (debug overlays). Prefer SetTileSize(w,h) over setting TileWidth and
-    TileHeight separately (one refresh instead of two). Nearly every layer
-    property setter forces a full scene refresh — batch changes.
+    TileHeight separately (one refresh instead of two). Nearly every change of
+    a layer property forces a full scene refresh — batch changes. Setting the
+    value a layer, tile or sprite has already does nothing and raises no event.
+  * THE ORDER IN WHICH THINGS ARE DRAWN. Within a layer the lower ZOrder is drawn
+    first, whatever the thing is: a tile has 0, a new sprite 1 (its minimum), a
+    direct drawing 0 until you set it. With the SAME ZOrder: tiles and sprites
+    first (by the bottom edge on the layer, then from left to right), then the
+    direct drawings. What is still equal is drawn in the order of creation, the
+    newer one on top. So create overlapping drawings from back to front, or give
+    them a ZOrder; the parts of a DirectComposite follow the same rule (Add does
+    not change it, SetZOrder gives all parts one ZOrder). Drawings in View mode
+    lie on all layers, ordered by ZOrder and then by creation, and views with the
+    same ZOrder keep the order in which they were added. Neither Id nor Nickname
+    plays a part, and a saved state loads its sprites in the order of creation.
   * Coordinate systems per layer (CoordinateSystemTypes): Orthogonal (0),
     IsometricRhombic (1), IsometricAxial (2), HexAxialFlatTop (3),
     HexAxialPointedTop (4), ObliqueRight (5), ObliqueLeft (6). The two oblique
@@ -1899,7 +2063,9 @@ PIXEL LAYERS — a layer with NO tile grid, for a game that has no tile map:
     CardinalDirections); tile indexers stay bounds-checked and return null out
     of bounds — they NEVER wrap. On a periodic layer use ResolveWrappedTile, or
     WrapGrid before indexing (see LAYER WRAPPING). Adjacency does follow the
-    enabled wrapping axes.
+    enabled wrapping axes. On hexagon layers GetAdjacentTile answers the six
+    directions that share an edge: N, S, NE, SE, NW, SW for HexAxialFlatTop and
+    E, W, NE, SE, NW, SW for HexAxialPointedTop; the other two give null.
     NAMING NOTE: the member formerly called `Oblique` is now `ObliqueRight`.
     Its numeric value is still 5 and the enum serializes as an int, so saved
     layers are unaffected — only source has to be retargeted.
@@ -1921,7 +2087,9 @@ PIXEL LAYERS — a layer with NO tile grid, for a game that has no tile map:
   * Scenes self-register globally (Scene.GetSceneByID / GetAllScenes) and
     must be Dispose()d (or Scene.ClearAllScenes()) or they linger there.
   * Scene.FullRefreshNeeded flags a full redraw; structural changes set it
-    automatically.
+    automatically. The engine takes the flag when it begins a frame, so setting
+    it during a frame, from any thread, redraws the next one. Change the scene
+    first and set the flag afterwards.
   * Scene, SceneLayer and every Tile carry a TypedValueBag (ValueBag) for the
     game's own per-object data (see VALUE BAGS; not serialized).
 
@@ -1983,11 +2151,12 @@ flag already true becomes periodic when it is loaded.
   * CAMERAS. A camera moves continuously along a wrapped axis — it is never
     teleported — and clamping to WorldBoundsPx happens in the PERIOD-VECTOR
     BASIS, so wrapped axes are unconstrained and non-wrapped ones still clamp.
-    Topology comes from the followed object's layer (FollowCentered /
-    FollowCenteredX / FollowCenteredY set it; PanTo / PanToOverDuration / Follow
+    Topology comes from the followed object's layer (FollowCentered / FollowAt
+    and their X / Y forms set it; PanTo / PanToOverDuration / Follow
     / ClearFollow clear it), otherwise from the first VISIBLE layer in scene
     insertion order, independent of Z-order. Following picks the equivalent
-    target image nearest the current camera centre, so a sprite normalized
+    target image nearest the place it is kept at in the view (the centre,
+    unless a FollowAt method was given another), so a sprite normalized
     across a seam does not scroll the camera backwards through the map.
   * SPRITES AND MOVEMENT. Layer wrapping does NOT enable Movement.WrapX /
     WrapY: whether a sprite's own position is normalized at a boundary stays an
@@ -2026,11 +2195,20 @@ rectangle + zoom) with a Camera (world position):
                  RectangleF? worldBoundsPx = null)
     void ClearViews();   ReadOnlyCollection<View> Views
 
+  * view.ZOrder can be changed at any time and from every thread: the views are
+    sorted again at once and the next frame shows the new order. Views is the
+    list as it is now; read it again after adding a view or changing a ZOrder.
   * Camera movement (every move clamps to WorldBoundsPx unless it is Empty):
     instant — SnapTo, CenterOn, CenterOnGrid, PanBy; smooth — PanTo/
     PanCenterTo(speed), PanToOverDuration/PanCenterToOverDuration(seconds),
     PanToGridOverDuration; following — FollowCentered(movable, speed, hard),
     FollowCenteredX/Y (axis lock), Follow(func), ClearFollow().
+    FollowAt(movable, anchor, speed, hard), FollowAt(func, anchor, hard) and
+    FollowAtX/Y(movable, anchor, ...) keep the target at another place of the
+    view than its centre. The anchor is a fraction of the view: (0, 0) is the
+    upper-left corner, (1, 1) the lower-right one, so a runner with free sight
+    ahead is FollowAtX(player, 0.2f). A value outside 0..1 throws. With a
+    DeadZonePx set, the dead zone decides when the camera moves, not the anchor.
     FollowLerpPerSecond (default 8) sets follow snappiness; DeadZonePx gives
     the target wiggle room. Camera.PositionPx is read-only — move via methods.
   * Viewport zoom: Zoom > 1 magnifies (zooms IN), < 1 zooms out — the world
@@ -2071,16 +2249,15 @@ rectangle + zoom) with a Camera (world position):
     disposed host's Scene reverts to Scene.Empty.
   * host.RedrawDirtyRectangleOnly (default true) presents only dirty regions;
     host.Backbuffer.ClearColor sets the letterbox/background color.
-  * host.RenderBackbufferPostScene (event Action<SKCanvas>) is a post-scene
-    overlay hook — it runs on the engine thread for CPU surfaces but on the UI
-    thread with the GPU context current for GPU backbuffers; never marshal
-    that canvas elsewhere.
+  * host.RenderBackbufferPostScene (event Action<GfxCanvas>) is a post-scene
+    overlay hook — it runs on the engine thread, for GPU surfaces on a recording
+    canvas; never marshal that canvas elsewhere.
 
 TILESHEETS, SPRITES, AND ANIMATION (Mode A)
 --------------------------------------------------------------------------------
 TILESHEETS: TilesheetRegistry.Instance is the named store —
     Tilesheet LoadFromImageFile(string name, string imageFilePath)
-    Tilesheet LoadFromBitmap(string name, SKBitmap bitmap)
+    Tilesheet LoadFromBitmap(string name, GfxBitmap bitmap)
     Tilesheet LoadFromStream(string name, Stream stream)
     Tilesheet LoadFromAssetsFile(AssetsFile assetsFile, string entryName)
     Tilesheet LoadFromDefinitionFile(string gtsPath)
@@ -2095,14 +2272,14 @@ relative image paths resolve against the .gts directory.
 
     var sheet = TilesheetRegistry.Instance.LoadFromImageFile("spots", path);
     sheet.DefaultRegion.TileSize = new Size(93, 96);
-    sheet.ApplyMask(Color.Black.ToSKColor());   // optional color-key transparency
+    sheet.ApplyMask(Color.Black.ToGfxColor());   // optional color-key transparency
     Frame frame = sheet[0, 0];                  // or sheet[regionName, x, y]
 
 Sheets can carry multiple named Regions (AddRegion with area, tile size,
 padding, margin, overhang, and the two collision defaults below; GetRegion(name);
 RemoveRegion(name, dispose); this[regionName]); Frame is the (sheet, cell)
 handle everything else consumes (GetFrame(x, y) / GetFrame(regionName, x, y)).
-ApplyMask(SKColor? maskColor = null, byte tolerance = 5) sets
+ApplyMask(GfxColor? maskColor = null, byte tolerance = 5) sets
 MaskColor/MaskTolerance; GetImage/GetBitmap(regionName, x, y) hand back one cell.
 
     TilesheetRegion AddRegion(string name, Rectangle area, Size tileSize,
@@ -2134,7 +2311,7 @@ drawn from it inherits, and any individual cell may override them:
   * Tilesheet's copy constructor copies both region defaults and every
     per-frame override.
     void PersistImageToFile(string imageFilePath,
-                            SKEncodedImageFormat format = SKEncodedImageFormat.Png,
+                            GfxEncodedImageFormat format = GfxEncodedImageFormat.Png,
                             int quality = 100)
     promotes a bitmap-only (runtime-generated) tilesheet to a file-backed one:
     it writes the sheet's source bitmap and clears the asset identifier.
@@ -2217,11 +2394,28 @@ SPRITES: create ONLY via the manager (the constructor is not public):
 
     Sprite CreateSprite(SceneLayer sceneLayer, Frame frame, string? id = null,
                         string? collisionProfileName = null)
+    Sprite CreateSprite(SpriteTemplate template, SceneLayer sceneLayer, Vector2 position,
+                        string? id = null)
     Sprite CloneSprite(Sprite sprite) / CloneSprite(Sprite sprite, SceneLayer sceneLayer)
     Sprite? CloneSprite(string id, SceneLayer sceneLayer);  Sprite? GetSpriteByID(string ID)
     List<Sprite> GetSpritesAtViewPixel(...);  bool SizeNewSpritesToSceneLayer
     string DefaultCollisionProfile      -- "Actor"; see COLLISIONS below
 
+  * MANY SPRITES OF ONE KIND: keep what they begin with in a SpriteTemplate.
+        var goblin = new SpriteTemplate
+        {
+            Frame = new Frame(sheet, 0, 0), RenderSize = new Size(48, 48), Visible = true,
+            AnimationKey = "goblin.walk", CollisionType = TileCollisionType.Blocking
+        };
+        var chief = goblin with { RenderSize = new Size(96, 96) };
+        var guard = SpriteManager.Instance.CreateSprite(goblin, layer, new Vector2(5, 3), "guard");
+    The values are copied: changing the template later changes no sprite. What is
+    not set is as with every new sprite. Instead of AnimationKey a template can
+    have a StateMachine and an InitialState; StartAnimation = false only selects
+    the animation. A sprite that cannot be made (unknown cycle, state or
+    profile) throws and leaves nothing behind. To copy a sprite as it is NOW,
+    use CloneSprite. Templates are not registered or saved; sprites made
+    from them are saved like any other.
   * Sprite positions are GRID coordinates on their scene layer; RenderSize,
     NudgeX/NudgeY, and CollisionArea are pixels.
   * ROTATION: Sprite.Rotation (float degrees, clockwise about the centre of the
@@ -2259,6 +2453,7 @@ SPRITES: create ONLY via the manager (the constructor is not public):
     picking. Sprite.Dispose() is deferred to the next cycle — safe mid-frame.
   * Resize/pulse: ResizeTo(size, seconds), ScaleBy(factor, seconds),
     PulseTo/PulseBy(grow, shrink, loop), StopPulse(snapBack), CancelResize;
+    the collision area follows the drawn size;
     ResizeComplete fires at the end of EVERY pulse leg and on cancel —
     unhook one-shot handlers inside the handler.
   * Jiggle (visual-only shake; never affects collision or RenderSize):
@@ -2278,9 +2473,24 @@ ANIMATION CYCLES:
 
   * Cycle keys are a GLOBAL registry; constructing a Cycle with an existing
     key replaces it, and SetCurrentCycle/StartAnimation(key) fetch a CLONE.
-  * Cycles can chain (NextCycle) and hide the tile at cycle end
-    (hideTileOnCycleEnd, which applies when NextCycle is null - a new Cycle
-    chains to itself). A throttle of 0 or below auto-stops the animation.
+    Disposing a clone leaves the registered cycle alone.
+  * StartAnimation ALWAYS begins at the first frame, shows it at once and
+    measures time from now - however long ago the sprite was made, after a
+    one-shot cycle has ended, and also while the animation plays. So do not
+    call it every update to "keep walking": call it when the animation has to
+    change, or test IsCycling first. IsCycling = true starts only what is not
+    playing.
+  * Setting CurrentCycle while an animation plays goes on with the first frame
+    of the new cycle; null ends playback.
+  * When a cycle ends or is stopped, its NextCycle becomes the CurrentCycle,
+    ready for the next StartAnimation; it does not start by itself. A new Cycle
+    is its own NextCycle. hideTileOnCycleEnd hides the tile when the cycle ENDS
+    BY ITSELF and has no other NextCycle; StopAnimation() hides it only when
+    NextCycle is null. A throttle of 0 or below auto-stops the animation.
+    e.StopReason in the Stopped event tells whether it ended or was stopped.
+  * tile.PauseAnimation = true holds the frame; the time of the pause does not
+    count. An update that is far behind advances a limited number of frames
+    and goes on from the present.
   * PER-FRAME DURATIONS (optional): a frame may carry its own display time,
     for art whose frames hold for different lengths (exported sprite-sheet
     animations, animated map tiles):
@@ -2295,6 +2505,67 @@ ANIMATION CYCLES:
     reads the showing frame's time; TotalCycleTime sums each frame's own time
     in the same pattern as the uniform total (simple: all but the last frame;
     repeating: every frame; ping-pong: end frames once, middle frames twice).
+
+ANIMATIONS THAT FOLLOW EACH OTHER BY RULES (optional). Instead of choosing a
+cycle at every place where something happens, describe once what a kind of
+sprite can be doing, and tell the sprite only what is the case:
+
+    var rules = AnimationStateMachine.Register(new AnimationStateMachine(new()
+    {
+        Key = "knight", DefaultState = "idle",
+        States =
+        [
+            new() { Name = "idle",   AnimationKey = "knight.idle" },
+            new() { Name = "run",    AnimationKey = "knight.run" },
+            new() { Name = "attack", AnimationKey = "knight.strike" }  // Simple
+        ],
+        Parameters =
+        [
+            new() { Name = "speed", Kind = AnimationParameterKind.Number },
+            new() { Name = "strike", Kind = AnimationParameterKind.Trigger }
+        ],
+        Transitions =
+        [
+            new() { From = "idle", To = "run", AnimationKeys = ["knight.rise"],
+                Conditions = [new() { Parameter = "speed",
+                    Comparison = AnimationComparison.Greater, Value = 0 }] },
+            new() { From = "run", To = "idle",
+                Conditions = [new() { Parameter = "speed",
+                    Comparison = AnimationComparison.Equal, Value = 0 }] },
+            new() { From = "idle", To = "attack", Priority = 1,
+                Conditions = [new() { Parameter = "strike",
+                    Comparison = AnimationComparison.Triggered }] },
+            new() { From = "attack", To = "idle",
+                Timing = AnimationTransitionTiming.OnCycleEnd }
+        ]
+    }));
+    sprite.BindStateMachine(rules);                 // begins with "idle"
+    sprite.StateMachine.SetNumber("speed", 3);      // plays rise, then run
+    sprite.StateMachine.Trigger("strike");
+    sprite.SetState("idle");                        // or directly
+    sprite.StateChanged += e => ...;                // PreviousState, CurrentState
+
+  * Register the cycles first: the constructor checks all names and throws an
+    ArgumentException that lists what is wrong. One state machine serves any
+    number of sprites; state and inputs belong to the sprite.
+  * The inputs are looked at once per engine cycle, also while the animation is
+    paused or the one of a transition is playing. They may be set from any
+    thread; SetState and BindStateMachine belong on the engine thread.
+  * Of several transitions that could be taken, the highest Priority wins, then
+    the order in the list. A transition with neither conditions nor a Timing is
+    never taken by itself: it only names what plays before the new state when
+    SetState asks for it. SetState needs no transition and no conditions.
+  * A Trigger stands until a transition has used it, also much later and in
+    another state. For "only now" use SetState or a Boolean.
+  * AnimationKeys of a transition play once each, so their cycles are Simple. A
+    state without an AnimationKey keeps the last frame.
+  * CurrentState is the new state from the beginning of the transition. A
+    StateChanged handler may set another state; that one counts.
+  * While a state machine is bound, NextCycle and hideTileOnCycleEnd have no
+    effect. TileAnimator.StartAnimation() begins the animation of the state
+    again, StopAnimation() stops it and keeps the state; StartAnimation(key) and
+    a new CurrentCycle take the state machine off, like UnbindStateMachine().
+  * Clones and saves keep the state and the inputs, see SAVE / LOAD.
     FrameSequence is a struct: edit the one inside the cycle
     (cycle.Sequence.SetDurationSeconds(...)), or set durations before
     constructing the Cycle. A cloned cycle (StartAnimation(key) fetches a
@@ -2304,7 +2575,8 @@ ANIMATION CYCLES:
     remove and dispose the new sprite before the exception reaches the caller,
     so no half-announced sprite stays registered.
   * Animator events: Started, Stopped, Cycled (per frame advance;
-    AnimatorEventArgs). Never call Animator.Dispose directly — the owning Tile
+    AnimatorEventArgs). A handler may start another animation, stop it, or
+    dispose the sprite; the update that raised the event then ends there. Never call Animator.Dispose directly — the owning Tile
     does.
   * Static scene tiles animate too: set tile.EnableAnimator = true first.
 
@@ -2347,7 +2619,7 @@ is unaffected: paused time is shifted out on resume, as always.
     Read-only introspection: Movement.MovementState (MovementState: Velocity,
     Acceleration, MaxSpeed, LinearDamping, HasMotion, MovementSpace),
     Movement.IsScripted, Movement.IsIntegratedActive. The active script is a
-    ScriptedMovement (Type: MovementScriptType None/TweenTo/Toward, Origin,
+    ScriptedMovement (Type: MovementScriptType None/TweenTo/Toward/FollowPath, Origin,
     Target, DurationSec, ElapsedSec, SpeedPerSec, SnapEpsilon, Easing).
   INTEGRATED (physics): SetVelocity, SetAcceleration, SetMaxSpeed,
     SetLinearDamping. Setting velocity/acceleration cancels a script;
@@ -2356,6 +2628,8 @@ is unaffected: paused time is shifted out on resume, as always.
     FollowTileSoft/Hard(target), Unfollow(). StopAllMovement() also clears
     follow state (its doc comment always said so; now it does).
     WrapX / WrapY have public setters.
+  ALONG A WAY AROUND OBSTACLES: NavigateTo(...) and FollowPath(...), see FINDING
+    WAYS.
   EASING: EasingFunctions.Linear, EaseIn/Out/InOutQuad|Cubic|Quart|Quint,
     SmoothStep, SmootherStep — or the EasingKind enum.
 
@@ -2413,13 +2687,31 @@ COLLISIONS:
   COLLISION AREA ADJUSTMENT — Tile.AdjustCollisionArea is a CollisionAdjust
   (namespace ...Physics.Collisions; Top, Bottom, Left, Right in pixels;
   CollisionAdjust.None; ApplyTo(Rectangle), IEquatable, == / !=), and
-  Tile.CollisionArea is exactly AdjustCollisionArea.ApplyTo(DrawLocationWorld).
+  Tile.CollisionArea is AdjustCollisionArea, scaled to the drawn size of the
+  tile, applied to DrawLocationWorld.
+
+      INSETS ARE PIXELS OF THE PICTURE, NOT OF THE SCREEN. When a tile or sprite
+      is drawn larger or smaller than its frame, its insets grow or shrink in the
+      same proportion, width and height each on their own, rounded to the nearest
+      pixel. A 10 pixel inset on a frame 50 pixels wide is 20 for a sprite drawn
+      100 pixels wide. This also holds while RenderSize changes and during
+      ResizeTo, ScaleBy, PulseTo and PulseBy; the values of AdjustCollisionArea
+      themselves never change. At the size of the frame nothing is scaled.
+      A GAME THAT WORKED THE SCALE INTO ITS INSETS ITSELF MUST TAKE IT OUT AGAIN,
+      or they are scaled twice: write what you measure in the picture. To turn a
+      value for the drawn size into one for the picture, multiply it by frame
+      size / drawn size. The same goes for insets in games saved before.
+      CollisionAdjust.Scale(Size sourceSize, Size destinationSize) is the
+      calculation the engine uses. A frame's own insets, a region's default
+      insets and those of TilesheetMaterializeOptions work in the same way.
 
       THE CONVENTION IS INSET ON EVERY EDGE. A POSITIVE value on ANY of the four
       edges moves that edge INWARD and shrinks the collision box; a NEGATIVE
       value moves it outward and grows the box. Positive Bottom raises the
       bottom edge, positive Right moves the right edge left. Concretely:
           Rectangle.FromLTRB(L + Left, T + Top, R - Right, B - Bottom)
+      Insets that use up the whole width or height leave an EMPTY collision area
+      (size zero, never negative), and such a tile takes no part in collisions.
       (This differs from the earlier CollisionDetectionAdjustment type, where
       positive Bottom/Right pushed the far edges OUTWARD. Saved files are
       unaffected — the member names Top/Bottom/Left/Right did not change — but
@@ -2457,8 +2749,9 @@ THE COLLISION MODEL TYPES (namespace ...Physics.Collisions):
                                 Intersects(in Aabb other), ToRectangle(),
                                 static FromRectangle(Rectangle) / FromRectangleF(RectangleF)
     TileCollisionType           None, Blocking, Trigger
-    CollisionAdjust             Top, Bottom, Left, Right (pixel INSETS), None,
-                                ApplyTo(Rectangle)
+    CollisionAdjust             Top, Bottom, Left, Right (INSETS in pixels of the
+                                picture), None, ApplyTo(Rectangle),
+                                Scale(Size sourceSize, Size destinationSize)
     CollisionProfile            Name, CollisionGroup, CollidesWith, CollidesWithAll,
                                 ResolveCollisionGroup(CollisionGroupRegistry),
                                 ResolveCollidesWith(CollisionGroupRegistry)
@@ -2486,26 +2779,114 @@ THE COLLISION MODEL TYPES (namespace ...Physics.Collisions):
   query through several of its images is reported once; use QueryInstances when
   the translated per-image bounds matter (see LAYER WRAPPING).
 
+  Queries of a small area stay fast on a large map: the registry looks up the
+  fixed tiles near the area instead of walking all of them. Results and their
+  order are the same as those of a full walk. Changing collidable tiles (frame of
+  another region, insets, CollisionsEnabled) in every cycle takes that gain away;
+  playing an animation within one region does not. Own static colliders
+  (ICollider with IsStatic true) may move at any time, they are always tested.
+
+  SceneLayer.CollisionResolutionEnabled (default true) = false stops the automatic
+  step for one layer: no push-out, no overlap callbacks. The colliders stay
+  registered for queries. It is independent of Visible (a hidden layer still
+  collides) and is not saved.
+
+FINDING WAYS (Mode A; namespace ...Navigation)
+--------------------------------------------------------------------------------
+Finds the cheapest way over the tiles of a layer and moves a sprite along it.
+
+    var map = new NavigationGrid(layer) { AllowDiagonals = true };
+    layer[4, 2]!.Navigation = new NavigationSettings { Walkable = false };
+    sprite.Movement.NavigateTo(map, new Point(9, 3), speed: 4f)   // cells/second
+                   .OnComplete(() => Arrived());
+    sprite.Movement.PathBlocked += goal => LookForAnotherGoal(goal);
+
+Cells are Points of column and row. The neighbors come from the coordinate system
+of the layer (hexagonal layers have six) and wrap where the layer wraps. new
+NavigationGrid(width, height) and new NavigationGrid(bool[,] walkable) give a plain
+square map without a layer. Use a grid on the engine thread.
+
+WHAT THE SEARCH KNOWS ABOUT A TILE is its NavigationSettings and NOTHING ELSE:
+COLLISION SETTINGS ARE NOT USED. A wall that blocks sprites but is open for the
+search leads units into the wall. Close it in both.
+    NavigationSettings : Walkable, TraversalCost (cost of ENTERING, 1 or more),
+        Terrain (a name for profiles), Entry / Exit (NavigationDirections: the
+        sides through which the cell may be entered / left; moving east LEAVES
+        through E and ENTERS through W)
+Each value may be set at four places, the first one that has it counts: the grid
+(NavigationGrid.SetSettings / SetWalkable / SetTraversalCost / SetTerrain), the
+tile (SceneLayerTile.Navigation), the frame (Frame.Navigation), the tilesheet
+region (TilesheetRegion.Navigation). So one line can make all water tiles of a
+sheet expensive. Without any setting a tile is open and costs 1. Changes are used
+by the next search, no new grid is needed. The settings of tiles are saved with
+the game, those of frames and regions with the tilesheet (.gts too), those of the
+grid not at all: use them for what is there for a moment, such as another unit.
+
+QUESTIONS WITHOUT MOVEMENT
+    NavigationPath p = map.FindPath(from, to, profile);  // Found, Waypoints, TotalCost
+    map.GetReachableTiles(from, budget: 6, profile)      // cell -> cost: a turn's moves
+    map.CreateDistanceField(goal, profile)               // MANY units, one goal:
+        .GetNextStep(cell) / .GetDistance(cell)          //   one lookup per unit
+    map.CreateStepField(goal, profile)                   // the same, counting steps
+    map.CanStep(a, b, profile); map.IsWalkable(cell, profile)
+A distance field is a snapshot: make a new one after the map has changed
+(map.Version counts the changes made through the grid, not those of the tiles).
+A search runs at once on the calling thread. Across a very large map it can take
+longer than one frame: do not start many of them in the same update.
+
+KINDS OF UNITS: a NavigationProfile says what a terrain costs one kind of unit.
+    scene.NavigationProfiles.Define("Boat",
+        new NavigationProfile().Allow("Water", 1).Block("Grass"));
+    sprite.SetNavigationProfile("Boat");       // used by NavigateTo
+A profile cannot open a tile that is not Walkable. AdjustCost (from, to, cost)
+decides about single steps. The profiles are NOT saved, because they may contain
+functions; the sprite's profile NAME is. After loading a game define the profiles
+again, before the first NavigateTo: until then it throws KeyNotFoundException.
+CloneSprite takes the name along without checking that the other scene knows it.
+
+MOVING
+  * NavigateTo looks for another way when the next step has become impossible. A
+    unit between two cells first goes back to the last one. FollowPath(path, speed)
+    walks a way found before and never looks for another.
+  * A shorter way that opens during the movement is not noticed: call NavigateTo
+    again.
+  * WaypointReached fires at each cell, PathCompleted at the goal, PathBlocked when
+    the movement ends before it: there is no way, or something else has moved the
+    sprite (SetPosition, a push out of a collision). OnComplete fires only on
+    arrival. CancelScript or another movement command ends it without one of these.
+  * It is a scripted movement, so Follow comes before it, and a movement under way
+    is not saved: a loaded sprite stands still.
+  * Only for movers in GRID space: sprites, not direct drawings.
+
 DIRECT DRAWINGS AND PARTICLES (Mode A, immediate-mode)
 --------------------------------------------------------------------------------
 Direct drawings bypass the tile grid: construct with the render host and
 either a SceneLayer (world-space, scrolls with the camera) or a View
 (screen-fixed HUD), then chain fluent Set*() calls. They need no scene cell
-and self-register with DirectDrawingManager (dispose to remove).
+and self-register with DirectDrawingManager (dispose to remove). A View drawing
+keeps the bounds it is given, also outside the view or before the first layout;
+only the picture is clipped to the view.
 
     DirectImage(image, host, layerOrView, bounds)   .SetScaleMode(...)
     DirectSvg(svgResource, host, layerOrView, bounds)
     DirectRectangle(color, host, layerOrView, bounds)
         .SetFilled(true).SetCornerRadius(6f).SetBorderColor(...)
         .SetStrokeWidth(6f).SetStrokeAlign(...).SetAlpha(128)
-        .SetBlendMode(SKBlendMode.Screen).PulseFill(a, b, seconds)
+        .SetBlendMode(GfxBlendMode.Screen).PulseFill(a, b, seconds)
         .PulseBorder(a, b, seconds)
         .SetFillPattern(bitmap, scale, ...) / .ClearFillPattern()
         .SetFillImage(bitmap|image, mode, scale, offsetPx, filterQuality)
         .ClearFillImage()
+    DirectLine(color, host, layerOrView, bounds).SetEndpoints(start, end)
+    DirectPolyline(color, host, layerOrView, bounds, points).SetPoints(points)
+    DirectPolygon(color, host, layerOrView, bounds, points).SetPoints(points)
+    DirectEllipse(color, host, layerOrView, bounds)
+    DirectPath(color, host, layerOrView, bounds, svgPathData).SetPathData(data)
+        // all five: .SetColor(...).SetStrokeWidth(px); the last three also
+        // .SetFillColor(colorOrNull) -- see GEOMETRIC SHAPES below
     TextBlock(host, viewOrLayer, bounds)
-        .SetFont(SKTypeface.FromFamilyName("..."), 16f, minSize: 14f)
-        .SetColors(fore, back).SetAlignment(SKTextAlign.Center, VerticalAlign.Center)
+        .SetFont(GfxTypeface.FromFamilyName("..."), 16f, minSize: 14f)
+        .SetColors(fore, back).SetAlignment(GfxTextAlign.Center, VerticalAlign.Center)
         .EnableWrapping().SetMaxLines(6).UseShadow().SetShadow(...)
         .UseOutline().PulseColor(...).StartTypewriter(...)/.StartWordReveal(...)
         .SetPadding(horizontal, vertical).SetSize(new Size(w, h))
@@ -2530,11 +2911,21 @@ non-positive size), invalidate the cached line layout and refresh. SetSize keeps
 the drawing's current location and writes ScreenBounds in View mode,
 WorldBounds otherwise.
 
+SCROLLING A LONG TEXT. The text moves up by VerticalScrollOffsetPx pixels inside
+its bounds; there is no scroll bar and no input, that is the game's part:
+    float end = text.MeasureMaximumVerticalScrollOffsetPx();   // 0 = it fits
+    text.VerticalScrollOffsetPx = Math.Clamp(offset + 40f, 0f, end);
+A value beyond the end shows the end, so float.MaxValue keeps the newest lines of
+a log or of a typewriter text in view. Give SetFont no minSize for this, or the
+text shrinks to fit first. With SetMaxLines only those lines scroll. Once the
+property has been set, also to 0, a text that is too tall starts with its first
+line, whatever the vertical alignment is.
+
 DirectDrawingBase.CancelReveal() stops an in-flight RevealTo animation at its
 current progress and returns the drawing for chaining — the reveal counterpart
 to CancelFade().
 
-Fonts for TextBlock come from SKTypeface or from FontManager (see FONTS AND
+Fonts for TextBlock come from GfxTypeface or from FontManager (see FONTS AND
 SVG). Custom drawables derive from DirectDrawingBase (or
 DirectDrawingMovableBase for a .Movement) and override OnDraw — the GpuRender
 sample's PlasmaBackdrop is the worked example.
@@ -2543,15 +2934,38 @@ The ParticleTest sample is the reference for particles + composites +
 TextBlock; the glowing pulsing text box it animates upward is a
 DirectComposite of a DirectRectangle and a TextBlock moved with
 Movement.MoveBy(new Vector2(0, -500), 10f, EasingFunctions.EaseInOutQuad).
-ZOrder orders direct drawings among themselves per drawing mode.
+For overlapping drawings see THE ORDER IN WHICH THINGS ARE DRAWN in SCENES,
+LAYERS, AND TILES.
+
+GEOMETRIC SHAPES. DirectLine, DirectPolyline, DirectPolygon, DirectEllipse and
+DirectPath draw an outline of one colour and, where they have an interior, an
+optional fill. They need no artwork and are drawn at the resolution of the view:
+
+    var range = new DirectEllipse(Color.Yellow, host, layer, new Rectangle(x, y, 192, 192))
+        .SetStrokeWidth(2f).SetFillColor(Color.FromArgb(48, Color.Yellow));
+    var arrow = new DirectPath(Color.White, host, view, new Rectangle(20, 20, 32, 32),
+        "M 0 5 L 6 5 L 6 0 L 14 8 L 6 16 L 6 11 L 0 11 Z").SetFillColor(Color.White);
+
+  * POINTS ARE FRACTIONS OF THE BOUNDS, from (0, 0) = upper-left to (1, 1) =
+    lower-right corner, NOT pixels; a value outside 0..1 throws
+    ArgumentException. Moving or resizing the bounds moves and resizes the shape.
+  * Every shape stays INSIDE its bounds, the outline included. The outline width
+    is in screen pixels, does not grow with the zoom, and is limited to the
+    smaller side of the bounds: a level line of 4 pixels needs bounds that are at
+    least 4 pixels high. The default is 1 pixel, in the colour given to the
+    constructor; 0 draws no outline.
+  * DirectPath takes the text of the `d` attribute of an SVG path and stretches
+    it to the bounds. Use bounds of the same proportions to keep its shape.
+  * They are DirectDrawingMovableBase drawings: Movement, ZOrder, Visible,
+    Opacity / FadeTo and RevealTo work as for a DirectRectangle.
 
 DIRECTRECTANGLE IMAGE FILLS. A rectangle can be filled with a bitmap or an
-SKImage instead of (or after) a solid colour:
+GfxImage instead of (or after) a solid colour:
 
-    DirectRectangle SetFillImage(SKBitmap bitmap, ImageFillMode mode = Stretch,
-                                 float scale = 1f, SKPoint? offsetPx = null,
+    DirectRectangle SetFillImage(GfxBitmap bitmap, ImageFillMode mode = Stretch,
+                                 float scale = 1f, GfxPoint? offsetPx = null,
                                  ImageFilterQuality filterQuality = Medium)
-    DirectRectangle SetFillImage(SKImage image, ...)     // same parameters
+    DirectRectangle SetFillImage(GfxImage image, ...)     // same parameters
     DirectRectangle ClearFillImage()
 
   * DirectRectangle.ImageFillMode: Stretch (fill, ignore aspect), Fit (whole
@@ -2567,7 +2981,7 @@ SKImage instead of (or after) a solid colour:
   * The image source stays CALLER-OWNED — the rectangle never disposes it.
   * Image fill and pattern fill are mutually exclusive: setting one clears the
     other. SetFillPattern validates its scale the same way.
-  * DirectRectangle and DirectImage now release their cached SKPaint (and the
+  * DirectRectangle and DirectImage now release their cached GfxPaint (and the
     pattern shader) deterministically in Dispose, instead of leaving them to
     the finalizer.
 
@@ -2596,12 +3010,10 @@ space), each with a plain form and a callbacks form:
     rather than using absolute screen coordinates; with matching origins and
     equal sizes (the ordinary case) the output is identical, and a letterboxed
     or scaled destination now renders correctly.
-  * Change Instances on the engine thread only. With GpuRendering the layer
-    paints a copy of the instances taken at the end of its last Update (or
-    InitializeInstances), so an instance added in between shows from the
-    next update on; CpuRendering paints the live list.
+  * Change Instances on the engine thread only: they are painted there, on both
+    tiers.
 
-DRAW LISTS (Mode A, immediate-mode, safe on the GPU tier)
+DRAW LISTS (Mode A, immediate-mode)
 --------------------------------------------------------------------------------
 For games that draw many short-lived things (shots, HUD text, menus, a whole
 screen from game state) without creating a retained object for each: build a
@@ -2625,13 +3037,13 @@ last published copy. Namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawL
                 rotation: 0, alpha: 1);             // asset key + frame name
     world.Image(frame, x, y, 32, 32);               // a tilesheet Frame
     world.Image(skImage, x, y, 32, 32, fit: DrawImageFit.Stretch);
-    world.Circle(x, y, 3, SKColors.White);
+    world.Circle(x, y, 3, GfxColors.White);
     world.Publish();
     hud.Clear();
-    hud.Rectangle(640, 40, 400, 48, 0xC0101830, SKColors.Cyan,
+    hud.Rectangle(640, 40, 400, 48, 0xC0101830, GfxColors.Cyan,
                   strokeWidth: 2, cornerRadius: 8);  // uint ARGB works too
-    hud.Text($"SCORE {score}", 640, 40, "ui-font", 28, SKColors.White,
-             SKTextAlign.Center);                   // FontManager key
+    hud.Text($"SCORE {score}", 640, 40, "ui-font", 28, GfxColors.White,
+             GfxTextAlign.Center);                   // FontManager key
     hud.HitRegion(640, 40, 400, 48, "pause-button");
     hud.Publish();
 
@@ -2639,10 +3051,10 @@ last published copy. Namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawL
     var hit = hud.Published.HitTest(pointerX, pointerY);   // DrawHitRegion?
     if (hit?.Id == "pause-button") { ... }
 
-  * Commands: Image (SKImage, Frame, or asset key + frame name), Rectangle
-    (fill, outline, corner radius; centre + size, or an SKRect), Circle (fill
-    and/or outline), Text (one line; FontManager key or SKTypeface; size,
-    color, SKTextAlign Left/Center/Right at X, Y = the middle of the line).
+  * Commands: Image (GfxImage, Frame, or asset key + frame name), Rectangle
+    (fill, outline, corner radius; centre + size, or an GfxRect), Circle (fill
+    and/or outline), Text (one line; FontManager key or GfxTypeface; size,
+    color, GfxTextAlign Left/Center/Right at X, Y = the middle of the line).
     Every command takes alpha (0..1) and, except circles, a clockwise rotation
     in degrees about its point. Images fit their box keeping their aspect
     (DrawImageFit.Contain, the default) or stretch to it. Commands are drawn
@@ -2661,8 +3073,8 @@ last published copy. Namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawL
     LoadTilesheet; the frame name is a region, its first tile is the picture;
     no frame name = the default region, a whole loose picture), a typeface
     key through FontManager.Instance.Get (an unknown key throws
-    KeyNotFoundException). The published commands carry the SKImage and
-    SKTypeface themselves.
+    KeyNotFoundException). The published commands carry the GfxImage and
+    GfxTypeface themselves.
   * DrawImageLibrary remembers every lookup. A key or frame it cannot find
     draws nothing, is listed in Missing ("key" or "key / frame") and is
     logged ONCE as a warning with the closest real names; it never throws
@@ -2675,21 +3087,21 @@ last published copy. Namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawL
     together in one record of its own passes two selectors). Update (engine
     thread) takes the latest snapshot as Current and marks the drawing dirty
     when it changed, so the CPU tier's dirty-rectangle path repaints it while
-    the game keeps publishing and leaves it alone when it stops. The CPU tier
-    paints Current; the GPU tier paints the latest published snapshot on the
-    UI thread. FilterQuality defaults to ImageFilterQuality.Low (linear, no
+    the game keeps publishing and leaves it alone when it stops. Both tiers
+    paint Current. FilterQuality defaults to ImageFilterQuality.Low (linear, no
     mipmaps). It is an ordinary direct drawing: ZOrder, Visible, Opacity,
     FadeTo, Dispose.
   * Keep every picture, tilesheet and font a published list uses alive while
     it is published (they stay caller-owned; nothing here disposes them).
-  * Two lists are published one after the other, so on the GPU tier a frame
-    can pair one list's frame N with the other's frame N+1. When that matters,
-    publish both in one object and use the Func source form.
+  * Two lists are published one after the other. When they are built on another
+    thread than the engine's, a frame can pair one list's frame N with the
+    other's frame N+1; when that matters, publish both in one object and use the
+    Func source form.
   * Unit tests that build draw lists (a game's painter tests) need the native
-    Skia library, because image and text commands carry real SKImage and
-    SKTypeface objects: on Linux a test project references
-    SkiaSharp.NativeAssets.Linux, since only an application head brings the
-    native library with it.
+    Skia library, because image and text commands carry real GfxImage and
+    GfxTypeface objects: a test project references the
+    CodeBrix.GraphicsCore.Native.<platform> package of its machine, since only an
+    application head brings the native library with it.
 
 LIGHTING (Mode A)
 --------------------------------------------------------------------------------
@@ -2702,16 +3114,16 @@ and GpuRendering.
                       SceneLayer sceneLayer, PointF centerWorldPx,
                       float radiusWorldPx, string? nickname = null)
         CenterWorldPx, RadiusWorldPx, LightColor, Intensity, EffectiveIntensity,
-        BlendMode (SKBlendMode, Screen for a torch), HotspotRadiusRatio,
+        BlendMode (GfxBlendMode, Screen for a torch), HotspotRadiusRatio,
         MidpointRadiusRatio, MidpointIntensityRatio, IsAntialias,
-        FlickerEnabled, FlickerAmount, FlickerRefreshHz, event Changed;
+        FlickerEnabled, FlickerAmount, FlickerRefreshHz, Blockers, event Changed;
         fluent MoveTo(centerWorldPx) / SetRadius(r) / SetIntensity(i)
 
     DirectLightLayer(RenderSurfaceHostBase host, SceneLayer sceneLayer)
         the logical owner of a group of lights on ONE layer:
         AddTorchLight(PointF centerWorldPx, float radiusWorldPx,
                       Color? color = null, string? nickname = null),
-        Remove(light), Clear(), Lights, DefaultZOrder (10,000),
+        Remove(light), Clear(), Lights, DefaultZOrder (10,000), Blockers,
         events LightAdded / LightRemoving; IDisposable
 
     DirectDarknessOverlay(host, View view, SceneLayer projectionLayer,
@@ -2756,6 +3168,81 @@ A torchlit room, end to end:
     overlays to 20,000, so darkness composites over the lights.
   * Flicker is pause-safe: a flickering torch does not jump phase across
     Engine.Pause() / Resume().
+
+WALLS THAT BLOCK LIGHT. Without more, a light shines through everything. Say
+which places block light, and glow and cleared darkness both end at the walls:
+
+    DirectLightBlockers(SceneLayer sceneLayer,
+                        Func<SceneLayerTile, bool>? tileRule = null)
+        TileRule, RefreshTiles()
+        RectangleBlocker AddRectangle(RectangleF worldBounds)
+            WorldBounds, Enabled
+        RemoveRectangle(blocker), Rectangles
+        float? FaceDepthPx      how far light goes into a wall; null = one tile
+        float SourceSizePx      radius of the flame in world pixels: how soft the
+                                edges of shadows are; 4 by default, 0 = sharp
+
+    lights.Blockers = new DirectLightBlockers(actorLayer,
+        tile => isWall[tile.GridCoordinatesAbs.X, tile.GridCoordinatesAbs.Y]);
+
+    // a door that opens and a wall that falls
+    var door = lights.Blockers.AddRectangle(new RectangleF(448, 352, 32, 128));
+    door.Enabled = false;
+    isWall[14, 9] = false;
+    lights.Blockers.RefreshTiles();
+
+  * Where to set it: DirectLightLayer.Blockers for all its present and future
+    lights, DirectRadialLight.Blockers for one light, RevealSource.Blockers for
+    a reveal source that tracks no light (what a player sees). A tracked reveal
+    source follows its light; do not set it there.
+  * The tile rule is asked once per tile when it is set, and its answers are
+    kept. When the game changes what the rule looks at, call RefreshTiles();
+    without it the light does not change. Rectangles need no such call.
+  * WALL FACES ARE LIT: light goes into a wall, straight in from the lit face,
+    by one tile or FaceDepthPx, never deeper than the blocker itself and never
+    out on the other side. Only the stretch of a face that the light sees is
+    lit. A pillar of one tile is lit all over; the shadow begins behind it. The
+    corner tile of a room is lit when both walls that meet there are. Walls that
+    touch only at a corner let nothing through.
+  * A LIGHT INSIDE A WALL (a sconce on a wall tile) lights its own tile and
+    shines out of every side of it that has no other blocker beside it. In a
+    wall between two rooms that is both rooms. To light one room, put the center
+    of the light just in front of the wall, a pixel outside of its tile. A light
+    with blockers on all sides lights only its own tile.
+  * The walls may be on another layer than the lights when both layers have the
+    same Parallax; otherwise setting Blockers throws an ArgumentException, and
+    when a Parallax is changed later the light ignores the blockers. Origin,
+    tile size, tiles that are not square, zoom and wrapping are all respected.
+  * TILES BLOCK LIGHT ONLY ON ORTHOGONAL LAYERS. On isometric, hexagonal and
+    oblique layers a tile rule throws a NotSupportedException; use AddRectangle
+    there (world pixels, always parallel to the axes).
+  * SOFT EDGES: a flame is not a point, so the edge of a shadow is narrow at the
+    corner that throws it and becomes wider with the distance from it. The
+    larger the light and the nearer it is to the corner, the wider. SourceSizePx
+    is the radius of the light itself, not how far it shines:
+        lights.Blockers.SourceSizePx = 6;       // all lights with these blockers
+        lantern.SourceSizePx = 2;               // one light; null = as its blockers
+        source.SourceSizePx = 0;                // a RevealSource that tracks none
+    A tracked reveal source takes over the size of its light, so glow and
+    darkness have the same edge. 2 to 4 suits a torch in tiles of 32 pixels; a
+    pillar thinner than the light is wide throws a shadow that fades away behind
+    it. Nothing comes through a wall at any size: a light that touches a wall is
+    moved off it for its shadows, and in a gap narrower than the light it
+    counts as smaller. 0 gives sharp, antialiased edges.
+  * There is no reflected light, and there are no blockers of other shapes.
+    Sprites block no light by themselves: give a rectangle their bounds.
+  * COST: the lit area of a light is computed when the light is drawn after it
+    was moved, or after a blocker near it has changed; with soft edges it takes
+    a fraction of a millisecond, growing with the reach of the light and the
+    number of wall edges in it, with sharp ones some microseconds. A light and
+    the reveal sources that track it share one computation. Lights that stand
+    still are not computed again, not even when they flicker, but each keeps an
+    image of its shadows. So many lights that MOVE at the same time are what
+    costs: give those a SourceSizePx of 0 when it matters, first of all with
+    CpuRendering. A light with no blocker in reach is drawn exactly as one
+    without Blockers.
+  * Blockers are not part of the engine state, like the lights themselves: make
+    both again after loading a saved game, on the loaded layers.
 
 DISPLAY EFFECTS (Mode A)
 --------------------------------------------------------------------------------
@@ -2920,7 +3407,8 @@ WHAT ROUND-TRIPS: the full populated object graph — scenes with their layers
 (tile grids, per-tile frames/visibility/flags, wrap flags, origin, parallax,
 z-order, tile size, collision groups), sprites (position, layer reference,
 frame, alignment/nudge/render-size, collision flag), animation cycles
-(sequences, throttle, chained/self NextCycle references), audio specs
+(sequences, throttle, chained/self NextCycle references), the state and inputs
+of sprites with a state machine, audio specs
 (source, volume/pan/looping), asset-pack references, and tilesheets
 (re-registered by definition). SHARED REFERENCES are preserved as identities:
 a sprite's layer reference and the scene's layer entry deserialize to the SAME
@@ -2932,9 +3420,14 @@ and scene<->layer event wiring are rebuilt during the load's merge step.
 NOT persisted (by design): State.ValueBag and the per-tile/per-scene ValueBags
 (open-ended object data), in-flight movement scripts/jiggle/pulse state
 (sprites load at rest), animation playback position, and audio playback
-position. Live wiring (devices, streams, Skia objects) is never serialized —
-audio specs re-load from their persisted source (loose file path or asset-pack
-entry) and re-apply volume/pan/looping.
+position. A sprite with a state machine plays the animation of its state from the
+beginning, or keeps its frame when that one had ended. The state machines
+themselves are not saved: the save names their key, so make and register them
+(AnimationStateMachine.Register) before loading. A sprite whose key is not
+registered loads without one, and a warning is logged. Live wiring (devices,
+streams, Skia objects) is never serialized — audio specs re-load from their
+persisted source (loose file path or asset-pack entry) and re-apply
+volume/pan/looping.
 
 MECHANICS AND RULES:
   * Save writes a versioned envelope { "schema": 1, "state": {...} };
@@ -2960,6 +3453,10 @@ MECHANICS AND RULES:
     Scenes, Sprites, Audio, All); Tilesheets/Audio automatically pull in
     AssetsFiles they depend on. separateGtsFiles:true writes tilesheets as
     sidecar .gts files next to the save.
+  * SaveToFile writes a second file in the same folder and puts it in the place
+    of the old save when it is complete. A save that fails or is interrupted
+    leaves the old one as it was. The same holds for AssetsFile.Save(), .gts
+    files and EngineConfigurationFile.Save(). The folder must allow new files.
   * A save file mounts automatically at engine init via
     Configuration.StateFiles (List<StateFileMount>): File, IsCompressed,
     OverwriteExisting, EngineStateParts.
@@ -3004,7 +3501,7 @@ immediately.
     pack.Add(AssetTypes.Font, "/path/SomeFont.ttf");
     pack.Save();                                    // rewrites the zip
 
-  * AssetTypes: Image, Audio, Video, Cursor, Font, Misc, Svg,
+  * AssetTypes: Image, Audio, Video, Font, Misc (any other file), Svg,
     TilesheetDefinition, and the reserved definition types SceneDefinition,
     AnimationDefinition, AudioDefinition, SpriteDefinition. The engine does
     not read the reserved types: such entries load and are reachable by type
@@ -3074,7 +3571,7 @@ in the engine.
     TiledMapImportOptions?), LoadModel(key, ModelMaterializeOptions?) and
     LoadModelAnimation(key, animationName, framesPerSecond) to the owning
     provider, and returns the engine's own types (Tilesheet, AudioResource,
-    SKTypeface, TiledMapImport with TiledObjectGroup / TiledObject /
+    GfxTypeface, TiledMapImport with TiledObjectGroup / TiledObject /
     TiledTileInfo, GameModel, GameModelAnimationClip). An asset whose kind the
     engine cannot represent, or whose provider does not implement the matching
     capability, raises UnsupportedGameAssetException ("This type of asset is not
@@ -3165,9 +3662,9 @@ Engine.Instance.Configuration (loaded by Initialize; default file
                                          RENDER RESOLUTION AND PRESENTATION
     RenderScalingFilter = Linear      -- presentation filtering: Linear or
                                          NearestNeighbor (pixel art)
-    VSync = true                      -- GPU (GpuRendering) backbuffers only
-    MsaaSampleCount = 1               -- GPU only; applies the next time the GPU
-                                         render target is allocated
+    VSync = true                      -- a request to a GPU adapter that presents
+                                         its own surface; no effect with
+                                         GameSurfaceCanvas
     SamplingTimeForCPS = 1.5          -- seconds between CPSCalculated events
     StartInitializationWaitTimeout = 30
                                       -- seconds Start() waits for an
@@ -3189,6 +3686,10 @@ Engine.Instance.Configuration (loaded by Initialize; default file
                                          0 = every poll. Distinct from
                                          TimeBetweenGamepadEvents, which throttles
                                          how often a HELD button re-raises its event
+    AllowGamepadInputWithoutFocus = false
+                                      -- true = gamepads keep working while no
+                                         window of the game has the keyboard
+                                         focus. Takes effect at once. See GAMEPADS
     LoggingMode = Asynchronous        -- Synchronous = ordered but slower
     LoggingQueueCapacity = 8192       -- async overflow drops
     FlushAsyncLogsOnShutdown = true
@@ -3222,6 +3723,7 @@ defaults. The shipped file looks like this:
         "SamplingTimeForCPS": 1.5,
         "TimeBetweenKeyboardEvents": 0.03,
         "TimeBetweenGamepadEvents": 0.03,
+        "AllowGamepadInputWithoutFocus": false,
         "TimeBetweenMouseEvents": 0.03,
         "StartInitializationWaitTimeout": 30,
         "TimerDrivenSimulationRate": 120,
@@ -3232,6 +3734,9 @@ defaults. The shipped file looks like this:
   * RenderScalingFilter is bound BY NAME ("Linear" / "NearestNeighbor"). A
     hand-edited file carrying an unknown name binds as Linear rather than
     throwing.
+
+  * A key the engine does not know is ignored, so files written for earlier
+    versions still load.
 
   * AUTO-SAVE WORKS. With autoSave true (Engine.Initialize(..., autoSaveConfig:
     true), or AutoSave on the file object) the configuration — including
@@ -3264,12 +3769,12 @@ subscribing to events —
     void OnPreFrameRender(Engine engine, double deltaSeconds)
     void OnPostFrameRender(Engine engine, double deltaSeconds)
     void OnPostCycle(Engine engine, double deltaSeconds)
-    void OnPostRenderCanvas(Engine engine, RenderSurfaceHostBase host, SKCanvas canvas)
+    void OnPostRenderCanvas(Engine engine, RenderSurfaceHostBase host, GfxCanvas canvas)
                                                   // default no-op overlay hook
     void OnShutdown(Engine engine)
     EnginePluginRegistry.Register(IEnginePlugin) / Unregister(IEnginePlugin) / All
-The same thread rules as the matching events apply (engine thread; the canvas
-hook follows the surface's render thread, UI thread under GpuRendering).
+The same thread rules as the matching events apply: engine thread, the canvas hook
+included.
 THE HOOK PARAMETER IS NAMED deltaSeconds (it was deltaMs, and the value was
 always seconds). Source-compatible unless a plugin used the named argument.
 
@@ -3319,21 +3824,21 @@ EngineState (State.ValueBag), Scene, SceneLayer and every Tile/Sprite
 Value bags are NOT part of the save file (see SAVE / LOAD) — persist their
 contents yourself if they matter.
 
-FONTS: FontManager.Instance (namespace ...Rendering.Text) is a keyed SKTypeface
+FONTS: FontManager.Instance (namespace ...Rendering.Text) is a keyed GfxTypeface
 cache for TextBlock fonts:
-    SKTypeface LoadFromFile(string key, string filePath)
-    SKTypeface LoadFromStream(string key, Stream stream)
-    SKTypeface LoadFromBytes(string key, byte[] fontData)
-    SKTypeface LoadFromResource(string key, Assembly assembly, string resourceName)
-    SKTypeface LoadFromResource(string key, string resourceName)
-    SKTypeface Get(string key);  bool TryGet(string key, out SKTypeface? typeface)
-    SKTypeface GetOrDefault(string key);  bool Contains(key);  bool Remove(key)
+    GfxTypeface LoadFromFile(string key, string filePath)
+    GfxTypeface LoadFromStream(string key, Stream stream)
+    GfxTypeface LoadFromBytes(string key, byte[] fontData)
+    GfxTypeface LoadFromResource(string key, Assembly assembly, string resourceName)
+    GfxTypeface LoadFromResource(string key, string resourceName)
+    GfxTypeface Get(string key);  bool TryGet(string key, out GfxTypeface? typeface)
+    GfxTypeface GetOrDefault(string key);  bool Contains(key);  bool Remove(key)
     void Clear();  IReadOnlyCollection<string> Keys
     string GetFamilyName(string key)
     bool TryGetFamilyName(string key, out string? familyName)
     IReadOnlyList<string> GetKeysByFamilyName(string familyName)
-    bool TryGetByFamilyName(string familyName, out SKTypeface? typeface)
-FONT NAMES ARE PLATFORM-SPECIFIC IN SKIA — USE GetFamilyName. SKTypeface.FamilyName
+    bool TryGetByFamilyName(string familyName, out GfxTypeface? typeface)
+FONT NAMES ARE PLATFORM-SPECIFIC IN SKIA — USE GetFamilyName. GfxTypeface.FamilyName
 is whatever the OS font back end reports, and it differs for the SAME font
 file: DirectWrite (Windows) moves style words out of the name, so a font whose
 file declares "Kenney Future Narrow" reads "Kenney Future" on Windows and
@@ -3341,7 +3846,7 @@ file declares "Kenney Future Narrow" reads "Kenney Future" on Windows and
 name from the file's own OpenType name table — the typographic family (name ID
 16) when present, else the family (name ID 1) — so GetFamilyName(key) is the
 same on Windows, Linux and macOS. Identify fonts by key or by that name; never
-branch on SKTypeface.FamilyName. Family-name matching ignores case; when
+branch on GfxTypeface.FamilyName. Family-name matching ignores case; when
 several keys share a family (two weights of one typographic family, say),
 TryGetByFamilyName returns the first key in GetKeysByFamilyName order, so use
 keys to pick a specific face.
@@ -3355,8 +3860,8 @@ vector art that DirectSvg draws:
     Dictionary<string, SvgResource> GetAll();  void Unload(string key);  void Clear()
     SvgResource: static Load(string path); static Load(Stream stream);
                  IntrinsicSize (SizeF);
-                 SKBitmap Rasterize(int width, int height);
-                 SKBitmap Rasterize(float scale = 1.0f); Dispose()
+                 GfxBitmap Rasterize(int width, int height);
+                 GfxBitmap Rasterize(float scale = 1.0f); Dispose()
 The stream/bytes loaders exist so a font or an SVG can come straight out of an
 archive entry, with the same replace-by-key semantics as the file loaders; a
 non-seekable stream is fine.
@@ -3493,9 +3998,10 @@ MyGame.Core/MyGame.Core.csproj  (the shared library — engine reference lives h
       </ItemGroup>
     </Project>
 
-MyGame.LinuxX11/MyGame.LinuxX11.csproj  (one head; swap the single head
-package for CodeBrix.Platform.Runtime.Skia.Win32.ApacheLicenseForever or
-CodeBrix.Platform.Runtime.Skia.MacOS.ApacheLicenseForever for the others)
+MyGame.Linux/MyGame.Linux.csproj  (one head; swap the single head package for
+CodeBrix.Platform.Runtime.Windows.ApacheLicenseForever or
+CodeBrix.Platform.Runtime.MacOS.ApacheLicenseForever for the others, and give a
+project called MyGame.Windows the <RootNamespace> MyGame.WindowsHead)
 
     <Project Sdk="Microsoft.NET.Sdk">
       <PropertyGroup>
@@ -3511,11 +4017,11 @@ CodeBrix.Platform.Runtime.Skia.MacOS.ApacheLicenseForever for the others)
         <ProjectReference Include="..\MyGame.Core\MyGame.Core.csproj" />
       </ItemGroup>
       <ItemGroup>
-        <PackageReference Include="CodeBrix.Platform.Runtime.Skia.X11.ApacheLicenseForever" />
+        <PackageReference Include="CodeBrix.Platform.Runtime.Linux.ApacheLicenseForever" />
       </ItemGroup>
     </Project>
 
-MyGame.LinuxX11/Program.cs
+MyGame.Linux/Program.cs
 
     using CodeBrix.Platform.UI.Hosting;
     using System;
@@ -3529,7 +4035,7 @@ MyGame.LinuxX11/Program.cs
         {
             var host = CodeBrixPlatformHostBuilder.Create()
                 .App(() => new App())
-                .UseLinuxX11()          // .UseWindowsWin32() / .UseMacOS() on the other heads
+                .UseLinux()             // .UseWindows() / .UseMacOS() on the other heads
                 .Build();
             host.Run();
         }
@@ -3599,7 +4105,7 @@ MyGame.UI/Views/MainPage.xaml  (the canvas is the whole page)
 MyGame.UI/Views/MainPage.xaml.cs — the page code-behind from COMPLETE
 EXAMPLES (FirstStarted -> new host -> Initialize; Unloaded -> Dispose).
 
-Run it with `dotnet run --project MyGame.LinuxX11`. The page hosts the
+Run it with `dotnet run --project MyGame.Linux`. The page hosts the
 canvas; the canvas raises FirstStarted once it has a size; the host builds
 the scene and starts the engine.
 
@@ -3643,9 +4149,10 @@ RENDERING
   [] A wrapped (periodic) layer composes the full view on the CPU tier and
      scans canonical content to pick its images — keep wrapped layers and
      zoomed-out views within reason.
-  [] GpuRendering pays off for blending, scaling/rotation and SkSL shader
-     scenes; a plain tile blit may not benefit and still re-renders the full
-     surface every frame (no dirty rectangles on GPU).
+  [] GpuRendering pays off for blending, scaling/rotation, SkSL shader scenes
+     and views with many tiles. It re-renders the full surface every frame (no
+     dirty rectangles on GPU), so a still picture of few tiles is cheaper on
+     the CPU.
   [] Batch SceneLayer property changes — nearly every setter forces a full
      scene refresh; use SetTileSize(w, h) rather than TileWidth + TileHeight.
   [] Enable tile.EnableAnimator only on tiles that animate (one Animator each).
@@ -3664,11 +4171,9 @@ THREADS
      the first await inside the posted action you are no longer on it.
   [] MusicManager Ended/playlist events arrive on a background or audio
      thread — marshal before touching game state.
-  [] GpuRendering renders on the UI thread with no scene lock: retained
-     sprites can show a mixed frame there. ImageInstanceLayer and
-     ParticleSurface paint the copy their last Update published; a custom
-     drawing's OnDraw must not iterate lists the engine thread changes. A
-     published DrawList is safe on both tiers.
+  [] Drawing code (OnDraw, RenderBackbufferPostScene, OnPostRenderCanvas) runs on
+     the engine thread on both tiers. Under GpuRendering its canvas only records:
+     no pixels to read, no GPU-only images, nothing to keep after the call.
   [] Build a DrawList on one thread; read only DrawList.Published elsewhere.
 
 PAUSE CORRECTNESS
@@ -3713,12 +4218,12 @@ API TRAPS
      and a DURATION with one. Pass EasingKind/Func explicitly for a tween.
   [] OnBeginning(...) throws if no scripted move is active (a move that
      snapped instantly). OnComplete is safe.
+  [] The nickname of a direct drawing belongs to one drawing at a time, over all
+     scenes and hosts: constructing a second one with the same nickname disposes
+     the first. Leave it out when you do not look the drawing up.
   [] Configuration.TimeBetween*Events are SECONDS (0.03), whatever older doc
      comments say — and the mouse one is now enforced. Set
-     TimeBetweenMouseEvents = 0 for a mouse event every cycle, and make
-     SYNTHETIC clicks in UI automation hold the button ~300 ms or more; a
-     ~12 ms press-and-release (xdotool's default) falls inside one 30 ms
-     throttle window and is dropped.
+     TimeBetweenMouseEvents = 0 for a mouse event every cycle.
   [] Start/StopMonitoring* registrations apply at the NEXT poll, not
      instantly; keys must be registered before KeyDown fires for them.
   [] Desktop mouse does NOT arrive as touch contact 0 any more. Pass
@@ -3726,6 +4231,8 @@ API TRAPS
      a game that reads only the touch stream.
   [] CollisionAdjust INSETS on every edge: positive shrinks the box on that
      edge, negative grows it. Positive Bottom/Right no longer push outward.
+     They are pixels of the picture: a sprite drawn at twice the size of its
+     frame has insets twice as large. Never work the drawn size in yourself.
   [] One render-surface host per Scene — Bind throws if the scene is already
      bound elsewhere. Use several Views on the one host instead.
   [] A WINDOW RESIZE NO LONGER RESIZES THE BACKBUFFER. The resolution is
@@ -3770,6 +4277,8 @@ API TRAPS
      the layer's tile size.
   [] Cycle keys are global; constructing a Cycle with an existing key
      replaces it, and StartAnimation(key) fetches a CLONE.
+  [] StartAnimation() called on every update shows the first frame for ever.
+     Call it when the animation changes.
   [] Save/load: compress flags must agree; load tilesheets with the scenes
      that use them; keep EngineSaveContractResolver if you replace
      SerializerOptions; ValueBags and subclasses do not round-trip.
@@ -3796,19 +4305,57 @@ API TRAPS
   [] Never call IGamepadManager.Update() yourself — the engine refreshes
      gamepad state in both modes.
 
+MOVING FROM THE SKIASHARP-BASED VERSIONS
+========================================
+A game written for a version of this package that drew with SkiaSharp needs these
+changes. Behaviour that is not listed is the same.
+
+  * TYPES: every SK* type is now the Gfx* type of the same name, in the namespace
+    CodeBrix.GraphicsCore.Skia: SKCanvas -> GfxCanvas, SKPaint -> GfxPaint,
+    SKImage -> GfxImage, SKRect -> GfxRect, SKColor -> GfxColor, SKTypeface ->
+    GfxTypeface. Replace "using SkiaSharp;" by "using CodeBrix.GraphicsCore.Skia;".
+  * EXTENSIONS: the namespace CodeBrix.Platform.GameEngine.SkiaSharp is now
+    CodeBrix.Platform.GameEngine.Skia; ToSKColor() is ToGfxColor(), ToSKRect() is
+    ToGfxRect(), and so on.
+  * PACKAGES: remove every SkiaSharp package and SkiaSharp.NativeAssets.* package,
+    also from the test projects (see INSTALLATION for what a headless project
+    references instead).
+  * HEADS: one head package per operating system, with .UseLinux() for
+    .UseLinuxX11() and .UseWindows() for .UseWindowsWin32() (see MINIMUM
+    VIABLE PROJECT). UseDirectSkiaCanvasMode() is gone; remove the call. Drawing on the window directly is what the canvas always does now.
+  * GPU TIER: EngineConfiguration.MsaaSampleCount is gone; remove it from code. In
+    a configuration file it is ignored. IsGlThreadRendered, GlRenderAndSnapshot,
+    GlRenderToCanvas, GlDrawCurrentFrameToCanvas and GlSnapshotCurrentFrame have
+    "Gpu" in place of "Gl" in their names, and GpuBackbuffer takes a GfxGpuContext.
+    GpuFps is now at most the refresh rate of the display, because a frame is
+    drawn when the window is painted. GpuRenderToCanvas and GpuRenderAndSnapshot
+    draw the newest recorded frame and no longer have a renderWhilePaused
+    parameter. GpuBackbuffer.Initialize is gone; EnsureInitialized(context) is
+    all an adapter calls.
+  * DRAWING CODE ON THE GPU TIER now runs on the engine thread, as it always did
+    on the CPU tier: RenderBackbufferBegin / PostScene / End, OnPostRenderCanvas
+    and OnDraw. Code in them that touched XAML elements must use
+    UiDispatcher.Post; locks and copies that were there because the UI thread drew
+    are not needed any more. An exception in them is now handled like any other in
+    the engine cycle. The canvas records (see WHERE A FRAME IS DRAWN).
+  * GAMEPADS: part of this package now; see the end of GAMEPADS.
+
 WHAT THIS PACKAGE DOES NOT DO
 =============================
-  * No gamepad BACKEND. It defines IGamepadManager<T>/IGamepadAdapter and the
-    GamepadEventPoller; the SDL2 implementation is the separate
-    CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever package.
+  * No rumble, LEDs, gyro, touchpad or battery level of a gamepad, and no raw
+    joysticks: a device SDL does not know as a gamepad is not reported.
   * No 3D rendering. GpuRendering rasterises the same 2D/2.5D scene on the
-    GPU and reads it back; it is not a 3D pipeline.
+    GPU; it is not a 3D pipeline.
     A 3D MODEL ASSET STILL HAS TWO ROUTES, both through an asset provider
     (see ASSET PROVIDERS): LoadModel / LoadModelAnimation hand the model to the
     game as data for a renderer of its own, and LoadTilesheet with
     TilesheetMaterializeOptions.ModelRender asks the provider to pre-render the
     model into ordinary sprite frames the 2D engine draws.
-  * Mode B (presenter mode) is CPU-only — no GPU presentation path.
+    A 3D PICTURE BESIDE THE ENGINE is possible without a render surface: the
+    engine runs clock, input, sound and pause, and another renderer draws. See
+    samples/Campfire.Brix in WORKING EXAMPLES.
+  * Mode B (presenter mode) shows pixels the game computed on the CPU; it has no
+    way to draw a frame on the GPU.
   * The engine singleton is not restartable after Engine.Dispose(): one game
     host per process lifetime. Stop() (not Dispose) is the restartable halt.
   * It does not un-pause itself: engine input pollers are parked while paused,
@@ -3825,21 +4372,17 @@ WHAT THIS PACKAGE DOES NOT DO
     MusicTimeline; a MIDI file supplies its own.
   * .opus is not built in (license separation); register
     CodeBrix.Audio.Opus.BsdLicenseForever yourself.
-  * It ships no SkiaSharp Linux native assets of its own — the CodeBrix.Platform
-    head application provides them; a headless Linux consumer adds
-    SkiaSharp.NativeAssets.Linux.
-  * No Windows OpenGL driver: GpuRendering on a machine without an ICD falls
-    back to CPU rendering and logs a warning.
-  * No lock between the engine thread and the GPU tier's UI-thread render:
-    retained sprites and custom drawings are not frame-consistent there (see
-    RETAINED OBJECTS AND THE GPU TIER). Draw lists, ImageInstanceLayer and
-    ParticleSurface are.
+  * It brings no native graphics library of its own — the CodeBrix.Platform head
+    package does; a headless consumer references a
+    CodeBrix.GraphicsCore.Native.<platform> package.
+  * No lock around the scene: a game that changes it from another thread than the
+    engine's races with the drawing, on both tiers.
 
 WORKING EXAMPLES ON GITHUB
 ==========================
 Repository root: https://github.com/ellisnet/CodeBrix.Platform.GameEngine
 
-SAMPLES — ten complete games/demos, each with LinuxX11, Win32Skia and MacOS
+SAMPLES — complete games/demos, each with Linux, Windows and MacOS
 heads plus a shared .UI project and a .Game library; each is the reference
 consumer for the subsystems it exercises. None of them is in the repository
 .slnx: each sample carries its OWN .slnx and is built and run on its own.
@@ -3853,7 +4396,9 @@ consumer for the subsystems it exercises. None of them is in the repository
       starts the music and the opening screen; a CodeBrix.Platform XAML
       ContentDialog (New Game: 2-4 players, names/colours, human or computer,
       board 3x3 to 12x12) driving the engine from the UI thread through
-      Engine.EngineDispatcher.Post; option persistence (music, sound effects,
+      Engine.EngineDispatcher.Post; a second one with the rules (How to Play);
+      a pause while a dialog is open that resumes only what it paused itself
+      (src/libs/Spot.Brix.Game/GameDialogGate.cs); option persistence (music, sound effects,
       jiggle, clouds, GPU) in the "spot" section of a gameengine.json pinned to
       AppContext.BaseDirectory; and EngineState.SaveToFile("savegame.json") when
       a game ends.
@@ -3879,13 +4424,36 @@ consumer for the subsystems it exercises. None of them is in the repository
       lasers, MovementController.WrapX/WrapY for a wrap-around world, two
       parallax star layers, ParticleSurface explosion bursts, AI raiders, a
       per-ship HealthBar, a SplashOverlay title card, explicit Actor/Projectile
-      collision profiles with CollisionAdjust insets, TargetFPS 0 / VSync off /
-      MSAA 4 set from Engine.InitializationComplete, and a view-space HUD fed by
+      collision profiles with CollisionAdjust insets, TargetFPS 0 / VSync off
+      set from Engine.InitializationComplete, and a view-space HUD fed by
       CPSCalculated (GpuFps ?? NetCPS). SPACEDUEL_USE_CPU=1 runs the identical
       game on CpuRendering. All of its art is generated in code.
+  https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/Campfire.Brix
+      Direct Engine without a canvas, a 3D picture beside it: Engine.FixedUpdate
+      runs plain rule classes, an InputActionMap reads controller and keyboard,
+      TryPlaySfx plays with volume and pan
+      (src/Campfire.Brix.Core/Hosting/CampfireSession.cs). Each step publishes a
+      snapshot that never changes; a GraphicsSceneRenderer on a WebGpuRenderView
+      (package CodeBrix.Platform.Graphics.ApacheLicenseForever, not a dependency
+      of the engine) draws between the last two.
+  https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/StarSiege.Brix
+      Mode A via CodeBrixGameHost on the GPU tier: game rules at a fixed rate
+      in OnFixedUpdate (FixedUpdateRate, MaxFixedUpdateSteps) with the HUD in
+      OnAfterFixedUpdates (src/libs/StarSiege.Brix.Game/StarSiegeGameHost.cs),
+      a boss moved as one CompositeSprite, ParticleSurface emitters and
+      bursts, SetRenderResolution, and rules in plain classes with unit tests.
+  https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/Torchlight.Brix
+      Mode A via CodeBrixGameHost on the GPU tier: a DirectLightLayer with
+      DirectLightBlockers (walls from one tile rule, a torch on a wall), both
+      darkness overlays tracking it, a following camera with zoom, and a HUD
+      above the darkness
+      (src/libs/Torchlight.Brix.Game/TorchlightGameHost.cs).
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/Slider
-      Mode A, direct Engine: sprites built on the engine thread via
-      EngineDispatcher.Post, engine mouse events, rebuild-while-running.
+      Mode A, direct Engine: a sliding picture puzzle whose rules are plain
+      classes with unit tests, and whose sprites only show them. Changes posted
+      with EngineDispatcher.Post, answers through UiDispatcher, slow work on a
+      worker thread, engine mouse and keyboard events, rebuild-while-running
+      (src/libs/Slider.Game/SliderGame.cs).
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/CoordinateTest
       Mode A, direct Engine: coordinate systems (orthogonal, isometric, hex),
       cameras/views, and a horizontally wrapped scene layer — pan left and the
@@ -3936,7 +4504,7 @@ consumer for the subsystems it exercises. None of them is in the repository
       shape a game's own asset loading wants.
 
 TESTS — headless unit tests that double as usage references, in an engine core
-suite, a gamepad suite and a host suite:
+suite and a host suite:
 
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/tests/CodeBrix.Platform.GameEngine.Tests
       EngineStateRoundTripTests.cs / EngineStateSaveTests.cs — populated-graph
@@ -3948,6 +4516,10 @@ suite, a gamepad suite and a host suite:
           of sprites a merge skips or replaces
       AnimatorTests.cs — throttles of zero or below, and a cycle that ends
           with no next cycle
+      AnimationStateMachineTests.cs — state machines of sprites: transitions,
+          conditions, priorities, events, wrong descriptions, clones and saves
+      SpriteTemplateTests.cs — sprites made from a template, and templates that
+          cannot be used
       SpriteRotationRoundTripTests.cs, CollisionProfileRoundTripTests.cs — the
           rotation and collision-profile/type members through save and load
       EnginePauseTests.cs — park/resume semantics, no-burst time shifting,
@@ -3987,7 +4559,18 @@ suite, a gamepad suite and a host suite:
       DirectRadialLightTests.cs, DirectDarknessOverlayTests.cs,
           DirectSceneLayerDarknessOverlayTests.cs — lighting, sampled from a
           rendered backbuffer
+      DirectLightBlockersTests.cs, LitAreaBuilderTests.cs — walls that block
+          light: the picture and what is redrawn, the lit area compared with
+          single rays on random maps, and soft edges with an average of many
+      RevealBoundsTests.cs — each reveal source fills only its own part of the
+          darkness, with the same bytes as if it filled all of it
+      NavigationGridTests.cs, NavigationProfileTests.cs — finding ways: the search
+          compared with the distance field on random maps, settings and saving
       SplashOverlayTests.cs, HealthBarTests.cs — the two ready-made components
+      DrawOrderTests.cs — the order of things with the same ZOrder: tiles and
+          sprites, direct drawings, parts of a composite, views
+      ViewOrderTests.cs — changing View.ZOrder, also from another thread and during
+          a frame
       InputActionMapTests.cs, InputBindingProfileTests.cs, InputBindingTests.cs,
           InputRepeatTests.cs — the input-action layer over fake keyboards and
           gamepads: latched taps between steps, held-at-start and profile-swap
@@ -4001,7 +4584,7 @@ suite, a gamepad suite and a host suite:
           reports, and the pixels each command kind paints on both tiers
       DirectRectangleTests.cs, DirectImageTests.cs, ImageInstanceLayerTests.cs,
           DirectDrawingMovableBaseTests.cs, ParticleSurfaceTests.cs,
-          MovementControllerTests.cs, RefreshQueueTests.cs,
+          MovementControllerTests.cs, PathMovementTests.cs, RefreshQueueTests.cs,
           RenderSurfaceHostTests.cs (the image-layer and particle tests
           include the GPU tier's published copy and a paint thread racing
           the engine thread)
@@ -4022,6 +4605,9 @@ suite, a gamepad suite and a host suite:
       EngineConfigurationTests.cs, ServiceCollectionExtensionsTests.cs,
           EngineLoggerTests.cs, PlatformAudioFactoryTests.cs (the .opus
           registration proof), DirectCompositeTests.cs, GpuBackbufferTests.cs,
+          GpuBackbufferOnGpuTests.cs (on a real graphics device; skipped without
+          one), GpuFrameRecordingTests.cs and RenderFrameMailboxTests.cs (frames
+          recorded on one thread and drawn on another), GpuTextureCacheTests.cs,
           ImageFilterQualityTests.cs, SpacingTests.cs, VariableRateSampleProviderTests.cs,
           AudioResourceTests.cs, AudioResourceDisposalTests.cs,
           AudioResourceManagerPcmTests.cs, SoundChannelTests.cs
@@ -4046,6 +4632,13 @@ suite, a gamepad suite and a host suite:
           no dispatcher, and a launcher that refuses or fails
       PointerCoordinateMapperTests.cs — pointer normalization across the
           letterbox bars
+      SdlGamepadManagerTests.cs, SdlGamepadInputTests.cs — the gamepad manager
+          with and without controllers, a gamepad that SDL simulates (hot-plug,
+          every kind of input, updates from another thread) and the keyboard
+          focus rule in both settings
+      SdlAxisConversionTests.cs, SdlGamepadButtonsTests.cs,
+          JoystickDeviceScanTests.cs — stick and trigger conversion, the order
+          of the button names, and the check for unreadable input devices
 
 QUICK REFERENCE CARD
 ====================
@@ -4061,14 +4654,14 @@ LIFECYCLE (Engine.Instance)
     void Stop();  void StopAndWait();  void Pause();  void Resume();  void Dispose()
         (StopAndWait joins the cycle thread; it throws on the engine thread)
     bool IsRunning / IsPaused / IsInitialized / IsDisposed
-    SKImage? LastFrameBeforePause;  byte[]? LastFrameBeforePauseAsRgba(out int w, out int h)
+    GfxImage? LastFrameBeforePause;  byte[]? LastFrameBeforePauseAsRgba(out int w, out int h)
     IEngineDispatcher EngineDispatcher   -- Post(Action), PostAsync(Func<Task>), IsOnEngineThread
     IUiDispatcher? UiDispatcher          -- Post(Action), Send(Action), IsOnUIThread
     EngineConfiguration Configuration;  EngineState State;  EngineInputSystems Input
     static ILogger<Engine> Logger
 
 HOST (CodeBrix.Platform.GameEngine.Host.*)
-    class GameSurfaceCanvas : SKXamlCanvas
+    class GameSurfaceCanvas : GfxCanvasElement
         event FirstStartedEventHandler FirstStarted   (FirstStartedEventArgs.NewSize)
         RenderSurfaceHost<BackbufferBase> Host;  RenderSurfaceAdapterBase RenderSurfaceAdapter
         bool UseGpuRendering;  void SetRenderResolution(int width, int height)
@@ -4117,7 +4710,7 @@ MODE B
         LastException, event Action<Exception> UnhandledException
     PixelFramePresenter: Configure(width, height, PixelBufferFormat, FrameOrientation,
         PixelFrameScaleMode, ImageFilterQuality); PresentFrame(ReadOnlySpan<byte> | uint[] |
-        ReadOnlyMemory<byte>); SKPoint? WindowToBuffer(SKPoint); SKPoint? BufferToWindow(SKPoint)
+        ReadOnlyMemory<byte>); GfxPoint? WindowToBuffer(GfxPoint); GfxPoint? BufferToWindow(GfxPoint)
     static void InputPump.PollNow()
 
 INPUT
@@ -4145,6 +4738,12 @@ INPUT
     GamepadEventPoller: StartMonitoringButton(string gamepadId, string button,
         double timeBetweenEvents = -1, bool isPaused = false); StopMonitoringButton(gamepadId,
         button); StopMonitoringAllButtons(gamepadId); event Action<GamepadButtonDownEventArgs> ButtonDown
+    Engine.InitializeSdlGamepadManager(bool logStatus = true) -> SdlGamepadManager (Host):
+        static bool TryStart(out SdlGamepadManager); IsAvailable; UnavailableReason;
+        UnavailableCause; ConnectedAdapters; GetNoControllersHint(); Dispose()
+    SdlGamepadAdapter : IGamepadAdapter: InstanceId, Name, IsConnected, GetMappingString()
+    SdlGamepadButtons: A B X Y Back Guide Start LeftStick RightStick LeftShoulder
+        RightShoulder DPadUp DPadDown DPadLeft DPadRight; All
     IGamepadAdapter: GamepadId, PressedButtons, LeftStick/RightStick (GamepadStickState?),
         LeftTrigger/RightTrigger;  GamepadStickState: X, Y, Magnitude, Angle,
         IsEngaged(float threshold = 0.15f), Direction(float = 0.15f), WithDeadzone(float = 0.15f)
@@ -4188,7 +4787,8 @@ SCENE GRAPH
         GridToWorldPx / WorldPxToGrid / GetAdjacentTile(tile, CardinalDirections),
         SceneLayerTile? ResolveWrappedTile(int column, int row);
         PointF WrapGrid(PointF); GetWrappedOffsets(RectangleF contentBounds,
-        RectangleF queryBounds), ColliderRegistry, RefreshQueue, ValueBag
+        RectangleF queryBounds), ColliderRegistry, CollisionResolutionEnabled (true),
+        RefreshQueue, ValueBag
     Tile (SceneLayerTile, Sprite): CurrentFrame, Visible, CollisionsEnabled, CollisionType,
         CollisionTypeByFrame, CollisionArea, AdjustCollisionArea (CollisionAdjust),
         AdjustCollisionAreaByFrame, CollisionProfileName, SetCollisionProfile(name),
@@ -4196,14 +4796,15 @@ SCENE GRAPH
     RenderSurfaceHost<T>: void Bind(Scene newScene, bool limitCameraToWorldBoundPx = true)
         (throws InvalidOperationException if the scene is bound to another host);
         ViewManager; Backbuffer; Effects; RedrawDirtyRectangleOnly;
-        event Action<SKCanvas> RenderBackbufferPostScene
+        event Action<GfxCanvas> RenderBackbufferPostScene
     RenderSurfaceHostBase (presentation): int LogicalWidth / LogicalHeight;
         float PresentationScale; void RequestRenderResolution(int width, int height);
-        bool TrackAdapterSize; bool GlRenderToCanvas(SKCanvas, bool renderWhilePaused = false);
-        bool GlDrawCurrentFrameToCanvas(SKCanvas); SKImage? GlSnapshotCurrentFrame()
+        bool TrackAdapterSize; bool GpuRenderToCanvas(GfxCanvas);
+        bool GpuDrawCurrentFrameToCanvas(GfxCanvas); GfxImage? GpuRenderAndSnapshot();
+        GfxImage? GpuSnapshotCurrentFrame()
     RenderSurfaceAdapterBase: PresentationTransform Presentation; float PresentationScale;
-        Point AdapterPxToScreenPx(PointF); void DrawImage(SKCanvas, SKImage, SKColor)
-    PresentationTransform (readonly record struct): float Scale; SKRect DestinationRect;
+        Point AdapterPxToScreenPx(PointF); void DrawImage(GfxCanvas, GfxImage, GfxColor)
+    PresentationTransform (readonly record struct): float Scale; GfxRect DestinationRect;
         static Fit(int bufferW, int bufferH, int adapterW, int adapterH);
         bool TryAdapterPxToScreenPx(PointF, out PointF); Rectangle ScreenRectToAdapterRect(Rectangle)
     RenderScalingFilter: Linear, NearestNeighbor
@@ -4221,16 +4822,16 @@ SCENE GRAPH
 
 TILESHEETS / SPRITES / ANIMATION
     TilesheetRegistry.Instance: LoadFromImageFile(string name, string imageFilePath);
-        LoadFromBitmap(name, SKBitmap); LoadFromStream(name, Stream);
+        LoadFromBitmap(name, GfxBitmap); LoadFromStream(name, Stream);
         LoadFromAssetsFile(AssetsFile, string entryName); LoadFromDefinitionFile(string gtsPath);
         LoadFromDefinition(TilesheetDefinition, string? baseDirectory = null);
         LoadFromDefinitionAsset(AssetsFile, string gtsEntryName); TryGet; GetOrNull; this[name]
     Tilesheet: DefaultRegion, Regions, GetRegion(name), this[regionName],
-        this[regionName, x, y], GetFrame(x, y), ApplyMask(SKColor? maskColor = null, byte tolerance = 5);
+        this[regionName, x, y], GetFrame(x, y), ApplyMask(GfxColor? maskColor = null, byte tolerance = 5);
         AddRegion(string name, Rectangle area, Size tileSize, Spacing? tilePadding = null,
         Spacing? regionMargin = null, CollisionAdjust? collisionAdjust = null,
         TileCollisionType collisionType = None);
-        PersistImageToFile(string path, SKEncodedImageFormat format = Png, int quality = 100)
+        PersistImageToFile(string path, GfxEncodedImageFormat format = Png, int quality = 100)
     TilesheetRegion: CollisionAdjust; CollisionType; CollisionArea;
         Get/TryGet…Override/Set/Clear FrameCollisionAdjust(x, y, …);
         Get/TryGet…Override/Set/Clear FrameCollisionType(x, y, …); GetFrameCollisionArea(x, y)
@@ -4247,7 +4848,8 @@ TILESHEETS / SPRITES / ANIMATION
         int? imageWidth = null, int? imageHeight = null);
         (long Columns, long Rows) GridSize(TilesheetRegionDefinition)
     SpriteManager.Instance: Sprite CreateSprite(SceneLayer sceneLayer, Frame frame, string? id = null,
-        string? collisionProfileName = null); CloneSprite(Sprite[, SceneLayer]);
+        string? collisionProfileName = null); CreateSprite(SpriteTemplate, SceneLayer, Vector2,
+        string? id = null); CloneSprite(Sprite[, SceneLayer]);
         Sprite? GetSpriteByID(string ID); GetSpritesAtViewPixel(...);
         GetSpritesInWorldRectRange(...); GetSpritesInViewRectRange(...);
         bool SizeNewSpritesToSceneLayer; string DefaultCollisionProfile ("Actor")
@@ -4261,19 +4863,48 @@ TILESHEETS / SPRITES / ANIMATION
         ClearFrameDurations()
     Cycle(FrameSequence seq, double throttleSeconds, string key); NextCycle;
         CurrentFrameDurationSeconds; TotalCycleTime
-    Animator: CurrentCycle; StartAnimation(); events Started, Stopped, Cycled
+    Animator: CurrentCycle; IsCycling; StartAnimation(); StartAnimation(key);
+        StopAnimation(); events Started, Stopped (StopReason), Cycled
+    AnimationStateMachine(AnimationStateMachineDefinition); static Register(machine), Get(key),
+        TryGet(key, out machine), Unregister(key); Key; DefaultState; ValidStates
+    Sprite: BindStateMachine(machine, string? initialState = null, bool startAnimation = true);
+        bool SetState(name); UnbindStateMachine(); CurrentState; event StateChanged;
+        StateMachine: SetBoolean(name, bool); SetNumber(name, double); Trigger(name);
+        IsTransitioning; Definition
 
 MOVEMENT / COLLISION
     MovementController: MoveTo(target, seconds, EasingKind|Func); MoveBy(delta, seconds, easing)
         or MoveBy(delta, speed); MoveToward(target, speedPerSec); OnBeginning(Action); OnComplete(Action);
         CancelScript(); StopAllMovement(); SetVelocity / SetAcceleration / SetMaxSpeed / SetLinearDamping;
         FollowPixelSoft/Hard, FollowTileSoft/Hard, Unfollow(); StopAllMovement() also unfollows;
-        WrapX / WrapY (public setters); MovementState; IsScripted
+        WrapX / WrapY (public setters); MovementState; IsScripted;
+        NavigateTo(NavigationGrid, Point destination, float speed[, NavigationProfile?]);
+        FollowPath(NavigationPath, float speed);
+        event Action<Point>? WaypointReached, PathCompleted, PathBlocked
+    NavigationGrid(SceneLayer) / (int width, int height) / (bool[,] walkable): Width; Height; Layer;
+        Version; AllowDiagonals; FindPath(Point start, Point destination[, profile]);
+        GetReachableTiles(Point start, double budget = infinity, profile = null);
+        CreateDistanceField / CreateStepField(Point destination, profile = null);
+        CanStep(from, to[, profile]); IsWalkable(tile[, profile]); GetTraversalCost(tile[, profile]);
+        SetWalkable(tile | x, y, bool); SetTraversalCost(tile | x, y, double); SetTerrain; GetTerrain;
+        SetSettings(tile, NavigationSettings?); GetSettings(tile); MaximumTraversalCost
+    NavigationPath: Found; Waypoints; TotalCost; GetStepOffset(int waypointIndex)
+    DistanceField: Destination; GetDistance(Point from); Point? GetNextStep(Point from)
+    NavigationSettings (record): Terrain; Walkable; TraversalCost; Entry; Exit;
+        Resolve(tile, frame, region); GetValidationError()
+    NavigationDirections (flags): None, N, NE, E, SE, S, SW, W, NW, All
+    NavigationProfile: Allow(string terrain, double cost = 1); Block(string terrain); AdjustCost
+    NavigationProfileRegistry (Scene.NavigationProfiles): Define(name, profile); Get(name);
+        TryGet(name, out profile); GetProfileNames()
+    SceneLayerTile / Frame: Navigation; EffectiveNavigation
+    TilesheetRegion: Navigation; GetFrameNavigationOverride(x, y); SetFrameNavigation(x, y, settings)
+    Sprite: SetNavigationProfile(string? name); NavigationProfileName; NavigationProfile
     TileCollider(Tile tile, int collisionGroup, int collidesWith,
                  CollisionResponseType responseType = Solid)
     TileCollisionType: None, Blocking, Trigger   (serialized as a string)
     CollisionAdjust(int top, int bottom, int left, int right): Top/Bottom/Left/Right are
-        pixel INSETS on their own edge (positive shrinks the box); None; ApplyTo(Rectangle)
+        INSETS on their own edge in pixels of the picture (positive shrinks the box); None;
+        ApplyTo(Rectangle); Scale(Size sourceSize, Size destinationSize)
     CollisionProfileNames: World, Actor, Projectile, Sensor
     CollisionProfileRegistry (Scene.CollisionProfiles): Define(name, collisionGroup,
         collidesWith, collidesWithAll); Get(name); TryGet(name, out); GetProfileNames()
@@ -4300,6 +4931,9 @@ EFFECTS / LIGHTING / COMPONENTS
         events Completed / Cancelled, Cancel()
     DirectRadialLight(Color, host, SceneLayer, PointF centerWorldPx, float radiusWorldPx, nickname)
     DirectLightLayer(host, SceneLayer): AddTorchLight(centerWorldPx, radiusWorldPx, color, nickname)
+    DirectLightBlockers(SceneLayer, Func<SceneLayerTile, bool>? tileRule = null): AddRectangle(RectangleF) /
+        RemoveRectangle / RefreshTiles / FaceDepthPx / SourceSizePx (soft edges);
+        set as Blockers of a light layer, light or reveal source
     DirectDarknessOverlay(host, View, SceneLayer projectionLayer, nickname)
     DirectSceneLayerDarknessOverlay(host, SceneLayer, Rectangle worldBounds, nickname)
         both: AddRevealSource / TrackLight / TrackLightLayer / UntrackLight / ClearRevealSources
@@ -4314,19 +4948,19 @@ EFFECTS / LIGHTING / COMPONENTS
 DRAW LISTS (Drawing.Direct.DrawLists)
     DrawList(DrawImageLibrary? images = null, int capacity = 256): Clear(); Publish() ->
         DrawListSnapshot; Published; Count; Commands; HitRegions; Images; Add(in DrawCommand)
-        bool Image(SKImage?|Frame|string assetKey, string? frameName, x, y, width, height,
+        bool Image(GfxImage?|Frame|string assetKey, string? frameName, x, y, width, height,
             rotation = 0, alpha = 1, DrawImageFit fit = Contain)
-        Rectangle(x, y, width, height, SKColor fill, SKColor stroke = default, strokeWidth = 0,
-            cornerRadius = 0, alpha = 1, rotation = 0);  Rectangle(SKRect, fill, ...)
+        Rectangle(x, y, width, height, GfxColor fill, GfxColor stroke = default, strokeWidth = 0,
+            cornerRadius = 0, alpha = 1, rotation = 0);  Rectangle(GfxRect, fill, ...)
         Circle(x, y, radius, fill, stroke = default, strokeWidth = 0, alpha = 1)
-        Text(text, x, y, string typefaceKey|SKTypeface, size, SKColor color,
-            SKTextAlign align = Center, alpha = 1, rotation = 0)
+        Text(text, x, y, string typefaceKey|GfxTypeface, size, GfxColor color,
+            GfxTextAlign align = Center, alpha = 1, rotation = 0)
         HitRegion(x, y, width, height, string id)
     DrawListSnapshot: Empty; Commands; HitRegions; Number; HitTest(x, y) -> DrawHitRegion?
     DrawListDrawing(host, SceneLayer|View, Rectangle bounds, DrawList | Func<DrawListSnapshot?>,
         nickname = null): Current; FilterQuality
     DrawImageLibrary: Get(assetKey, frameName = null); Preload(assetKey, frameNames);
-        AddTilesheet(key, Tilesheet); AddImage(key, frameName, SKImage); Missing; Count
+        AddTilesheet(key, Tilesheet); AddImage(key, frameName, GfxImage); Missing; Count
 
 AUDIO / MUSIC
     AudioResourceManager.Instance: LoadFromFile / LoadFromStream / LoadFromPcm(key, data, rate,
@@ -4389,8 +5023,9 @@ SAVE / LOAD / ASSETS / CONFIG
          ITiledMapAssetSource, IModelAssetSource; model data = the GameModel family
          in Assets.Models; model sprites = TilesheetMaterializeOptions.ModelRender,
          region per animation, sheet["walk", frame, direction])
-    EngineConfiguration: TargetFPS, RenderScale, RenderScalingFilter, VSync, MsaaSampleCount,
-        TimeBetween*Events, TimeBetweenGamepadStateUpdates, StartInitializationWaitTimeout,
+    EngineConfiguration: TargetFPS, RenderScale, RenderScalingFilter, VSync,
+        TimeBetween*Events, TimeBetweenGamepadStateUpdates, AllowGamepadInputWithoutFocus,
+        StartInitializationWaitTimeout,
         TimerDrivenSimulationRate, MaxTimerDrivenSimulationSteps, FixedUpdateRate (0 = off),
         MaxFixedUpdateSteps (5), LoggingMode,
         LoggingQueueCapacity, FlushAsyncLogsOnShutdown, PauseSuspendsAudio,

@@ -18,7 +18,7 @@ using CodeBrix.Platform.GameEngine.Physics.Movement;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
 using CodeBrix.Platform.GameEngine.Timers;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using SpaceDuel.Brix.Art;
 using SpaceDuel.Brix.Game;
 using Windows.System;
@@ -42,7 +42,7 @@ namespace SpaceDuel.Brix;
 /// <para>
 /// Hosting is the GPU tier: the view model sets <see cref="GameSurfaceCanvas.UseGpuRendering"/>
 /// before the canvas builds its scene pipeline, and this host asks for an unthrottled frame rate
-/// (<c>TargetFPS 0</c>), no vertical sync and 4x MSAA once engine initialization completes. The
+/// (<c>TargetFPS 0</c>) and no vertical sync once engine initialization completes. The
 /// render resolution is established once, from the first layout of the surface, and a later window
 /// resize presents that same image fitted and centred, so there is no <c>SetRenderResolution</c> call.
 /// </para>
@@ -76,7 +76,6 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
     private const float ShipCollisionBounce = 0.7f;
 
     private const int GpuTargetFps = 0;
-    private const int GpuMsaaSampleCount = 4;
 
     private const int PerformanceWidth = 300;
     private const int PerformanceHeight = 42;
@@ -98,6 +97,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
         VirtualKey.R
     ];
 
+    private readonly GfxTypeface _font;
     private readonly HashSet<VirtualKey> _keysDown = [];
     private readonly List<ShipState> _ships = [];
     private readonly List<ShipState> _enemies = [];
@@ -131,9 +131,12 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
     /// The canvas the game renders into. Its <see cref="GameSurfaceCanvas.UseGpuRendering"/> flag must
     /// already be set, because the render tier cannot change once the scene pipeline exists.
     /// </param>
-    public SpaceDuelGameHost(GameSurfaceCanvas renderSurface)
+    /// <param name="fontPath">The font file for everything the game writes.</param>
+    public SpaceDuelGameHost(GameSurfaceCanvas renderSurface, string fontPath)
         : base(renderSurface)
     {
+        _font = GfxTypeface.FromFile(fontPath)
+            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
     }
 
     /// <summary>
@@ -216,7 +219,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
 
         _sceneBoundHandled = true;
 
-        RenderSurface.Host.Backbuffer.ClearColor = new SKColor(2, 7, 19);
+        RenderSurface.Host.Backbuffer.ClearColor = new GfxColor(2, 7, 19);
 
         var view = RenderSurface.Host.ViewManager.Views[0];
         view.Camera.WorldBoundsPx = Scene!.GetWorldBoundsPx();
@@ -323,9 +326,9 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
                 view,
                 new Rectangle(26, 21, 507, 51),
                 "space-duel-hud")
-            .SetFont(SKTypeface.Default, 17f)
-            .SetColors(SKColors.White, SKColors.Transparent)
-            .SetAlignment(SKTextAlign.Left, TextBlock.VerticalAlign.Center)
+            .SetFont(_font, 17f)
+            .SetColors(GfxColors.White, GfxColors.Transparent)
+            .SetAlignment(GfxTextAlign.Left, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .UseShadow();
 
@@ -336,9 +339,9 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
                 view,
                 GetMessageBounds(view),
                 "space-duel-message")
-            .SetFont(SKTypeface.Default, 34f, minSize: 22f)
-            .SetColors(SKColors.White, new SKColor(8, 18, 38, 225))
-            .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+            .SetFont(_font, 34f, minSize: 22f)
+            .SetColors(GfxColors.White, new GfxColor(8, 18, 38, 225))
+            .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
             .SetMaxLines(3)
             .UseShadow()
             .UseOutline();
@@ -355,9 +358,9 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
                 view,
                 GetPerformanceBounds(view),
                 "space-duel-performance")
-            .SetFont(SKTypeface.Default, 18f)
-            .SetColors(SKColors.White, new SKColor(8, 18, 38, 180))
-            .SetAlignment(SKTextAlign.Center, TextBlock.VerticalAlign.Center)
+            .SetFont(_font, 18f)
+            .SetColors(GfxColors.White, new GfxColor(8, 18, 38, 180))
+            .SetAlignment(GfxTextAlign.Center, TextBlock.VerticalAlign.Center)
             .EnableWrapping(false)
             .UseShadow();
 
@@ -452,6 +455,13 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
         _splash = null;
     }
 
+    /// <inheritdoc />
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _font.Dispose();
+    }
+
     #endregion CodeBrixGameHost overrides
 
     #region startup
@@ -460,7 +470,6 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
     {
         Engine.Configuration.TargetFPS = GpuTargetFps;
         Engine.Configuration.VSync = false;
-        Engine.Configuration.MsaaSampleCount = GpuMsaaSampleCount;
     }
 
     private void ShowStartupSplash()
@@ -473,7 +482,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
             return;
         }
 
-        using Stream titleStream = SpaceDuelArt.CreateTitleSplashStream();
+        using Stream titleStream = SpaceDuelArt.CreateTitleSplashStream(_font);
 
         _splash = SplashOverlay.TryCreate(
             imageStream: titleStream,
@@ -552,13 +561,14 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
         sprite.Visible = true;
         sprite.ZOrder = 30;
 
-        // Positive values inset every edge: the ship art leaves a wide transparent margin, so the
-        // hit box is 36 px narrower than the 108 px render size in both directions.
+        // Positive values inset every edge, in pixels of the 512 px ship frame: the art leaves a wide
+        // transparent margin. Drawn at 108 px, 85 become 18, so the hit box is 36 px narrower than the
+        // drawn ship in both directions.
         sprite.AdjustCollisionArea = new CollisionAdjust(
-            top: 18,
-            bottom: 18,
-            left: 18,
-            right: 18);
+            top: 85,
+            bottom: 85,
+            left: 85,
+            right: 85);
 
         sprite.Movement.WrapX = true;
         sprite.Movement.WrapY = true;
@@ -740,11 +750,13 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
         laser.Rotation = owner.Sprite.Rotation;
         laser.Visible = true;
         laser.ZOrder = 40;
+
+        // In pixels of the 64 px effects frame: drawn at 12x30, the bolt hits with its inner 8x22 pixels.
         laser.AdjustCollisionArea = new CollisionAdjust(
-            top: 4,
-            bottom: 4,
-            left: 2,
-            right: 2);
+            top: 9,
+            bottom: 9,
+            left: 11,
+            right: 11);
 
         laser.Movement.WrapX = true;
         laser.Movement.WrapY = true;
@@ -964,7 +976,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
                 lifeRange: (0.18f, 0.42f),
                 velocityRange: 165f,
                 sizeRange: (2f, 5f),
-                color: new SKColor(255, 194, 72, 245)),
+                color: new GfxColor(255, 194, 72, 245)),
             count: 22);
     }
 
@@ -976,7 +988,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
                 lifeRange: (0.55f, 1.15f),
                 velocityRange: 430f,
                 sizeRange: (4f, 10f),
-                color: new SKColor(255, 102, 34, 255)),
+                color: new GfxColor(255, 102, 34, 255)),
             count: 110);
 
         _particleSurface.Burst(
@@ -985,7 +997,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
                 lifeRange: (0.75f, 1.5f),
                 velocityRange: 260f,
                 sizeRange: (6f, 14f),
-                color: new SKColor(255, 214, 112, 220)),
+                color: new GfxColor(255, 214, 112, 220)),
             count: 48);
     }
 
@@ -994,7 +1006,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
         (float Min, float Max) lifeRange,
         float velocityRange,
         (float Min, float Max) sizeRange,
-        SKColor color)
+        GfxColor color)
     {
         return new ParticleEmitter
         {
@@ -1049,7 +1061,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
 
         return gpu.IsGpuInitialized switch
         {
-            true => "GPU (offscreen OpenGL + readback)",
+            true => "GPU",
             false => "GPU requested, unavailable -> CPU fallback",
             _ => "GPU (initializing)"
         };
@@ -1089,7 +1101,7 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
 
         string hud =
             $"Hull {_player.Health:0}/{_player.MaxHealth:0}   Raiders {enemiesRemaining}/3   {state}\n" +
-            "A/D or ←/→ turn   W/↑ thrust   Space fire   R restart";
+            "A/D/arrows turn   W/Up thrust   Space fire   R restart";
 
         if (!force && string.Equals(hud, _lastHud, StringComparison.Ordinal))
             return;

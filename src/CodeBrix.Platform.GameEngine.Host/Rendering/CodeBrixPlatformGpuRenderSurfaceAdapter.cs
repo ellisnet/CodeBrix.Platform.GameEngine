@@ -1,46 +1,35 @@
 using System;
 using System.Threading;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.WinUI.Graphics3DGL;
+using CodeBrix.Platform.GameEngine.Timers;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
-using SkiaSharp;
 
 namespace CodeBrix.Platform.GameEngine.Host.Rendering;
 
 /// <summary>
-/// GPU (GpuRendering) render-surface adapter: rasterises each engine frame on the GPU through a
-/// <b>backend-neutral</b> off-screen Skia GPU context from the CodeBrix.Platform Graphics3DGL add-in
-/// (<see cref="SkiaGpuContext"/> — OpenGL/GLES on the Windows, X11, Wayland and Frame Buffer heads;
-/// Metal on macOS), reads the result back to CPU pixels in a single copy, and presents it through
-/// the same <see cref="GameSurfaceCanvas"/> path the CpuRendering (CPU) adapter uses — so
-/// letterboxing, resize behaviour, and <see cref="GameSurfaceCanvas.SetRenderResolution"/> are
-/// identical across tiers. Opt in with <see cref="GameSurfaceCanvas.UseGpuRendering"/>.
+/// GPU (GpuRendering) render-surface adapter: draws the frames the engine has recorded on the graphics device
+/// the window itself is drawn with, while the window is painted, and the result on the window. The pixels never
+/// leave the GPU. Letterboxing, resize behaviour, and <see cref="GameSurfaceCanvas.SetRenderResolution"/> are
+/// identical to the CpuRendering (CPU) tier. Opt in with <see cref="GameSurfaceCanvas.UseGpuRendering"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The engine's background loop never touches GL-thread-rendered surfaces (see
-/// <see cref="BackbufferBase.IsGlThreadRendered"/>), so this adapter is the frame driver: it
-/// listens to <see cref="Engine.AfterFrameRender"/> — which the engine raises at the
-/// <see cref="Configuration.EngineConfiguration.TargetFPS"/> cadence — and runs one GPU frame
-/// on the UI thread per notification (coalesced, latest-wins). All GPU and
-/// <see cref="GRContext"/> work stays on the UI thread; <see cref="SkiaGpuContext.BeginFrame"/>
-/// saves and restores the head's own context around each frame (a no-op on Metal, which has no
-/// thread-current context).
+/// The engine thread records a frame (see <see cref="GpuBackbuffer"/>) and then raises
+/// <see cref="Engine.AfterFrameRender"/>. This adapter listens to it and asks the canvas for a paint, and the
+/// paint draws the newest frame. A window is not painted more often than its display shows pictures, and that
+/// also bounds the frames drawn here; a frame that no paint has taken is replaced by the next one.
+/// A paint for another reason draws the current frame again. No game code runs in a paint.
 /// </para>
 /// <para>
-/// When the running head cannot provide a GPU context (no driver, no GPU support, or macOS in
-/// software-rendering mode), the adapter logs one warning and keeps rendering on the
-/// <see cref="GpuBackbuffer"/>'s built-in CPU fallback surface, so a GpuRendering game degrades to
-/// CPU rendering instead of a black screen.
+/// In a window that is drawn by the software renderer, where there is no graphics context, the adapter
+/// logs one warning and draws the frames on the <see cref="GpuBackbuffer"/>'s CPU surface, so a game never hard-fails.
+/// When the graphics device is lost, the surface is made again on the window's new device, with the frame that was shown.
 /// </para>
 /// <para>
-/// <see cref="GpuBackbuffer.VSync"/> has no effect on this adapter: the off-screen context has
-/// no swap chain, and presentation is composited by the head. Frame pacing comes from the
-/// engine's TargetFPS throttle. <see cref="GpuBackbuffer.MsaaSampleCount"/> is honoured the next
-/// time the GPU render target is allocated — that is, on an explicit render-resolution change,
-/// not on a window resize, which changes presentation only.
+/// <see cref="GpuBackbuffer.VSync"/> has no effect on this adapter: the platform presents the window.
 /// </para>
 /// </remarks>
 public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapterBase, IDisposable
@@ -48,27 +37,24 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
     private readonly GameSurfaceCanvas _canvas;
 
     private RenderSurfaceHostBase? _host;
-    private SkiaGpuContext? _context;
-    private GRContext? _grContext; // cached from _context.GrContext; owned/disposed by _context
-    private bool _gpuInitAttempted;
-    private bool _gpuAvailable;
 
-    // Double-buffered CPU readback targets: the GPU frame reads back into one bitmap while the
-    // canvas may still be painting the wrapper image over the other. All access is UI-thread.
-    private SKBitmap? _readbackA;
-    private SKBitmap? _readbackB;
-    private bool _writeToA = true;
+    // The context the backbuffer has its surface on, and one that did not work. UI thread.
+    private GfxGpuContext? _context;
+    private GfxGpuContext? _failedContext;
+    private bool _loggedUnavailable;
 
-    // Guards the latest presented wrapper image against the engine-thread pause capture.
-    private readonly object _presentGate = new();
-    private SKImage? _currentImage;
+    // A paint was requested, at this tick, and has not come yet. Set on the UI thread; read on the engine thread.
+    private volatile bool _paintPending;
+    private long _paintRequestedTick;
+
+    // A paint that has not come after this time is requested again.
+    private static readonly long PaintRequestLifetime = HighResTimer.TicksPerSecond / 4;
 
     private int _tickScheduled;
     private bool _disposed;
 
     // True while the canvas is off the visual tree (window closing or page navigated away).
-    // Set on the UI thread; read from the UI thread (RunGpuFrame) and the engine thread, so
-    // volatile. While detached the adapter drives no frames and holds no GPU context.
+    // Set on the UI thread; read from the engine thread too, so volatile.
     private volatile bool _detached;
 
     /// <summary>
@@ -95,9 +81,8 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
         // the control whatever the render resolution is.
         _canvas.SizeChanged += OnSizeChanged;
 
-        // Stop driving frames (and tear the GPU context down while its window is still alive)
-        // whenever the canvas leaves the visual tree, and resume when it returns; see
-        // OnCanvasUnloaded for why this cannot wait until Dispose.
+        // Stop driving frames, and give up the GPU surface, whenever the canvas leaves the visual tree,
+        // and resume when it returns; see OnCanvasUnloaded.
         _canvas.Unloaded += OnCanvasUnloaded;
         _canvas.Loaded += OnCanvasLoaded;
     }
@@ -108,11 +93,11 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
         => canvas is not null && canvas.ActualWidth >= 1 && canvas.ActualHeight >= 1;
 
     /// <summary>
-    /// Whether the off-screen GPU context and its <see cref="GRContext"/> were created
-    /// successfully. <see langword="null"/> until the first frame attempts initialization;
-    /// <see langword="false"/> means the adapter is running on the CPU fallback surface.
+    /// Whether the engine's frames are rendered on the GPU. <see langword="null"/> until the canvas was
+    /// painted once; <see langword="false"/> means the window has no graphics context and the frames are
+    /// rendered on the CPU.
     /// </summary>
-    public bool? IsGpuInitialized => _gpuInitAttempted ? _gpuAvailable : null;
+    public bool? IsGpuInitialized { get; private set; }
 
     /// <summary>
     /// Attaches the render-surface host whose <see cref="GpuBackbuffer"/> this adapter drives,
@@ -145,44 +130,49 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
     // away. Two things must happen NOW rather than at Dispose time:
     //  * Frame driving must stop. The engine may well keep cycling (stopping it is the
     //    application's call, not this adapter's), and every AfterFrameRender would keep posting
-    //    a GPU tick to the dispatcher — after the last window closes, that continuous posting
-    //    can keep a head's message loop from ever draining its queue and exiting (observed as a
-    //    zombie process on the Win32-Skia head).
-    //  * The GPU surface and context must be torn down while the window they were created
-    //    against is still alive — on WGL the off-screen context is built on the window's own
-    //    device context, so once the window is destroyed every MakeCurrent fails ("The handle
-    //    is invalid") and the GPU resources can no longer be released at all. Unloaded fires
-    //    before the native window is destroyed, so this is the last reliable moment.
-    // The canvas coming back (OnCanvasLoaded) re-arms frame driving, and EnsureGpu lazily
-    // rebuilds the context on the next frame notification.
+    //    to the dispatcher — after the last window closes, that continuous posting can keep a
+    //    head's message loop from ever draining its queue and exiting.
+    //  * The GPU surface must be given up while the window's graphics context still exists: an
+    //    element that is not in a window is not told when the context goes away.
+    // The canvas coming back (OnCanvasLoaded) re-arms frame driving, and the next paint makes the
+    // surface again.
     private void OnCanvasUnloaded(object sender, RoutedEventArgs e)
     {
         if (_disposed || _detached)
             return;
 
-        _detached = true; // RunGpuFrame's guard: an already-queued GpuTick becomes a no-op
+        _detached = true; // an already-queued GpuTick becomes a no-op
         Engine.Instance.AfterFrameRender -= OnAfterFrameRender;
         ReleaseGpu();
     }
 
     // UI thread. The canvas re-entered the visual tree after a detach: resume frame driving.
-    // The GPU context is deliberately NOT rebuilt here — EnsureGpu re-creates it on the next
-    // frame notification, once the canvas has a live XamlRoot again.
+    // The GPU surface is made again by the first paint, which knows the window's graphics context.
     private void OnCanvasLoaded(object sender, RoutedEventArgs e)
     {
         if (_disposed || !_detached)
             return;
 
         _detached = false;
+        _paintPending = false;
         if (_host is not null)
             Engine.Instance.AfterFrameRender += OnAfterFrameRender;
     }
 
-    // Engine thread, once per rendered frame (TargetFPS cadence). Coalesce to a single queued
-    // GPU tick so a slow UI thread never accumulates a backlog of frames.
+    // Engine thread, once per engine frame. Coalesce to a single queued GPU tick so a slow UI thread never
+    // accumulates a backlog. While a requested paint has not come yet there is nothing to ask for: it will
+    // draw the newest frame there is then. A window that is hidden or minimized may drop a request, so an old
+    // one is repeated.
     private void OnAfterFrameRender()
     {
-        if (_disposed || Interlocked.CompareExchange(ref _tickScheduled, 1, 0) != 0)
+        if (_disposed || _host?.Backbuffer is not GpuBackbuffer { HasNewFrame: true })
+            return;
+
+        if (_paintPending
+            && HighResTimer.GetCurrentTick() - Interlocked.Read(ref _paintRequestedTick) < PaintRequestLifetime)
+            return;
+
+        if (Interlocked.CompareExchange(ref _tickScheduled, 1, 0) != 0)
             return;
 
         var dispatcherQueue = _canvas.DispatcherQueue;
@@ -193,52 +183,39 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
     private void GpuTick()
     {
         Interlocked.Exchange(ref _tickScheduled, 0);
-        RunGpuFrame(renderWhilePaused: false);
+
+        if (_disposed || _detached)
+            return;
+
+        Interlocked.Exchange(ref _paintRequestedTick, HighResTimer.GetCurrentTick());
+        _paintPending = true;
+        _canvas.RequestPaint();
     }
 
-    // UI thread. Renders one engine frame into the GPU backbuffer and presents the readback.
-    // The _detached guard covers every frame driver — a GpuTick that was already queued when
-    // the canvas unloaded, and the engine-posted PresentPausedFrame — so no GPU work (and no
-    // context re-creation) can happen against a window that is going away.
-    private void RunGpuFrame(bool renderWhilePaused)
+    /// <summary>
+    /// Draws the engine's newest frame on the window. Called by the canvas on the UI thread, while the window is painted.
+    /// </summary>
+    /// <param name="canvas">The window's canvas, in the layout units of the <see cref="GameSurfaceCanvas"/>.</param>
+    /// <param name="context">
+    /// The graphics context of the window, or <see langword="null"/> when it is drawn by the software renderer.
+    /// </param>
+    internal void Paint(GfxCanvas canvas, GfxGpuContext? context)
     {
-        if (_disposed || _detached || _host is null || _host.Backbuffer is not GpuBackbuffer gpuBackbuffer)
+        _paintPending = false;
+
+        if (_disposed || _detached || _host?.Backbuffer is not GpuBackbuffer backbuffer)
+        {
+            canvas.Clear(GfxColors.Black);
             return;
+        }
 
         try
         {
-            if (EnsureGpu())
-            {
-                using (_context!.BeginFrame())
-                {
-                    // Allocates the GPU render target on the first frame, and afterwards only when
-                    // the context changed or an explicit render-resolution request is waiting; a
-                    // window resize never reaches this.
-                    gpuBackbuffer.EnsureInitialized(_grContext!);
+            PrepareBackbuffer(backbuffer, context);
+            _host.GpuRenderToCanvas(canvas, GfxColors.Black, out bool isNewFrame);
 
-                    using var gpuImage = _host.GlRenderAndSnapshot(renderWhilePaused);
-                    if (gpuImage is null)
-                        return;
-
-                    // One GPU→CPU copy per frame; needs the context current (a no-op on Metal).
-                    ReadbackAndPresent(gpuImage);
-                }
-            }
-            else
-            {
-                if (!_gpuInitAttempted)
-                    return; // canvas not loaded yet — try again on the next frame notification
-
-                // GPU context unavailable on this head: the GpuBackbuffer is still rendering on its
-                // CPU fallback surface, so drive the same frame path without a context.
-                using var image = _host.GlRenderAndSnapshot(renderWhilePaused);
-                if (image is null)
-                    return;
-
-                ReadbackAndPresent(image);
-            }
-
-            gpuBackbuffer.RecordFrame();
+            if (isNewFrame)
+                backbuffer.RecordFrame();
         }
         catch (Exception ex)
         {
@@ -246,210 +223,107 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
         }
     }
 
-    // UI thread. Creates the backend-neutral off-screen GPU context and its GRContext once the
-    // canvas is loaded (OpenGL/GLES on the Windows/Linux heads, Metal on macOS).
-    private bool EnsureGpu()
+    // UI thread. Puts the backbuffer on the window's graphics context, or on the CPU when there is none.
+    private void PrepareBackbuffer(GpuBackbuffer backbuffer, GfxGpuContext? context)
     {
-        if (_gpuInitAttempted)
-            return _gpuAvailable;
-
-        // TryCreate needs a live XamlRoot; before the canvas is loaded, skip without latching
-        // the attempt so the next frame retries.
-        if (!_canvas.IsLoaded || _canvas.XamlRoot is null)
-            return false;
-
-        _gpuInitAttempted = true;
-
-        try
+        if (context is not null && !ReferenceEquals(context, _failedContext))
         {
-            // SkiaGpuContext resolves the head's GPU backend behind one API: on macOS the head's
-            // Skia-on-Metal provider (a separate GRContext on its own command queue, on the
-            // compositor's device); on every other head an off-screen OpenGL/GLES context. It
-            // returns false when no GPU context is available (for example macOS in software mode),
-            // in which case we fall back to CPU rendering of the GPU backbuffer.
-            if (!SkiaGpuContext.TryCreate(_canvas.XamlRoot, out _context))
+            try
             {
-                var warning =
-                    "GPU rendering is unavailable on this head (no off-screen GPU context); " +
-                    "falling back to CPU rendering of the GPU backbuffer.";
+                backbuffer.EnsureInitialized(context);
 
-                // On Windows the usual cause is a missing OpenGL driver; Microsoft's free "OpenCL and
-                // OpenGL Compatibility Pack" can supply one, so hint at it (Windows only).
-                if (OperatingSystem.IsWindows())
+                if (!ReferenceEquals(_context, context))
                 {
-                    warning +=
-                        " On Windows, installing the free Microsoft \"OpenCL and OpenGL Compatibility " +
-                        "Pack\" (https://apps.microsoft.com/detail/9NQPSL29BFFF) might enable GPU rendering.";
+                    _context = context;
+                    IsGpuInitialized = true;
+                    _loggedUnavailable = false;
+
+                    // Logged so that which renderer is in use is obvious from the log alone.
+                    Engine.Logger.LogInformation("GPU rendering initialized (backend: {Backend}).", context.Backend);
                 }
 
-                Engine.Logger.LogWarning(warning);
-                return false;
+                return;
             }
-
-            // The facade owns the GRContext lifetime (it disposes it inside a frame scope); this is
-            // just a cached reference for EnsureBackbufferSurface.
-            _grContext = _context.GrContext;
-            _gpuAvailable = true;
-
-            // Record the chosen backend once, so which API is actually in use (OpenGL vs Metal) is
-            // obvious from the log alone.
-            Engine.Logger.LogInformation("GPU rendering initialized (backend: {Backend}).", _context.Backend);
-        }
-        catch (Exception ex)
-        {
-            Engine.Logger.LogWarning(ex,
-                "GPU rendering initialization failed; falling back to CPU rendering of the GPU backbuffer.");
-            _context?.Dispose();
-            _context = null;
-            _grContext = null;
-            _gpuAvailable = false;
-        }
-
-        return _gpuAvailable;
-    }
-
-    // UI thread (context current when the image is GPU-backed). Reads the frame back into the
-    // write-side bitmap, wraps it zero-copy, and presents it. The image is the LOGICAL backbuffer
-    // snapshot, so the readback bitmaps are the logical size too and a window resize neither
-    // reallocates them nor changes how many pixels are copied.
-    private void ReadbackAndPresent(SKImage image)
-    {
-        var w = image.Width;
-        var h = image.Height;
-        if (w <= 0 || h <= 0)
-            return;
-
-        var info = new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
-        var target = _writeToA ? _readbackA : _readbackB;
-
-        if (target is null || target.Width != w || target.Height != h)
-        {
-            target?.Dispose();
-            target = new SKBitmap(info);
-            if (_writeToA)
-                _readbackA = target;
-            else
-                _readbackB = target;
-        }
-
-        if (!image.ReadPixels(info, target.GetPixels(), target.RowBytes, 0, 0))
-        {
-            Engine.Logger.LogWarning("GPU rendering frame readback failed.");
-            return;
-        }
-
-        _writeToA = !_writeToA;
-
-        var wrapper = SKImage.FromPixels(info, target.GetPixels(), target.RowBytes);
-        Present(wrapper, new SKRectI(0, 0, w, h), Presentation.DestinationRect);
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// Called by this adapter's own GL frame on the UI thread; the engine loop never presents
-    /// GL-thread-rendered surfaces itself. The canvas repaints its whole surface on every paint, so
-    /// it is handed the complete frame and draws it through the shared presentation transform
-    /// rather than blitting <paramref name="bufferRect"/> into <paramref name="destRect"/>.
-    /// </remarks>
-    public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
-    {
-        if (_disposed)
-        {
-            bufferImage.Dispose();
-            return;
-        }
-
-        lock (_presentGate)
-        {
-            var old = _currentImage;
-            _currentImage = bufferImage;
-            if (old is not null && !ReferenceEquals(old, bufferImage))
-                old.Dispose();
-        }
-
-        var dispatcherQueue = _canvas.DispatcherQueue;
-        if (dispatcherQueue is null || dispatcherQueue.HasThreadAccess)
-            _canvas.SetImage(bufferImage);
-        else
-            dispatcherQueue.TryEnqueue(() => _canvas.SetImage(bufferImage));
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// Returns an independent CPU copy of the newest frame this adapter presented, made under
-    /// the same gate the present path uses — safe to call from the engine thread during the
-    /// pause transition. The caller owns (and must dispose) the returned image.
-    /// </remarks>
-    public override SKImage? CaptureLatestPresentedFrame()
-    {
-        lock (_presentGate)
-        {
-            if (_disposed || _currentImage is null)
-                return null;
-
-            var info = new SKImageInfo(_currentImage.Width, _currentImage.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-            var copy = new SKBitmap(info);
-            if (!_currentImage.ReadPixels(info, copy.GetPixels(), copy.RowBytes, 0, 0))
+            catch (Exception ex)
             {
-                copy.Dispose();
-                return null;
+                _failedContext = context;
+                Engine.Logger.LogWarning(ex, "GPU rendering initialization failed; rendering on the CPU instead.");
             }
-
-            copy.SetImmutable();
-            return SKImage.FromBitmap(copy);
         }
+        else if (context is null && !_loggedUnavailable)
+        {
+            _loggedUnavailable = true;
+            Engine.Logger.LogWarning(
+                "GPU rendering is unavailable in this window, because it is drawn by the software renderer; rendering on the CPU instead.");
+        }
+
+        IsGpuInitialized = false;
+        _context = null;
+
+        if (backbuffer.IsOnGpu)
+            backbuffer.ReleaseGpuSurface();
+    }
+
+    /// <summary>
+    /// Gives up what was made with a graphics context. The canvas calls it before the context goes away.
+    /// </summary>
+    /// <param name="context">The context that is going away.</param>
+    internal void OnGraphicsContextGoingAway(GfxGpuContext context)
+    {
+        if (ReferenceEquals(context, _context))
+            ReleaseGpu();
+
+        if (ReferenceEquals(context, _failedContext))
+            _failedContext = null;
     }
 
     /// <inheritdoc />
     /// <remarks>
-    /// Runs one GPU frame with the engine's pause guard bypassed, so scene changes made by
-    /// <see cref="Engine.Paused"/> handlers (a pause overlay, for example) reach the screen —
-    /// the GPU-rendering equivalent of the final frame the engine renders for CPU surfaces after the
-    /// pause transition. Posted to the UI thread by the engine.
+    /// Not used: the engine loop never presents GPU surfaces, and this adapter draws its frames on the window
+    /// itself. An image that is handed over is only disposed.
+    /// </remarks>
+    public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect) => bufferImage.Dispose();
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Draws the newest recorded frame once more on the CPU, because the pixels on the GPU cannot be read
+    /// synchronously. Safe to call from the engine thread during the pause transition. The caller owns (and
+    /// must dispose) the returned image.
+    /// </remarks>
+    public override GfxImage? CaptureLatestPresentedFrame()
+        => _disposed ? null : (_host?.Backbuffer as GpuBackbuffer)?.CaptureLastFrame();
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The engine has recorded one frame after its <see cref="Engine.Paused"/> handlers ran, so what they changed
+    /// in the scene (a pause overlay, for example) is in it.
     /// </remarks>
     public override void PresentPausedFrame(RenderSurfaceHostBase host)
     {
         if (_disposed || !ReferenceEquals(host, _host))
             return;
 
-        RunGpuFrame(renderWhilePaused: true);
+        _canvas.RequestPaint();
     }
 
-    // UI thread. Tears the GPU state down in the order GL requires: first the backbuffer's
-    // GPU surface, inside a frame scope (disposing it needs its GRContext current), then the
-    // context itself (SkiaGpuContext.Dispose runs its own frame scope; both scopes are no-ops
-    // on Metal). Resets the init latch so EnsureGpu can rebuild everything on a later frame.
+    // UI thread. The next paint makes the surface again.
     private void ReleaseGpu()
     {
-        if (_gpuAvailable && _context is not null)
-        {
-            try
-            {
-                using (_context.BeginFrame())
-                {
-                    (_host?.Backbuffer as GpuBackbuffer)?.ReleaseGpuSurface();
-                }
-            }
-            catch (Exception ex)
-            {
-                Engine.Logger.LogWarning(ex, "GPU backbuffer surface teardown failed.");
-            }
-        }
-
-        // The SkiaGpuContext owns the GRContext and disposes it inside a frame scope; we only hold a
-        // cached reference to it, so just drop that and dispose the context.
-        _grContext = null;
-        _context?.Dispose();
         _context = null;
 
-        _gpuInitAttempted = false;
-        _gpuAvailable = false;
+        try
+        {
+            if (_host?.Backbuffer is GpuBackbuffer { IsOnGpu: true } backbuffer)
+                backbuffer.ReleaseGpuSurface();
+        }
+        catch (Exception ex)
+        {
+            Engine.Logger.LogWarning(ex, "GPU backbuffer surface teardown failed.");
+        }
     }
 
     /// <summary>
-    /// Releases the adapter's resources: unhooks the engine and canvas events and disposes the
-    /// readback buffers, the presented image, and the GPU surface and context (each inside a
-    /// frame scope, as GL teardown requires; no-op scopes on Metal).
+    /// Releases the adapter's resources: unhooks the engine and canvas events and gives up the GPU surface.
     /// </summary>
     public void Dispose()
     {
@@ -463,17 +337,6 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
         _canvas.Unloaded -= OnCanvasUnloaded;
         _canvas.Loaded -= OnCanvasLoaded;
 
-        lock (_presentGate)
-        {
-            _currentImage?.Dispose();
-            _currentImage = null;
-        }
-
         ReleaseGpu();
-
-        _readbackA?.Dispose();
-        _readbackA = null;
-        _readbackB?.Dispose();
-        _readbackB = null;
     }
 }

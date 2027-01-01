@@ -3,6 +3,7 @@ using CodeBrix.Platform.GameEngine.Configuration;
 using CodeBrix.Platform.GameEngine.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Drawing.Sprites;
+using CodeBrix.Platform.GameEngine.Input;
 using CodeBrix.Platform.GameEngine.Input.Gamepad;
 using CodeBrix.Platform.GameEngine.Input.Keyboard;
 using CodeBrix.Platform.GameEngine.Input.Mouse;
@@ -13,7 +14,7 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Timers;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Timer = CodeBrix.Platform.GameEngine.Timers.Timer;
 using System;
 using System.Collections.Generic;
@@ -173,6 +174,28 @@ public sealed class Engine : IDisposable
     /// </para>
     /// </remarks>
     public event Action? InitializationComplete;
+
+    /// <summary>
+    /// Occurs once at the start of every simulation cycle, with the simulated time in seconds since
+    /// the one before: the event for game logic that moves things by speed times time.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The argument is the elapsed time of the cycle in the engine's own loop (<see cref="Start()"/>)
+    /// and the length of the simulation step in timer-driven mode (<see cref="StartTimerDriven"/>),
+    /// where one <see cref="Tick"/> raises the event once for every step it runs and not at all when
+    /// it runs none. It is the same value that engine plugins get in
+    /// <see cref="Extensibility.IEnginePlugin.OnPreCycle"/>. Time during which the engine is paused
+    /// is not part of it.
+    /// </para>
+    /// <para>
+    /// Raised on the thread that runs the cycle, before the plugins' pre-cycle hooks, before
+    /// <see cref="BeforeBackgroundTasksExecute"/>, and therefore before the input of the cycle is
+    /// read. It does not depend on rendering. For steps of one fixed length at any cycle rate use
+    /// <see cref="FixedUpdate"/>.
+    /// </para>
+    /// </remarks>
+    public event Action<double>? SimulationUpdating;
 
     /// <summary>
     /// Occurs immediately before <see cref="DoBackgroundTasks(long)"/> executes within each engine cycle.
@@ -973,6 +996,9 @@ public sealed class Engine : IDisposable
 
             _isPaused = false;
             _pauseTransitionDone = false;
+
+            // Keys and buttons pressed and released during the pause must not reach the game now.
+            MissedInput.NotePauseEnded();
         }
 
         // Resume exactly the voices the pause suspended (no-op when nothing was suspended).
@@ -1126,24 +1152,23 @@ public sealed class Engine : IDisposable
     /// Captures what the viewer is seeing on every render surface at the moment the pause
     /// takes effect — before the <see cref="Paused"/> event, so handlers can use the images.
     /// Scene-pipeline surfaces snapshot their backbuffers; framebuffer presenters copy their
-    /// newest presented frame; GL-thread-rendered (GPU) surfaces are captured from their
-    /// adapter's copy of the most recently presented frame (their backbuffers cannot be
-    /// snapshotted off the GL thread).
+    /// newest presented frame; for GPU surfaces the adapter draws the newest recorded frame once
+    /// more on the CPU (the pixels on the GPU cannot be read on this thread).
     /// </summary>
     private void CaptureLastFramesBeforePause()
     {
-        SKImage? first = null;
+        GfxImage? first = null;
 
         try
         {
-            foreach (var surface in RenderSurfaceHostRegistry.All.ToArray())
+            foreach (var surface in RenderSurfaceHostRegistry.Ready)
             {
-                SKImage? snapshot = null;
+                GfxImage? snapshot = null;
                 try
                 {
-                    // A GPU backbuffer is only valid on the GL thread; its adapter holds a CPU
-                    // copy of the newest presented frame and hands over an independent copy.
-                    snapshot = surface.Backbuffer.IsGlThreadRendered
+                    // The adapter of a GPU surface hands over an independent CPU image of the newest
+                    // recorded frame.
+                    snapshot = surface.Backbuffer.IsGpuThreadRendered
                         ? surface.RenderSurfaceAdapter?.CaptureLatestPresentedFrame()
                         : surface.Backbuffer.Snapshot();
                 }
@@ -1177,16 +1202,16 @@ public sealed class Engine : IDisposable
     {
         long tick = HighResTimer.GetCurrentTick();
 
-        foreach (var surface in RenderSurfaceHostRegistry.All.ToArray())
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
         {
-            if (surface.Backbuffer.IsGlThreadRendered)
+            if (surface.Backbuffer.IsGpuThreadRendered)
             {
-                // GL-thread-rendered surfaces cannot be rendered from this thread. Post the
-                // paused-frame request to the UI (GL) thread instead; it runs after this pause
-                // transition completes, so the Paused handlers' scene changes are already in
-                // place — the same ordering the direct render below gives CPU surfaces.
-                var glSurface = surface;
-                UiDispatcher?.Post(() => glSurface.RenderSurfaceAdapter?.PresentPausedFrame(glSurface));
+                // The frame is recorded here, with the Paused handlers' scene changes in it, whether or not
+                // the window has taken the last one; the adapter then draws it on the UI thread.
+                surface.RecordGpuFrame(tick, always: true);
+
+                var gpuSurface = surface;
+                UiDispatcher?.Post(() => gpuSurface.RenderSurfaceAdapter?.PresentPausedFrame(gpuSurface));
                 continue;
             }
 
@@ -1247,7 +1272,7 @@ public sealed class Engine : IDisposable
 
         // Display effects advance from a stored foreground tick; without this shift the first
         // resumed frame would advance every running effect by the whole length of the pause.
-        foreach (var surface in RenderSurfaceHostRegistry.All)
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
             surface.Effects.ShiftTimeBaselineForResume(pausedTicks, resumeTick);
 
         if (!shiftUpdateSideBaselines)
@@ -1358,9 +1383,9 @@ public sealed class Engine : IDisposable
     /// <remarks>
     /// The image is owned by the engine and remains valid through the resume, until the next
     /// <see cref="Pause"/> capture replaces it; copy it to keep it longer.
-    /// GL-thread-rendered (GPU) surfaces are not captured.
+    /// A GPU surface is captured by drawing its last frame once more on the CPU.
     /// </remarks>
-    public SKImage? LastFrameBeforePause { get; private set; }
+    public GfxImage? LastFrameBeforePause { get; private set; }
 
     /// <summary>
     /// Returns <see cref="LastFrameBeforePause"/> as a raw RGBA8888 bitmap — a Skia-free
@@ -1613,6 +1638,8 @@ public sealed class Engine : IDisposable
         double frameDelta,
         bool sampleCps)
     {
+        SimulationUpdating?.Invoke(simulationDelta);
+
         EnginePluginRegistry.InvokePreCycle(this, simulationDelta);
 
         DoBackgroundTasks(simulationTick);
@@ -1774,7 +1801,7 @@ public sealed class Engine : IDisposable
         }
 
         // update cameras so any movement can mark RefreshNeeded = All.
-        foreach (var surface in RenderSurfaceHostRegistry.All)
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
             surface.ViewManager.UpdateCameras(deltaSeconds);
 
         AfterBackgroundTasksExecute?.Invoke();
@@ -1788,20 +1815,25 @@ public sealed class Engine : IDisposable
         BeforeFrameRender?.Invoke();
 
         // Effects are presentation state, so advance them on the foreground/render cadence.
-        foreach (var surface in RenderSurfaceHostRegistry.All)
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
             surface.Effects.Update(tick);
 
         // update the DirectDrawing instances' states
         DirectDrawingManager.Instance.UpdateAll(tick);
 
-        // refresh all RenderSurfaceHost backbuffers (skip surfaces rendered on the GL thread)
-        foreach (var surface in RenderSurfaceHostRegistry.All)
-            if (!surface.Backbuffer.IsGlThreadRendered)
+        // refresh all RenderSurfaceHost backbuffers; the frames of a GPU surface are only recorded here, and
+        // its adapter draws the newest one while the window is painted
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
+        {
+            if (surface.Backbuffer is { IsGpuThreadRendered: false })
                 surface.RenderToBackbuffer(tick);
+            else
+                surface.RecordGpuFrame(tick);
+        }
 
-        // render each Backbuffer to RenderSurfaceHost adapter (skip GL-thread surfaces)
-        foreach (var surface in RenderSurfaceHostRegistry.All)
-            if (!surface.Backbuffer.IsGlThreadRendered)
+        // render each Backbuffer to RenderSurfaceHost adapter (skip GPU surfaces)
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
+            if (surface.Backbuffer is { IsGpuThreadRendered: false })
                 surface.PresentBackbufferToAdapter();
 
         // NOTE: gamepad state used to be refreshed here, in the render phase. It moved to
@@ -1835,7 +1867,7 @@ public sealed class Engine : IDisposable
         // Collect actual GPU FPS from all registered GPU-rendered backbuffers.
         long totalGpuFrames = 0;
         int gpuSurfaceCount = 0;
-        foreach (var surface in RenderSurfaceHostRegistry.All.ToArray())
+        foreach (var surface in RenderSurfaceHostRegistry.Ready)
         {
             if (surface.Backbuffer is GpuBackbuffer gpuBb)
             {

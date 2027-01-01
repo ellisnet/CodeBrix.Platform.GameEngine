@@ -1,13 +1,13 @@
 using CodeBrix.Platform.GameEngine.Drawing;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
 
 /// <summary>
-/// Verifies the SkiaSharp-4 replacement for the removed <c>SKFilterQuality</c> enum:
-/// <see cref="ImageFilterQuality"/> mapping to <see cref="SKSamplingOptions"/>.
+/// Verifies the replacement for the removed <c>SKFilterQuality</c> enum:
+/// <see cref="ImageFilterQuality"/> mapping to <see cref="GfxSamplingOptions"/>.
 /// </summary>
 public class ImageFilterQualityTests
 {
@@ -18,8 +18,8 @@ public class ImageFilterQualityTests
         var sampling = ImageFilterQuality.None.ToSamplingOptions();
 
         //Assert
-        sampling.Filter.Should().Be(SKFilterMode.Nearest);
-        sampling.Mipmap.Should().Be(SKMipmapMode.None);
+        sampling.Filter.Should().Be(GfxFilterMode.Nearest);
+        sampling.Mipmap.Should().Be(GfxMipmapMode.None);
         sampling.UseCubic.Should().BeFalse();
     }
 
@@ -30,8 +30,8 @@ public class ImageFilterQualityTests
         var sampling = ImageFilterQuality.Low.ToSamplingOptions();
 
         //Assert
-        sampling.Filter.Should().Be(SKFilterMode.Linear);
-        sampling.Mipmap.Should().Be(SKMipmapMode.None);
+        sampling.Filter.Should().Be(GfxFilterMode.Linear);
+        sampling.Mipmap.Should().Be(GfxMipmapMode.None);
     }
 
     [Fact]
@@ -41,8 +41,8 @@ public class ImageFilterQualityTests
         var sampling = ImageFilterQuality.Medium.ToSamplingOptions();
 
         //Assert
-        sampling.Filter.Should().Be(SKFilterMode.Linear);
-        sampling.Mipmap.Should().Be(SKMipmapMode.Linear);
+        sampling.Filter.Should().Be(GfxFilterMode.Linear);
+        sampling.Mipmap.Should().Be(GfxMipmapMode.Linear);
     }
 
     [Fact]

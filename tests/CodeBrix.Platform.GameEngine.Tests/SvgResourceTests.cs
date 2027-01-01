@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using CodeBrix.Platform.GameEngine.Drawing;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -171,7 +171,7 @@ public class SvgResourceTests
     /// The fraction of non-transparent pixels in a bitmap and the bounding box they occupy, with the
     /// bounding box reported as an empty box when nothing was drawn.
     /// </summary>
-    private static (float Coverage, int MinX, int MinY, int MaxX, int MaxY) OpaqueContent(SKBitmap bitmap)
+    private static (float Coverage, int MinX, int MinY, int MaxX, int MaxY) OpaqueContent(GfxBitmap bitmap)
     {
         var count = 0;
         var minX = bitmap.Width;

@@ -2,9 +2,10 @@ using CodeBrix.Platform.GameEngine.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
 using CodeBrix.Platform.GameEngine.Drawing.Sprites;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.Platform.GameEngine.Skia;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System.Drawing;
 using System;
 using System.Collections.Generic;
@@ -48,10 +49,10 @@ public abstract class BackbufferBase : IDisposable
     }
 
     /// <summary>
-    /// Gets the SkiaSharp canvas used for drawing operations on this backbuffer.
+    /// Gets the canvas used for drawing operations on this backbuffer.
     /// </summary>
     /// <value>
-    /// An <see cref="SKCanvas"/> instance that provides the drawing surface for rendering operations.
+    /// An <see cref="GfxCanvas"/> instance that provides the drawing surface for rendering operations.
     /// </value>
     /// <remarks>
     /// <para>
@@ -64,13 +65,13 @@ public abstract class BackbufferBase : IDisposable
     /// and rendering states before drawing operations begin.
     /// </para>
     /// </remarks>
-    public abstract SKCanvas Canvas { get; }
+    public abstract GfxCanvas Canvas { get; }
 
     /// <summary>
-    /// Creates an immutable snapshot of the current backbuffer contents as an <see cref="SKImage"/>.
+    /// Creates an immutable snapshot of the current backbuffer contents as an <see cref="GfxImage"/>.
     /// </summary>
     /// <returns>
-    /// An <see cref="SKImage"/> representing the current state of the backbuffer. The caller is responsible
+    /// An <see cref="GfxImage"/> representing the current state of the backbuffer. The caller is responsible
     /// for disposing this image when no longer needed.
     /// </returns>
     /// <remarks>
@@ -87,7 +88,7 @@ public abstract class BackbufferBase : IDisposable
     /// The returned image is a point-in-time snapshot and will not reflect subsequent rendering operations.
     /// </para>
     /// </remarks>
-    protected internal abstract SKImage Snapshot();
+    protected internal abstract GfxImage Snapshot();
 
     /// <summary>
     /// Prepares the backbuffer for a new rendering frame.
@@ -160,18 +161,18 @@ public abstract class BackbufferBase : IDisposable
     /// <summary>
     /// Gets or sets the paint object used to render fog effects.
     /// </summary>
-    public SKPaint FogPaint { get; set; } = new()
+    public GfxPaint FogPaint { get; set; } = new()
     {
-        Color = new SKColor(0, 0, 0, 128),
+        Color = new GfxColor(0, 0, 0, 128),
         IsAntialias = true
     };
 
     /// <summary>
     /// Gets or sets the paint settings used to render grid lines.
     /// </summary>
-    public SKPaint GridLinePaint { get; set; } = new()
+    public GfxPaint GridLinePaint { get; set; } = new()
     {
-        Color = SKColors.White,
+        Color = GfxColors.White,
         IsStroke = true,
         StrokeWidth = 1
     };
@@ -179,9 +180,9 @@ public abstract class BackbufferBase : IDisposable
     /// <summary>
     /// Gets or sets the paint settings used to render collision boxes.
     /// </summary>
-    public SKPaint CollisionBoxPaint { get; set; } = new()
+    public GfxPaint CollisionBoxPaint { get; set; } = new()
     {
-        Color = SKColors.Green,
+        Color = GfxColors.Green,
         IsStroke = true,
         StrokeWidth = 1
     };
@@ -270,18 +271,18 @@ public abstract class BackbufferBase : IDisposable
     /// </summary>
     protected internal Rectangle DirtyRectangle { get; private set; }
 
-    private SKColor _clearColor = SKColors.Black;
-    protected readonly SKPaint _fillPaint = new()
+    private GfxColor _clearColor = GfxColors.Black;
+    protected readonly GfxPaint _fillPaint = new()
     {
         IsAntialias = false,
-        BlendMode = SKBlendMode.Src,
-        Style = SKPaintStyle.Fill,
+        BlendMode = GfxBlendMode.Src,
+        Style = GfxPaintStyle.Fill,
     };
 
     /// <summary>
     /// Gets or sets the color used to clear the drawing surface.
     /// </summary>
-    public SKColor ClearColor
+    public GfxColor ClearColor
     {
         get => _clearColor;
         set
@@ -303,20 +304,30 @@ public abstract class BackbufferBase : IDisposable
         Canvas.ResetMatrix();
 
         // Rect is expected to be in the current canvas coordinate space.
-        Canvas.DrawRect(rectPx.ToSKRect(), _fillPaint);
+        Canvas.DrawRect(rectPx.ToGfxRect(), _fillPaint);
 
-        // Mark the area as dirty so it gets presented to the UI adapter. GL surfaces always
+        // Mark the area as dirty so it gets presented to the UI adapter. GPU surfaces always
         // present the full backbuffer and do not maintain dirty regions.
-        if (!IsGlThreadRendered)
+        if (!IsGpuThreadRendered)
             AddToBackbufferDirtyRectangle(rectPx);
 
         Canvas.Restore();
     }
 
+    /// <summary>
+    /// Draws what a layer shows in a world rectangle, for a frame that is drawn completely.
+    /// </summary>
+    /// <param name="view">The view that shows the layer.</param>
+    /// <param name="layer">The layer.</param>
+    /// <param name="worldRect">The world rectangle, in pixels.</param>
+    /// <param name="clipRect">The part of the backbuffer to draw on.</param>
+    internal virtual void DrawLayer(View view, SceneLayer layer, Rectangle worldRect, Rectangle clipRect)
+        => DrawDrawables(view, layer.GetDrawablesInWorldRect(worldRect), clipRect);
+
     internal void DrawDrawables(View view, IEnumerable<IDrawable> drawables, Rectangle clipRect)
     {
         Canvas.Save();
-        Canvas.ClipRect(clipRect.ToSKRect());
+        Canvas.ClipRect(clipRect.ToGfxRect());
 
         var tiles = new List<(Tile Tile, WrappedDrawable? Instance)>();
 
@@ -337,9 +348,9 @@ public abstract class BackbufferBase : IDisposable
             }
             drawable.Draw(this, destRectScreen);
 
-            // GPU/GL surfaces always present the complete backbuffer. Avoid calculating visual
+            // GPU surfaces always present the complete backbuffer. Avoid calculating visual
             // bounds just to pass them to dirty-region tracking that the GPU path never consumes.
-            if (!IsGlThreadRendered)
+            if (!IsGpuThreadRendered)
             {
                 // A rotated sprite paints outside its destination rectangle, so the presented
                 // dirty region has to cover the rotated bounds instead.
@@ -359,7 +370,7 @@ public abstract class BackbufferBase : IDisposable
         Canvas.Restore();
     }
 
-    private void PostDrawTiles(View view, List<(Tile Tile, WrappedDrawable? Instance)> tiles)
+    private protected void PostDrawTiles(View view, List<(Tile Tile, WrappedDrawable? Instance)> tiles)
     {
         foreach (var entry in tiles)
         {
@@ -383,11 +394,11 @@ public abstract class BackbufferBase : IDisposable
             {
                 var worldRect = layer.CoordinateSystem.GetPixelRangeForTile(tile, includeOverhang: false);
                 var screenRect = view.WorldRectToScreenRect(layer, worldRect);
-                Canvas.DrawRect(screenRect.ToSKRect(), GridLinePaint);
+                Canvas.DrawRect(screenRect.ToGfxRect(), GridLinePaint);
 
                 if (drawCollision)
                 {
-                    var colRectScreenFast = tile.GetCollisionAreaScreen(view).ToSKRect();
+                    var colRectScreenFast = tile.GetCollisionAreaScreen(view).ToGfxRect();
                     Canvas.DrawRect(colRectScreenFast, CollisionBoxPaint);
                 }
 
@@ -399,7 +410,7 @@ public abstract class BackbufferBase : IDisposable
             {
                 // WORLD -> SCREEN conversion
                 var worldPts = tile.OutlinePointsWorld;
-                var ptsScreen = new SKPoint[worldPts.Length];
+                var ptsScreen = new GfxPoint[worldPts.Length];
 
                 for (int i = 0; i < worldPts.Length; i++)
                 {
@@ -409,12 +420,12 @@ public abstract class BackbufferBase : IDisposable
                         new PointF(p.X, p.Y)
                     );
 
-                    ptsScreen[i] = new SKPoint(sp.X, sp.Y);
+                    ptsScreen[i] = new GfxPoint(sp.X, sp.Y);
                 }
 
                 if (drawFog)
                 {
-                    using var builder = new SKPathBuilder();
+                    using var builder = new GfxPathBuilder();
                     builder.AddPoly(ptsScreen, close: true);
                     using var path = builder.Snapshot();
                     Canvas.DrawPath(path, FogPaint);
@@ -423,16 +434,16 @@ public abstract class BackbufferBase : IDisposable
                 if (drawGrid && ptsScreen.Length > 0)
                 {
                     // close the polygon
-                    var enclosed = new SKPoint[ptsScreen.Length + 1];
+                    var enclosed = new GfxPoint[ptsScreen.Length + 1];
                     Array.Copy(ptsScreen, enclosed, ptsScreen.Length);
                     enclosed[^1] = ptsScreen[0];
-                    Canvas.DrawPoints(SKPointMode.Polygon, enclosed, GridLinePaint);
+                    Canvas.DrawPoints(GfxPointMode.Polygon, enclosed, GridLinePaint);
                 }
             }
 
             if (drawCollision)
             {
-                var colRectScreen = tile.GetCollisionAreaScreen(view).ToSKRect();
+                var colRectScreen = tile.GetCollisionAreaScreen(view).ToGfxRect();
                 Canvas.DrawRect(colRectScreen, CollisionBoxPaint);
             }
         }
@@ -441,12 +452,12 @@ public abstract class BackbufferBase : IDisposable
     /// <summary>
     /// ***** IMPORTANT: should ALWAYS be in logical Backbuffer ScreenPx. *****
     /// This is used to signal to the UI adapter what needs to be repainted.
-    /// No-op for GL-thread-rendered backbuffers: the adapter always presents the full surface,
+    /// No-op for GPU-rendered backbuffers: the adapter always presents the full surface,
     /// so there is no partial-blit dirty region to track.
     /// </summary>
     protected internal void AddToBackbufferDirtyRectangle(Rectangle area)
     {
-        if (IsGlThreadRendered || area.IsEmpty)
+        if (IsGpuThreadRendered || area.IsEmpty)
             return;
 
         area.Inflate(area.Width, area.Height);
@@ -482,11 +493,11 @@ public abstract class BackbufferBase : IDisposable
     /// <remarks>This method creates a snapshot of the current image and encodes it into the specified format.
     /// The resulting byte array can be used for saving the image to a file, transmitting it over a network, or other
     /// purposes requiring a binary representation of the image.</remarks>
-    /// <param name="format">The format to encode the image in. The default is <see cref="SKEncodedImageFormat.Png"/>.</param>
+    /// <param name="format">The format to encode the image in. The default is <see cref="GfxEncodedImageFormat.Png"/>.</param>
     /// <param name="quality">The quality of the encoded image, ranging from 0 (lowest quality) to 100 (highest quality). This parameter is
     /// ignored for formats that do not support quality settings. The default is 100.</param>
     /// <returns>A byte array containing the encoded image data.</returns>
-    public virtual byte[] ToByteArray(SKEncodedImageFormat format = SKEncodedImageFormat.Png, int quality = 100)
+    public virtual byte[] ToByteArray(GfxEncodedImageFormat format = GfxEncodedImageFormat.Png, int quality = 100)
     {
         using var image = Snapshot();
         using var data = image.Encode(format, quality);
@@ -494,15 +505,57 @@ public abstract class BackbufferBase : IDisposable
     }
 
     /// <summary>
-    /// Gets a value indicating whether this backbuffer is rendered on the GL thread rather than
-    /// the engine's background render thread.
+    /// Gets a value indicating whether the frames of this backbuffer are drawn by the thread that owns the
+    /// graphics context rather than by the engine thread.
     /// </summary>
     /// <remarks>
-    /// When <see langword="true"/>, the engine's <c>DoForegroundTasks</c> loop skips this surface.
-    /// Rendering and presentation are instead driven by the platform adapter from within
-    /// <c>SKGLControl.PaintSurface</c> via <see cref="RenderSurfaceHostBase.GlRenderAndSnapshot"/>.
+    /// When <see langword="true"/>, the engine thread records each frame and does not present it. The platform
+    /// adapter draws the newest one from its paint callback, via
+    /// <see cref="RenderSurfaceHostBase.GpuRenderToCanvas(GfxCanvas)"/>.
     /// </remarks>
-    public virtual bool IsGlThreadRendered => false;
+    public virtual bool IsGpuThreadRendered => false;
+
+    /// <summary>
+    /// Whether a size passed to <see cref="RequestResize"/> has not been applied yet.
+    /// </summary>
+    internal virtual bool HasPendingResize => false;
+
+    /// <summary>
+    /// Tells the engine whether it should render a frame of a GPU-rendered surface now.
+    /// </summary>
+    /// <param name="now">The current tick of the high-resolution timer.</param>
+    internal virtual bool WantsFrame(long now) => true;
+
+    /// <summary>
+    /// Forgets the frame that was begun, when the backbuffer can do so.
+    /// </summary>
+    internal virtual void CancelFrame() { }
+
+    /// <summary>
+    /// Draws the newest finished frame, for a backbuffer whose frames are finished on another thread than the
+    /// one that draws them.
+    /// </summary>
+    /// <returns><see langword="true"/> when that frame was not drawn before.</returns>
+    internal virtual bool PlayNewestFrame() => false;
+
+    /// <summary>
+    /// Gets the size of what <see cref="DrawTo"/> draws. It can differ from <see cref="Width"/> and
+    /// <see cref="Height"/> while a change of the resolution has not reached the screen.
+    /// </summary>
+    internal virtual Size DrawnSize => new(Width, Height);
+
+    /// <summary>
+    /// Draws the current contents of this backbuffer at the origin of a canvas.
+    /// </summary>
+    /// <param name="canvas">The canvas to draw on.</param>
+    /// <param name="sampling">How the pixels are sampled when the canvas scales them.</param>
+    /// <returns><see langword="false"/> when there is nothing to draw.</returns>
+    internal virtual bool DrawTo(GfxCanvas canvas, GfxSamplingOptions sampling)
+    {
+        using var image = Snapshot();
+        canvas.DrawImage(image, 0, 0, sampling);
+        return true;
+    }
 
     /// <summary>
     /// Releases all resources used by the <see cref="BackbufferBase"/> instance.

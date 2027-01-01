@@ -42,6 +42,9 @@ public class Cycle : ICloneable, IDisposable
 
     internal long _throttle = 0;
 
+    // A clone belongs to the one animator that fetched it by key; the registered cycle does not.
+    internal readonly bool _isClone;
+
     #endregion fields
 
     #region constructors / destructor
@@ -72,9 +75,11 @@ public class Cycle : ICloneable, IDisposable
         Sequence = fromCycle.Sequence;
         _throttle = fromCycle._throttle;
         _throttleTime = fromCycle._throttleTime;
-        NextCycle = this;
+        // a cycle that is its own next cycle gives a clone that is its own next cycle
+        NextCycle = ReferenceEquals(fromCycle.NextCycle, fromCycle) ? this : fromCycle.NextCycle;
         CycleKey = fromCycle.CycleKey;
         HideTileOnCycleEnd = fromCycle.HideTileOnCycleEnd;
+        _isClone = true;
     }
 
     // Deserialization construction: no registry side effect (EngineState's merge step
@@ -259,7 +264,9 @@ public class Cycle : ICloneable, IDisposable
                 sprite.TileAnimator.CurrentCycle = null;
         }
 
-        Cycle._cycles.Remove(CycleKey);
+        // a clone, or a cycle that a later one of the same key replaced, leaves the registered one alone
+        if (Cycle._cycles.TryGetValue(CycleKey, out var registered) && ReferenceEquals(registered, this))
+            Cycle._cycles.Remove(CycleKey);
     }
 
     #endregion IDisposable Members

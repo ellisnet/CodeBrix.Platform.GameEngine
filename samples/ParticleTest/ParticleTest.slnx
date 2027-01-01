@@ -5,7 +5,7 @@
   <Project Path="src/ParticleTest.UI/ParticleTest.UI.shproj" />
   <Project Path="src/libs/ParticleTest.Game/ParticleTest.Game.csproj" />
   <Project Path="src/ParticleTest.Core/ParticleTest.Core.csproj" />
-  <Project Path="src/ParticleTest.LinuxX11/ParticleTest.LinuxX11.csproj" />
+  <Project Path="src/ParticleTest.Linux/ParticleTest.Linux.csproj" />
   <Project Path="src/ParticleTest.MacOS/ParticleTest.MacOS.csproj" />
-  <Project Path="src/ParticleTest.Win32Skia/ParticleTest.Win32Skia.csproj" />
+  <Project Path="src/ParticleTest.Windows/ParticleTest.Windows.csproj" />
 </Solution>

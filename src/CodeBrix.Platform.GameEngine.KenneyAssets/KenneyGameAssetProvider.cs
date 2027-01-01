@@ -14,7 +14,7 @@ using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
 using CodeBrix.Platform.GameEngine.Scenes;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets;
 
@@ -641,7 +641,7 @@ public sealed class KenneyGameAssetProvider : IGameAssetProvider, ITilesheetAsse
         _audio.Materialize(ResolveMaterializable(descriptor), descriptor.Key, volume, pan);
 
     /// <summary>
-    /// Materializes a font asset as an <see cref="SKTypeface"/> and registers it in the engine's
+    /// Materializes a font asset as an <see cref="GfxTypeface"/> and registers it in the engine's
     /// <see cref="Rendering.Text.FontManager"/> under the descriptor's key.
     /// </summary>
     /// <param name="descriptor">The asset to materialize, as this provider described it.</param>
@@ -656,7 +656,7 @@ public sealed class KenneyGameAssetProvider : IGameAssetProvider, ITilesheetAsse
     /// it is. Kenney's per-device input-prompt fonts are ICON fonts with no letters in them, so a font
     /// that draws no text is not necessarily a failure.
     /// </remarks>
-    public SKTypeface MaterializeFont(GameAssetDescriptor descriptor) =>
+    public GfxTypeface MaterializeFont(GameAssetDescriptor descriptor) =>
         _fonts.Materialize(ResolveMaterializable(descriptor), descriptor.Key);
 
     /// <summary>

@@ -22,6 +22,9 @@ public static class RenderSurfaceHostRegistry
     private static readonly List<RenderSurfaceHostBase> _all = new();
     private static readonly object _lock = new();
 
+    // The finished hosts of _all. Never changed, only replaced, so it can be walked without a lock.
+    private static volatile RenderSurfaceHostBase[] _ready = [];
+
     /// <summary>
     /// Gets a read-only collection of all currently registered <see cref="RenderSurfaceHostBase"/> instances.
     /// </summary>
@@ -51,15 +54,42 @@ public static class RenderSurfaceHostRegistry
             return _all.ToArray();
     }
 
+    /// <summary>
+    /// Gets the registered hosts whose construction is finished. This is what the engine thread walks in each
+    /// cycle: a host registers itself before its backbuffer exists, and must be passed over until then.
+    /// </summary>
+    /// <remarks>
+    /// The array is never changed, so it can be enumerated while other threads create and dispose hosts.
+    /// Do not write into it.
+    /// </remarks>
+    internal static RenderSurfaceHostBase[] Ready => _ready;
+
     internal static void Register(RenderSurfaceHostBase host)
     {
         lock (_lock)
+        {
             _all.Add(host);
+            UpdateReady();
+        }
     }
 
     internal static void Unregister(RenderSurfaceHostBase host)
     {
         lock (_lock)
+        {
             _all.Remove(host);
+            UpdateReady();
+        }
     }
+
+    /// <summary>
+    /// Takes a host whose construction has just finished into <see cref="Ready"/>.
+    /// </summary>
+    internal static void OnConstructed()
+    {
+        lock (_lock)
+            UpdateReady();
+    }
+
+    private static void UpdateReady() => _ready = _all.Where(host => host.IsConstructed).ToArray();
 }

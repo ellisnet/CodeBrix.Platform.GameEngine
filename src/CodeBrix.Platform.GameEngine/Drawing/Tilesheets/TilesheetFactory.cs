@@ -1,4 +1,4 @@
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Assets;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS;
 using System;
@@ -16,12 +16,12 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Tilesheets; //was previously: Gon
 internal static class TilesheetFactory
 {
     /// <summary>
-    /// Creates a tilesheet from an existing SkiaSharp bitmap.
+    /// Creates a tilesheet from an existing bitmap.
     /// </summary>
     /// <param name="name">The name to assign to the tilesheet.</param>
-    /// <param name="bitmap">The SkiaSharp bitmap containing the tilesheet image.</param>
+    /// <param name="bitmap">The bitmap containing the tilesheet image.</param>
     /// <returns>A new <see cref="Tilesheet"/> instance.</returns>
-    internal static Tilesheet FromBitmap(string name, SKBitmap bitmap) => new Tilesheet(name, bitmap);
+    internal static Tilesheet FromBitmap(string name, GfxBitmap bitmap) => new Tilesheet(name, bitmap);
 
     /// <summary>
     /// Creates a tilesheet by loading an image from a stream.
@@ -104,6 +104,8 @@ internal static class TilesheetFactory
                 region.CollisionAdjust,
                 region.CollisionType);
 
+            runtimeRegion.Navigation = region.Navigation;
+
             // A missing frame value inherits the region default. A present value is an explicit
             // override, even when it currently equals that default.
             foreach (var frame in region.Frames ?? [])
@@ -113,13 +115,16 @@ internal static class TilesheetFactory
 
                 if (frame.CollisionType is { } collisionType)
                     runtimeRegion.SetFrameCollisionType(frame.XTile, frame.YTile, collisionType);
+
+                if (frame.Navigation is { } navigation)
+                    runtimeRegion.SetFrameNavigation(frame.XTile, frame.YTile, navigation);
             }
         }
 
         if (definition.Mask is not null)
         {
             tilesheet.ApplyMask(
-                new SKColor(
+                new GfxColor(
                     definition.Mask.Red,
                     definition.Mask.Green,
                     definition.Mask.Blue,

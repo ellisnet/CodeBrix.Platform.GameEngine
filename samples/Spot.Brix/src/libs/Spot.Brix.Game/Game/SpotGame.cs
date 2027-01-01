@@ -45,11 +45,10 @@ internal class SpotGame : IDisposable
         Players = players;
         _currentPlayerIndex = 0;
 
-        // shift the Origin of the game field to the center of the scene
-        var horizShift = (12 - columns) * 32;
-        var vertShift = (12 - rows) * 32;
-        SpotGameField.OriginPx = new Point(-horizShift, -vertShift);
-        BackgroundGameField.OriginPx = new Point(-horizShift, -vertShift);
+        // shift the Origin of the game field, so that the board lies in the middle of the picture
+        var board = SpotBoardLayout.GetBoardBounds(columns, rows);
+        SpotGameField.OriginPx = new Point(-board.X, -board.Y);
+        BackgroundGameField.OriginPx = new Point(-board.X, -board.Y);
 
         GameStarted?.Invoke(this);
         PlayerTurnStarted?.Invoke(CurrentPlayer);

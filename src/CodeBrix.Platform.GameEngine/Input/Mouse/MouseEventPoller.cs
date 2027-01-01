@@ -78,6 +78,10 @@ public sealed class MouseEventPoller : IDisposable
     private readonly Dictionary<MouseButton, MouseButtonState> _buttonStates = new();
     private Point _lastPosition = new(0, 0);
     private int _lastScrollDelta = 0;
+
+    // The presses and releases that no event has reported yet.
+    private readonly List<MouseButtonChange> _changes = new();
+    private readonly MissedInput _missed = new();
     private bool _isDisposed;
 
     /// <summary>
@@ -152,6 +156,11 @@ public sealed class MouseEventPoller : IDisposable
     /// </list>
     /// Events are only raised if the configuration is not paused and sufficient time has elapsed
     /// since the last event based on throttling settings.
+    /// <para>
+    /// One event reports at most one change of a button. A press and release since the last poll therefore
+    /// give two events, one after the other, each at the position where it happened. Presses and releases
+    /// from the time of a pause are not reported afterwards.
+    /// </para>
     /// </remarks>
     /// <param name="tick">
     /// The current game tick or timestamp value, used to calculate elapsed time for event throttling.
@@ -160,11 +169,25 @@ public sealed class MouseEventPoller : IDisposable
     internal void PollForEvents(long tick)
     {
         if (Adapter is null) return;
-        if ((Configuration?.IsPaused ?? true) || !(Configuration?.ReadyForNextEvent(tick) ?? false)) return;
+
+        bool isPaused = Configuration?.IsPaused ?? true;
+
+        if (_missed.IsStale(tick) || isPaused)
+        {
+            _ = Adapter.ConsumeButtonChanges();
+            _changes.Clear();
+        }
+
+        if (isPaused || !(Configuration?.ReadyForNextEvent(tick) ?? false)) return;
 
         var currentPos = Adapter.CurrentPosition;
-        var pressed = Adapter.PressedButtons;
+        var modifiers = Adapter.CurrentKeyboardModifiers;
         var scrollDelta = Adapter.ScrollDelta;
+
+        // Read before the changes: a button that is down here has its press among them.
+        var pressed = Adapter.PressedButtons;
+        ReadButtonChanges();
+        MouseButton changed = TakeNextChanges(ref currentPos, ref modifiers, out MouseButton changedToDown);
 
         bool anyButtonChange = false;
         bool isAnyButtonDown = false;
@@ -175,7 +198,10 @@ public sealed class MouseEventPoller : IDisposable
             var button = kvp.Key;
             var state = kvp.Value;
 
-            bool isCurrentlyDown = pressed.Contains(button);
+            // What the adapter shows now counts for a button only when all its changes were reported.
+            bool isCurrentlyDown = (changed & button) != 0
+                ? (changedToDown & button) != 0
+                : _changes.Count == 0 ? pressed.Contains(button) : state.IsDown;
             bool justPressed = isCurrentlyDown && !state.IsDown;
             bool justReleased = !isCurrentlyDown && state.IsDown;
 
@@ -192,17 +218,16 @@ public sealed class MouseEventPoller : IDisposable
 
         // now decide whether to emit an event
         bool moved = (Configuration?.TrackMouseMovement ?? false) && _lastPosition != currentPos;
-        // Emit a scroll event only when the delta is non-zero and has changed since the last poll.
-        // This works for both adapters that reset the delta to 0 after each read and adapters that
-        // hold a persistent delta until it changes, preventing repeated events on every poll.
-        bool scrolled = scrollDelta != 0 && scrollDelta != _lastScrollDelta;
+        // The adapter gives the movement since the last read and starts again at 0, so two equal deltas
+        // in a row are two turns of the wheel.
+        bool scrolled = scrollDelta != 0;
         _lastScrollDelta = scrollDelta;
 
         if (anyButtonChange || moved || scrolled || isAnyButtonDown)
         {
             MouseEvent?.Invoke(new MouseEventArgs(
                 Configuration!,
-                CurrentKeyboardModifiers,
+                modifiers,
                 ButtonStates,
                 _lastPosition,
                 currentPos,
@@ -212,6 +237,59 @@ public sealed class MouseEventPoller : IDisposable
             _lastPosition = currentPos;
             Configuration!._lastEventTick = tick;
         }
+    }
+
+    private void ReadButtonChanges()
+    {
+        foreach (var change in Adapter!.ConsumeButtonChanges())
+        {
+            if (change.Kind == MouseButtonChangeKind.Canceled)
+            {
+                int last = _changes.FindLastIndex(earlier => earlier.Button == change.Button);
+
+                if (last >= 0 && _changes[last].Kind == MouseButtonChangeKind.Pressed)
+                {
+                    _changes.RemoveAt(last);
+                    continue;
+                }
+            }
+
+            _changes.Add(change);
+        }
+    }
+
+    // Takes the changes the next event reports: one for each button at most, and all at one position.
+    private MouseButton TakeNextChanges(ref Point position, ref KeyboardModifierState modifiers, out MouseButton down)
+    {
+        var changed = MouseButton.None;
+        down = MouseButton.None;
+        int taken = 0;
+
+        for (; taken < _changes.Count; taken++)
+        {
+            var change = _changes[taken];
+            bool isDown = change.Kind == MouseButtonChangeKind.Pressed;
+
+            if ((changed & change.Button) != 0)
+                break;
+
+            // Not a change for the game: it knows the button in this state already.
+            if (!_buttonStates.TryGetValue(change.Button, out var state) || state.IsDown == isDown)
+                continue;
+
+            if (changed != MouseButton.None && change.Position != position)
+                break;
+
+            changed |= change.Button;
+            position = change.Position;
+            modifiers = change.Modifiers;
+
+            if (isDown)
+                down |= change.Button;
+        }
+
+        _changes.RemoveRange(0, taken);
+        return changed;
     }
 
     /// <summary>

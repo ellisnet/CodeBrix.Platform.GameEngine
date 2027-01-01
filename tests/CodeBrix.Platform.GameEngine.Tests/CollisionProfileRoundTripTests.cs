@@ -13,7 +13,7 @@ using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Physics.Collisions;
 using CodeBrix.Platform.GameEngine.Scenes;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -313,23 +313,23 @@ public class CollisionProfileRoundTripTests : IDisposable
     {
         var path = Path.Combine(_workDirectory, fileName);
 
-        using var bitmap = new SKBitmap(tileSize * columns, tileSize * rows);
+        using var bitmap = new GfxBitmap(tileSize * columns, tileSize * rows);
 
-        using (var canvas = new SKCanvas(bitmap))
+        using (var canvas = new GfxCanvas(bitmap))
         {
             for (int x = 0; x < columns; x++)
             {
                 for (int y = 0; y < rows; y++)
                 {
-                    using var paint = new SKPaint();
-                    paint.Color = new SKColor((byte)((40 * x) + 40), (byte)((40 * y) + 40), 200);
+                    using var paint = new GfxPaint();
+                    paint.Color = new GfxColor((byte)((40 * x) + 40), (byte)((40 * y) + 40), 200);
                     canvas.DrawRect(x * tileSize, y * tileSize, tileSize, tileSize, paint);
                 }
             }
         }
 
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var image = GfxImage.FromBitmap(bitmap);
+        using var data = image.Encode(GfxEncodedImageFormat.Png, 100);
         using var file = File.Create(path);
         data.SaveTo(file);
 

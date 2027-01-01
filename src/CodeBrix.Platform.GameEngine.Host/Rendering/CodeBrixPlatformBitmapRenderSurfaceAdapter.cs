@@ -3,20 +3,20 @@ using System.Collections.Concurrent;
 using System.Threading;
 using CodeBrix.Platform.GameEngine.Rendering;
 using Microsoft.UI.Xaml;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Host.Rendering;
 
 /// <summary>
 /// CpuRendering (CPU) render-surface adapter: presents each engine frame by handing the latest
-/// <see cref="SKImage"/> to a <see cref="GameSurfaceCanvas"/> and invalidating it on the UI thread.
+/// <see cref="GfxImage"/> to a <see cref="GameSurfaceCanvas"/> and invalidating it on the UI thread.
 /// This is the default, works on all CodeBrix.Platform heads, and requires no GPU interop.
 /// </summary>
 public sealed class CodeBrixPlatformBitmapRenderSurfaceAdapter : RenderSurfaceAdapterBase, IDisposable
 {
     private readonly GameSurfaceCanvas _canvas;
-    private SKImage? _currentImage;
-    private readonly ConcurrentQueue<SKImage> _toDispose = new();
+    private GfxImage? _currentImage;
+    private readonly ConcurrentQueue<GfxImage> _toDispose = new();
     private bool _disposed;
     private int _paintScheduled;
 
@@ -80,7 +80,7 @@ public sealed class CodeBrixPlatformBitmapRenderSurfaceAdapter : RenderSurfaceAd
     /// <paramref name="bufferRect"/> and its mapped <paramref name="destRect"/> would describe a
     /// partial blit this control cannot do.
     /// </remarks>
-    public override void Present(SKImage bufferImage, SKRectI bufferRect, SKRect destRect)
+    public override void Present(GfxImage bufferImage, GfxRectI bufferRect, GfxRect destRect)
     {
         if (_disposed)
         {
@@ -100,7 +100,7 @@ public sealed class CodeBrixPlatformBitmapRenderSurfaceAdapter : RenderSurfaceAd
         // caching the newest frame (the pause snapshot still reads it) but schedule no paints:
         // the engine may well keep presenting, and continuously posting to the dispatcher after
         // the last window closes can keep a head's message loop from ever draining its queue
-        // and exiting (observed as a zombie process on the Win32-Skia head).
+        // and exiting (observed as a zombie process on the Windows head).
         if (_canvasUnloaded)
             return;
 

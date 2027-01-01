@@ -57,6 +57,10 @@ public sealed class AssetsFileEntry : IEquatable<AssetsFileEntry>
             return null;
         }
 
+        // a type that no longer exists; its entries go on as ordinary files
+        if (IsFormerCursorEntry(entry))
+            return new AssetsFileEntry { AssetType = AssetTypes.Misc, AssetName = parts[1] };
+
         if (!Enum.TryParse<AssetTypes>(parts[0], ignoreCase: true, out var assetType))
         {
             Engine.Logger.LogWarning("Invalid asset type: {AssetType}. Valid types are: {ValidTypes}.",
@@ -70,6 +74,14 @@ public sealed class AssetsFileEntry : IEquatable<AssetsFileEntry>
             AssetName = parts[1]
         };
     }
+
+    /// <summary>
+    /// Tells whether a bundle entry carries the former asset type "Cursor", which now reads as
+    /// <see cref="AssetTypes.Misc"/>.
+    /// </summary>
+    /// <param name="entry">The entry name in the bundle, in the format 'AssetType_AssetName'.</param>
+    internal static bool IsFormerCursorEntry(string entry) =>
+        entry.StartsWith("Cursor_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Determines whether the current <see cref="AssetsFileEntry"/> is equal to another <see cref="AssetsFileEntry"/>

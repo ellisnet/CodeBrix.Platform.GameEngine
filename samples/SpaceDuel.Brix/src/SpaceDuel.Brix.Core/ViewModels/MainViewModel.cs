@@ -2,6 +2,7 @@ using CodeBrix.Platform.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace SpaceDuel.Brix.ViewModels;
 
@@ -58,7 +59,9 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         canvas.UseGpuRendering = Environment.GetEnvironmentVariable("SPACEDUEL_USE_CPU") != "1";
         Debug.WriteLine($"SpaceDuel render tier: {(canvas.UseGpuRendering ? "GPU" : "CPU")}");
 
-        _host = new SpaceDuelGameHost(canvas);
+        _host = new SpaceDuelGameHost(
+            canvas,
+            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
         _host.Initialize();
     }
 

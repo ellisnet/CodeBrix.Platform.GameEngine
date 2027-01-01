@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.Tests;
@@ -48,11 +48,11 @@ public class TilesheetDefinitionSerializerTests : IDisposable
     {
         var path = Path.Combine(_workDirectory, fileName);
 
-        using var bitmap = new SKBitmap(width, height);
-        bitmap.Erase(new SKColor(40, 80, 120, 255));
+        using var bitmap = new GfxBitmap(width, height);
+        bitmap.Erase(new GfxColor(40, 80, 120, 255));
 
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var image = GfxImage.FromBitmap(bitmap);
+        using var data = image.Encode(GfxEncodedImageFormat.Png, 100);
 
         File.WriteAllBytes(path, data.ToArray());
 
@@ -64,8 +64,8 @@ public class TilesheetDefinitionSerializerTests : IDisposable
     {
         //Arrange
         var imagePath = Path.Combine(_workDirectory, "persisted", "generated.png");
-        var bitmap = new SKBitmap(24, 12);
-        bitmap.Erase(new SKColor(10, 20, 30, 255));
+        var bitmap = new GfxBitmap(24, 12);
+        bitmap.Erase(new GfxColor(10, 20, 30, 255));
 
         using var tilesheet = TilesheetFactory.FromBitmap("Generated", bitmap);
 
@@ -77,7 +77,7 @@ public class TilesheetDefinitionSerializerTests : IDisposable
         tilesheet.AssetIdentifier.Should().BeNull();
         File.Exists(imagePath).Should().BeTrue();
 
-        using var persistedBitmap = SKBitmap.Decode(imagePath);
+        using var persistedBitmap = GfxBitmap.Decode(imagePath);
         persistedBitmap.Should().NotBeNull();
         persistedBitmap.Width.Should().Be(24);
         persistedBitmap.Height.Should().Be(12);
@@ -93,8 +93,8 @@ public class TilesheetDefinitionSerializerTests : IDisposable
         var gtsPath = Path.Combine(_workDirectory, "generated", "terrain.gts");
         var expectedImagePath = Path.ChangeExtension(gtsPath, ".png");
 
-        var bitmap = new SKBitmap(32, 16);
-        bitmap.Erase(new SKColor(40, 80, 120, 255));
+        var bitmap = new GfxBitmap(32, 16);
+        bitmap.Erase(new GfxColor(40, 80, 120, 255));
 
         using var tilesheet = TilesheetFactory.FromBitmap("Terrain", bitmap);
         tilesheet.DefaultRegion.TileSize = new Size(16, 16);
@@ -173,19 +173,19 @@ public class TilesheetDefinitionSerializerTests : IDisposable
     {
         //Arrange
         var imagePath = Path.Combine(_workDirectory, "masked-source.png");
-        var bitmap = new SKBitmap(16, 16);
-        bitmap.Erase(SKColors.White);
+        var bitmap = new GfxBitmap(16, 16);
+        bitmap.Erase(GfxColors.White);
 
         using var tilesheet = TilesheetFactory.FromBitmap("Masked", bitmap);
-        tilesheet.ApplyMask(SKColors.White, tolerance: 0);
-        tilesheet.SkBitmap.GetPixel(0, 0).Alpha.Should().Be(0);
+        tilesheet.ApplyMask(GfxColors.White, tolerance: 0);
+        tilesheet.GfxBitmap.GetPixel(0, 0).Alpha.Should().Be(0);
 
         //Act
         tilesheet.PersistImageToFile(imagePath);
 
         //Assert - the persisted file carries the unmasked source, so loading the definition
         //re-applies the stored mask exactly once.
-        using var persistedBitmap = SKBitmap.Decode(imagePath);
+        using var persistedBitmap = GfxBitmap.Decode(imagePath);
         persistedBitmap.Should().NotBeNull();
         persistedBitmap.GetPixel(0, 0).Alpha.Should().Be(255);
     }

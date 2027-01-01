@@ -52,6 +52,7 @@ public sealed class InputActionMap
     private readonly List<InputBinding> _stepBindings = new();
     private readonly HashSet<int> _ownClaims = new();
     private readonly Dictionary<int, byte> _wantedClaims = new();
+    private readonly MissedInput _missed = new();
 
     private InputBindingProfile _profile;
     private int _profileVersion = -1;
@@ -506,6 +507,30 @@ public sealed class InputActionMap
         }
     }
 
+    // A key pressed and released since the last poll is down for this poll and up for the next one. A held key
+    // that came up and went down again is up for this poll.
+    private static bool IsKeyDown(IKeyboardAdapter keyboard, BindingState binding, bool dropMissed)
+    {
+        var isDown = keyboard.IsDown(binding.Binding.KeyCode);
+        var presses = keyboard.GetPressCount(binding.Binding.KeyCode); // after IsDown, which it must include
+
+        // Fewer than seen: another keyboard adapter, whose count starts anew.
+        if (dropMissed || presses < binding.ReportedPresses)
+        {
+            binding.ReportedPresses = presses;
+        }
+        else if (presses != binding.ReportedPresses)
+        {
+            isDown = !binding.Active;
+            if (isDown)
+            {
+                binding.ReportedPresses++;
+            }
+        }
+
+        return isDown;
+    }
+
     private ActionState GetOrAddAction(string action)
     {
         if (!_actions.TryGetValue(action, out var state))
@@ -555,11 +580,12 @@ public sealed class InputActionMap
         var padsFresh = (samplePads || !_padsSampled) && SamplePads();
 
         var countEdges = _started && !_suppressNewlyHeld;
+        var dropMissed = _missed.IsStale(elapsed) || !countEdges;
         foreach (var binding in _bindings)
         {
             var active = binding.Binding.Kind switch
             {
-                InputBindingKind.Key => keyboard is not null && keyboard.IsDown(binding.Binding.KeyCode),
+                InputBindingKind.Key => keyboard is not null && IsKeyDown(keyboard, binding, dropMissed),
                 _ when !padsFresh => binding.Active,
                 InputBindingKind.GamepadButton => IsButtonDown(binding.Binding.Button!),
                 _ => IsStickPushed(binding.Binding.Stick, binding.Binding.Direction),
@@ -786,6 +812,9 @@ public sealed class InputActionMap
         public ActionState Action { get; }
 
         public bool Active { get; set; }
+
+        /// <summary>How many presses of the key this binding has seen, in the adapter's count.</summary>
+        public int ReportedPresses { get; set; }
     }
 
     private sealed class ActionState

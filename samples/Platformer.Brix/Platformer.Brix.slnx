@@ -5,7 +5,7 @@
   <Project Path="src/Platformer.Brix.UI/Platformer.Brix.UI.shproj" />
   <Project Path="src/libs/Platformer.Brix.Game/Platformer.Brix.Game.csproj" />
   <Project Path="src/Platformer.Brix.Core/Platformer.Brix.Core.csproj" />
-  <Project Path="src/Platformer.Brix.LinuxX11/Platformer.Brix.LinuxX11.csproj" />
+  <Project Path="src/Platformer.Brix.Linux/Platformer.Brix.Linux.csproj" />
   <Project Path="src/Platformer.Brix.MacOS/Platformer.Brix.MacOS.csproj" />
-  <Project Path="src/Platformer.Brix.Win32Skia/Platformer.Brix.Win32Skia.csproj" />
+  <Project Path="src/Platformer.Brix.Windows/Platformer.Brix.Windows.csproj" />
 </Solution>

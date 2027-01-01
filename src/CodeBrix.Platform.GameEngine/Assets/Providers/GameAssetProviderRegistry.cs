@@ -8,7 +8,7 @@ using CodeBrix.Platform.GameEngine.Audio;
 using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
 using CodeBrix.Platform.GameEngine.Scenes;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Assets.Providers; //CodeBrix (not from Gondwana)
 /// <summary>
@@ -266,7 +266,7 @@ public sealed class GameAssetProviderRegistry
     }
 
     /// <summary>
-    /// Materializes a font asset as an <see cref="SKTypeface"/>.
+    /// Materializes a font asset as an <see cref="GfxTypeface"/>.
     /// </summary>
     /// <param name="key">The namespaced asset key.</param>
     /// <returns>The registered typeface.</returns>
@@ -275,7 +275,7 @@ public sealed class GameAssetProviderRegistry
     /// <exception cref="UnsupportedGameAssetException">
     /// Thrown when the asset is not a font, or its provider cannot materialize fonts.
     /// </exception>
-    public SKTypeface LoadFont(string key)
+    public GfxTypeface LoadFont(string key)
     {
         var (provider, descriptor) = Resolve(key);
 

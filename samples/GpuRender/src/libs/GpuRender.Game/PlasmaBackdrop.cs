@@ -5,19 +5,19 @@ using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
-using SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace GpuRender.Game;
 
 /// <summary>
 /// A custom view-mode direct drawing that fills its bounds with an animated SkSL plasma
-/// (<see cref="SKRuntimeEffect"/>) under a drifting starfield. Because it is an ordinary
+/// (<see cref="GfxRuntimeEffect"/>) under a drifting starfield. Because it is an ordinary
 /// <see cref="DirectDrawingBase"/>, it participates in direct-drawing Z-ordering — give it a low
 /// <see cref="DirectDrawingBase.ZOrder"/> and overlays such as <see cref="TextBlock"/> render on
-/// top. On the GpuRendering-OpenGL (GPU) path its <see cref="OnDraw"/> runs on the GL thread with the
-/// <c>GRContext</c> current, so the shader executes on the GPU; on CpuRendering the same shader is
-/// evaluated by Skia's raster backend on the CPU.
+/// top. Its <see cref="OnDraw"/> runs on the engine thread. On the GpuRendering (GPU) path it
+/// records the drawing, and the shader executes on the GPU when the window is painted; on
+/// CpuRendering the same shader is evaluated by Skia's raster backend on the CPU.
 /// </summary>
 public sealed class PlasmaBackdrop : DirectDrawingBase
 {
@@ -46,10 +46,10 @@ half4 main(float2 fragCoord) {
     return half4(half3(col), 1.0);
 }";
 
-    private readonly SKRuntimeEffect _effect;
-    private readonly SKRuntimeEffectUniforms _uniforms;
-    private readonly SKPaint _plasmaPaint = new();
-    private readonly SKPaint _starPaint = new() { Color = SKColors.White, IsAntialias = true };
+    private readonly GfxRuntimeEffect _effect;
+    private readonly GfxRuntimeEffectUniforms _uniforms;
+    private readonly GfxPaint _plasmaPaint = new();
+    private readonly GfxPaint _starPaint = new() { Color = GfxColors.White, IsAntialias = true };
 
     // Star seeds fixed at construction so every frame is a pure function of engine time.
     private readonly float[] _starSeedX = new float[StarCount];
@@ -68,9 +68,9 @@ half4 main(float2 fragCoord) {
     public PlasmaBackdrop(RenderSurfaceHostBase renderSurfaceHost, View view, Rectangle screenBounds)
         : base(renderSurfaceHost, DirectDrawingMode.View, null, view, screenBounds, null, "plasma-backdrop")
     {
-        _effect = SKRuntimeEffect.CreateShader(PlasmaSksl, out var errors)
+        _effect = GfxRuntimeEffect.CreateShader(PlasmaSksl, out var errors)
             ?? throw new InvalidOperationException($"Plasma shader failed to compile: {errors}");
-        _uniforms = new SKRuntimeEffectUniforms(_effect);
+        _uniforms = new GfxRuntimeEffectUniforms(_effect);
 
         var rng = new Random(20260717);
         for (int i = 0; i < StarCount; i++)
@@ -84,7 +84,7 @@ half4 main(float2 fragCoord) {
 
     /// <summary>
     /// Marks the backdrop dirty every engine frame so the CpuRendering (CPU) dirty-rectangle path keeps
-    /// animating it; the GpuRendering-OpenGL (GPU) path re-renders the full surface each frame regardless.
+    /// animating it; the GpuRendering (GPU) path re-renders the full surface each frame regardless.
     /// </summary>
     /// <param name="tick">The current engine tick.</param>
     public override void Update(long tick)
@@ -103,7 +103,7 @@ half4 main(float2 fragCoord) {
             return;
 
         float time = (float)Engine.Instance.TotalSecondsEngineRunning;
-        var rect = destRectScreen.ToSKRect();
+        var rect = destRectScreen.ToGfxRect();
 
         // 1) Plasma: one rect through the SkSL shader.
         _uniforms["iTime"] = time;

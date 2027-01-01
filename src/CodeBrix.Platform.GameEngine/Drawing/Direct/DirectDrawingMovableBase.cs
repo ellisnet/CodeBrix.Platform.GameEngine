@@ -42,7 +42,7 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 /// <see cref="Movement"/> controller's position.
 /// </para>
 /// <para>
-/// Thread safety: This class is not thread-safe. All operations should be performed on the UI thread.
+/// Thread safety: This class is not thread-safe. It is drawn on the engine thread; change it there too, through Engine.EngineDispatcher from any other thread.
 /// </para>
 /// </remarks>
 public abstract class DirectDrawingMovableBase : DirectDrawingBase, IMovable

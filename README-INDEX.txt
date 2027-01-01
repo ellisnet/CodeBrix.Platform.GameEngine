@@ -12,11 +12,7 @@ AGENT-README FILES (consumer documentation, one per NuGet package)
   AGENT-README.txt
       CodeBrix.Platform.GameEngine.MitLicenseForever — the managed,
       cross-platform 2D / 2.5D game engine (engine core + CodeBrix.Platform host
-      layer, both assemblies in one package). License: MIT.
-
-  src/CodeBrix.Platform.GameEngine.Sdl2/AGENT-README.txt
-      CodeBrix.Platform.GameEngine.Sdl2.ZlibLicenseForever — optional SDL2 game
-      controller (gamepad) support for that engine. License: MIT AND Zlib.
+      layer with gamepad support, both assemblies in one package). License: MIT.
 
   src/CodeBrix.Platform.GameEngine.KenneyAssets/AGENT-README.txt
       CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever — optional
@@ -46,6 +42,9 @@ MAINTAINER AND EXTRAS
 
 NESTED READMEs (samples and tools)
 ----------------------------------
+  samples/Campfire.Brix/README.md
+      The 3D night game: how to play it, and how a 3D picture is drawn beside the
+      engine.
   samples/CardsAndDiceDemo/README.md
       The cards and dice sample: its table modes, controls, desktop heads and
       the unattended walkthrough.
@@ -56,12 +55,14 @@ NESTED READMEs (samples and tools)
       The side-view platform sample: its level rules and how it is built.
   samples/SpaceDuel.Brix/README.md
       The space-duel sample, including how to drop in licensed ship art.
+  samples/StarSiege.Brix/README.md
+      The space-shooter sample: its controls and how it is put together.
+  samples/Torchlight.Brix/README.md
+      The light and darkness sample: its controls and how it is put together.
   tools/padcheck/README.md
       The hand-run gamepad hardware check and its button/axis tables.
-  tools/sdl2_library_building/README.md
-      The Windows-ARM64 SDL2 build script: prerequisites, usage and switches.
-  EXTRAS-README.txt describes every sample and tool; those two tool READMEs are
-  the authoritative detail for the tools.
+  EXTRAS-README.txt describes every sample and tool; the tool README is the
+  authoritative detail for its tool.
 
 GENERAL
 -------

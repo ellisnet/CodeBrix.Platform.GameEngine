@@ -5,7 +5,7 @@ using CodeBrix.Platform.GameEngine.Assets.Models;
 using CodeBrix.Platform.GameEngine.Assets.Providers;
 using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
 using SilverAssertions;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
 namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
@@ -30,7 +30,7 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 0, fit);
         RenderedFrameStats stats = TestGltfModels.Measure(frame);
 
         //Assert
@@ -51,7 +51,7 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 0, fit);
         RenderedFrameStats stats = TestGltfModels.Measure(frame);
 
         //Assert - a square model in a square cell fills all of it but the 10 per cent padding
@@ -72,7 +72,7 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 0, fit);
         RenderedFrameStats stats = TestGltfModels.Measure(frame);
 
         //Assert
@@ -96,7 +96,7 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 0, fit);
         RenderedFrameStats stats = TestGltfModels.Measure(frame);
 
         //Assert - 45 per cent of full red, and still fully opaque
@@ -115,8 +115,8 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(model, null, 0, fit);
-        SKColor centre = frame.GetPixel(frame.Width / 2, frame.Height / 2);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 0, fit);
+        GfxColor centre = frame.GetPixel(frame.Width / 2, frame.Height / 2);
 
         //Assert - the green quad is nearer the camera, so the overlap shows green
         centre.Green.Should().BeGreaterThan(200);
@@ -133,8 +133,8 @@ public class ModelSpriteRendererTests
         GameModel doubleSided = DoubleSided(TestGltfModels.Quad());
 
         //Act
-        using SKBitmap culled = renderer.RenderFrame(single, null, 1, renderer.ComputeFit(single, null));
-        using SKBitmap drawn =
+        using GfxBitmap culled = renderer.RenderFrame(single, null, 1, renderer.ComputeFit(single, null));
+        using GfxBitmap drawn =
             renderer.RenderFrame(doubleSided, null, 1, renderer.ComputeFit(doubleSided, null));
 
         //Assert
@@ -152,8 +152,8 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap front = renderer.RenderFrame(model, null, 0, fit);
-        using SKBitmap side = renderer.RenderFrame(model, null, 2, fit);
+        using GfxBitmap front = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap side = renderer.RenderFrame(model, null, 2, fit);
         RenderedFrameStats frontStats = TestGltfModels.Measure(front);
         RenderedFrameStats sideStats = TestGltfModels.Measure(side);
 
@@ -173,8 +173,8 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap front = renderer.RenderFrame(model, null, 0, fit);
-        using SKBitmap back = renderer.RenderFrame(model, null, 4, fit);
+        using GfxBitmap front = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap back = renderer.RenderFrame(model, null, 4, fit);
 
         //Assert - the model is mirror-symmetric front to back and the camera's right vector flips,
         //  so the two silhouettes are horizontal mirrors of each other
@@ -213,8 +213,8 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, [clip]);
 
         //Act
-        using SKBitmap firstFrame = renderer.RenderFrame(model, clip.Frames[0], 0, fit);
-        using SKBitmap lastFrame = renderer.RenderFrame(model, clip.Frames[^1], 0, fit);
+        using GfxBitmap firstFrame = renderer.RenderFrame(model, clip.Frames[0], 0, fit);
+        using GfxBitmap lastFrame = renderer.RenderFrame(model, clip.Frames[^1], 0, fit);
         RenderedFrameStats first = TestGltfModels.Measure(firstFrame);
         RenderedFrameStats last = TestGltfModels.Measure(lastFrame);
 
@@ -238,8 +238,8 @@ public class ModelSpriteRendererTests
             new Vector4(1f, 1f, 1f, 0.2f), GameModelAlphaMode.Mask, alphaCutoff: 0.1f);
 
         //Act
-        using SKBitmap discarded = renderer.RenderFrame(below, null, 0, renderer.ComputeFit(below, null));
-        using SKBitmap kept = renderer.RenderFrame(above, null, 0, renderer.ComputeFit(above, null));
+        using GfxBitmap discarded = renderer.RenderFrame(below, null, 0, renderer.ComputeFit(below, null));
+        using GfxBitmap kept = renderer.RenderFrame(above, null, 0, renderer.ComputeFit(above, null));
 
         //Assert - a masked sample is either fully there or not there at all
         TestGltfModels.Measure(discarded).CoveredPixels.Should().Be(0);
@@ -259,8 +259,8 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(blended, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(blended, null, 0, fit);
-        SKColor centre = frame.GetPixel(frame.Width / 2, frame.Height / 2);
+        using GfxBitmap frame = renderer.RenderFrame(blended, null, 0, fit);
+        GfxColor centre = frame.GetPixel(frame.Width / 2, frame.Height / 2);
 
         //Assert - half the blue surface and half the red one behind it
         centre.Red.Should().BeInRange(80, 180);
@@ -277,9 +277,9 @@ public class ModelSpriteRendererTests
         GameModel wrapsBackward = TexturedQuad(-0.25f, -0.25f);
 
         //Act
-        using SKBitmap forward =
+        using GfxBitmap forward =
             renderer.RenderFrame(wrapsForward, null, 0, renderer.ComputeFit(wrapsForward, null));
-        using SKBitmap backward =
+        using GfxBitmap backward =
             renderer.RenderFrame(wrapsBackward, null, 0, renderer.ComputeFit(wrapsBackward, null));
 
         RenderedFrameStats forwardStats = TestGltfModels.Measure(forward);
@@ -312,7 +312,7 @@ public class ModelSpriteRendererTests
         ModelCameraFit fit = renderer.ComputeFit(model, null);
 
         //Act
-        using SKBitmap frame = renderer.RenderFrame(model, null, 1, fit);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 1, fit);
         int partiallyCovered = 0;
 
         for (int y = 0; y < frame.Height; y++)
@@ -345,7 +345,7 @@ public class ModelSpriteRendererTests
 
         //Act
         ModelCameraFit fit = renderer.ComputeFit(model, null);
-        using SKBitmap frame = renderer.RenderFrame(model, null, 0, fit);
+        using GfxBitmap frame = renderer.RenderFrame(model, null, 0, fit);
         RenderedFrameStats stats = TestGltfModels.Measure(frame);
 
         //Assert
@@ -424,7 +424,7 @@ public class ModelSpriteRendererTests
 
         //Act
         ModelCameraFit fit = renderer.ComputeFit(empty, null);
-        using SKBitmap frame = renderer.RenderFrame(empty, null, 0, fit);
+        using GfxBitmap frame = renderer.RenderFrame(empty, null, 0, fit);
 
         //Assert
         TestGltfModels.Measure(frame).CoveredPixels.Should().Be(0);

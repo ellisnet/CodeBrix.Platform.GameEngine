@@ -1,8 +1,8 @@
 using System.Drawing;
 using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,15 +13,15 @@ using System.Threading.Tasks;
 
 namespace CodeBrix.Platform.GameEngine.Rendering.Backbuffers; //was previously: Gondwana.Rendering.Backbuffers;
 /// <summary>
-/// Provides a bitmap-based backbuffer implementation for rendering operations using SkiaSharp.
+/// Provides a bitmap-based backbuffer implementation for rendering operations on the CPU.
 /// This backbuffer maintains an in-memory bitmap surface that can be drawn to from a render thread
 /// and safely snapshotted for display on the UI thread.
 /// </summary>
 public sealed class BitmapBackbuffer : BackbufferBase
 {
     private readonly object _gate = new();       // guards _buffer/_surface/_disposed
-    private SKBitmap? _buffer;
-    private SKSurface? _surface;
+    private GfxBitmap? _buffer;
+    private GfxSurface? _surface;
     private bool _disposed;
 
     // resize request (written by any thread, applied by the render thread in BeginFrame)
@@ -59,8 +59,11 @@ public sealed class BitmapBackbuffer : BackbufferBase
         Interlocked.Exchange(ref _requestedResolution, new(width, height)); // coalesce requests
     }
 
+    /// <inheritdoc/>
+    internal override bool HasPendingResize => Volatile.Read(ref _requestedResolution) is not null;
+
     /// <summary>
-    /// Gets the <see cref="SKCanvas"/> for drawing operations on this backbuffer.
+    /// Gets the <see cref="GfxCanvas"/> for drawing operations on this backbuffer.
     /// </summary>
     /// <value>
     /// The canvas instance that can be used to perform drawing operations.
@@ -68,14 +71,14 @@ public sealed class BitmapBackbuffer : BackbufferBase
     /// <remarks>
     /// Access to the canvas is thread-safe and synchronized using an internal lock.
     /// </remarks>
-    public override SKCanvas Canvas
+    public override GfxCanvas Canvas
     {
         get { lock (_gate) return _surface!.Canvas; }
     }
 
-    private readonly SKPaint _bitmapPaint = new SKPaint
+    private readonly GfxPaint _bitmapPaint = new GfxPaint
     {
-        BlendMode = SKBlendMode.SrcOver
+        BlendMode = GfxBlendMode.SrcOver
     };
 
     private ImageFilterQuality _filterQuality = ImageFilterQuality.None;
@@ -134,7 +137,7 @@ public sealed class BitmapBackbuffer : BackbufferBase
             c.RestoreToCount(1);
             c.Save();
             c.ResetMatrix();
-            c.ClipRect(new SKRect(0, 0, Width, Height));
+            c.ClipRect(new GfxRect(0, 0, Width, Height));
         }
     }
 
@@ -165,19 +168,19 @@ public sealed class BitmapBackbuffer : BackbufferBase
     /// </remarks>
     protected internal override void DrawTileFrame(Tile tile, RectangleF destRectScreen)
     {
-        var bmp = tile.CurrentFrame.SkBitmap;
+        var bmp = tile.CurrentFrame.GfxBitmap;
 
         if (bmp is null)
             return;
 
-        Canvas.DrawBitmap(bmp, destRectScreen.ToSKRect(), _filterQuality.ToSamplingOptions(), _bitmapPaint);
+        Canvas.DrawBitmap(bmp, destRectScreen.ToGfxRect(), _filterQuality.ToSamplingOptions(), _bitmapPaint);
     }
 
     /// <summary>
     /// Creates an immutable snapshot of the current backbuffer surface.
     /// </summary>
     /// <returns>
-    /// An <see cref="SKImage"/> representing the current state of the backbuffer.
+    /// An <see cref="GfxImage"/> representing the current state of the backbuffer.
     /// This image is immutable and safe to use on the UI thread.
     /// </returns>
     /// <exception cref="ObjectDisposedException">
@@ -187,7 +190,7 @@ public sealed class BitmapBackbuffer : BackbufferBase
     /// This method is thread-safe and is typically called by the render thread to produce an image
     /// that can be safely consumed by the UI thread for display.
     /// </remarks>
-    protected internal override SKImage Snapshot()
+    protected internal override GfxImage Snapshot()
     {
         lock (_gate)
         {
@@ -200,9 +203,9 @@ public sealed class BitmapBackbuffer : BackbufferBase
 
     private void CreateSurface(int width, int height)
     {
-        var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        _buffer = new SKBitmap(info);
-        _surface = SKSurface.Create(info, _buffer.GetPixels(), _buffer.Info.RowBytes);
+        var info = new GfxImageInfo(width, height, GfxColorType.Bgra8888, GfxAlphaType.Premul);
+        _buffer = new GfxBitmap(info);
+        _surface = GfxSurface.Create(info, _buffer.GetPixels(), _buffer.Info.RowBytes);
     }
 
     private void DisposeSurface_NoLock()
@@ -215,7 +218,7 @@ public sealed class BitmapBackbuffer : BackbufferBase
     /// Releases all resources used by the <see cref="BitmapBackbuffer"/>.
     /// </summary>
     /// <remarks>
-    /// This method disposes of the underlying SkiaSharp surface and bitmap resources.
+    /// This method disposes of the underlying surface and bitmap resources.
     /// The disposal is thread-safe and idempotent.
     /// </remarks>
     public override void Dispose()

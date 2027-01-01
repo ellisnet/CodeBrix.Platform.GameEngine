@@ -1,6 +1,6 @@
 using System;
 using System.Drawing;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.Platform.GameEngine.Rendering; //was previously: Gondwana.Rendering;
 
@@ -17,7 +17,7 @@ namespace CodeBrix.Platform.GameEngine.Rendering; //was previously: Gondwana.Ren
 /// <param name="DestinationRect">
 /// The adapter-space rectangle the complete logical image is drawn into, centred on both axes.
 /// </param>
-public readonly record struct PresentationTransform(float Scale, SKRect DestinationRect)
+public readonly record struct PresentationTransform(float Scale, GfxRect DestinationRect)
 {
     /// <summary>
     /// Fits the entire logical image inside the adapter, centred on both axes (letterboxing or
@@ -40,7 +40,7 @@ public readonly record struct PresentationTransform(float Scale, SKRect Destinat
         float width = bufferWidth * scale;
         float height = bufferHeight * scale;
 
-        return new(scale, SKRect.Create((adapterWidth - width) / 2f, (adapterHeight - height) / 2f, width, height));
+        return new(scale, GfxRect.Create((adapterWidth - width) / 2f, (adapterHeight - height) / 2f, width, height));
     }
 
     /// <summary>

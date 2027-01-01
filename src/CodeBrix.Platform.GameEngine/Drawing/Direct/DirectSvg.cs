@@ -4,8 +4,8 @@ using CodeBrix.Platform.GameEngine.Rendering;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
-using SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GraphicsCore.Skia;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,15 +21,15 @@ namespace CodeBrix.Platform.GameEngine.Drawing.Direct; //was previously: Gondwan
 public sealed class DirectSvg : DirectDrawingMovableBase
 {
     private readonly SvgResource _svgResource;
-    private readonly SKPaint _paint = new()
+    private readonly GfxPaint _paint = new()
     {
         IsAntialias = true,
-        BlendMode = SKBlendMode.SrcOver
+        BlendMode = GfxBlendMode.SrcOver
     };
 
     private ImageFilterQuality _filterQuality = ImageFilterQuality.Medium;
 
-    private SKBitmap? _cachedBitmap;
+    private GfxBitmap? _cachedBitmap;
     private int _cachedWidth;
     private int _cachedHeight;
 
@@ -91,7 +91,7 @@ public sealed class DirectSvg : DirectDrawingMovableBase
             _cachedHeight = height;
         }
 
-        backbuffer.Canvas.DrawBitmap(_cachedBitmap, destRectScreen.ToPixelAlignedRect().ToSKRect(), _filterQuality.ToSamplingOptions(), _paint);
+        backbuffer.Canvas.DrawBitmap(_cachedBitmap, destRectScreen.ToPixelAlignedRect().ToGfxRect(), _filterQuality.ToSamplingOptions(), _paint);
     }
 
     /// <inheritdoc />

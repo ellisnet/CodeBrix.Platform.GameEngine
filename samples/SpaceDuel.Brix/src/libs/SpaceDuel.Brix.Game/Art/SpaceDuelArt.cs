@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using System.Reflection;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
-using SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace SpaceDuel.Brix.Art;
 
@@ -48,7 +48,7 @@ public static class SpaceDuelArt
     /// The decoded embedded sheet, or a procedurally painted stand-in of the same shape when the
     /// embedded resource is missing or cannot be decoded.
     /// </returns>
-    public static SKBitmap LoadShipBitmap()
+    public static GfxBitmap LoadShipBitmap()
     {
         Assembly assembly = typeof(SpaceDuelArt).Assembly;
 
@@ -57,7 +57,7 @@ public static class SpaceDuelArt
         if (stream is null)
             return CreateFallbackShipBitmap();
 
-        return SKBitmap.Decode(stream) ?? CreateFallbackShipBitmap();
+        return GfxBitmap.Decode(stream) ?? CreateFallbackShipBitmap();
     }
 
     /// <summary>
@@ -65,16 +65,16 @@ public static class SpaceDuelArt
     /// holding the far stars, the near stars and the laser bolt.
     /// </summary>
     /// <returns>A newly allocated bitmap; the caller hands it to the tilesheet registry.</returns>
-    public static SKBitmap CreateEffectsBitmap()
+    public static GfxBitmap CreateEffectsBitmap()
     {
-        var bitmap = new SKBitmap(
+        var bitmap = new GfxBitmap(
             EffectsFrameSize * 3,
             EffectsFrameSize,
-            SKColorType.Rgba8888,
-            SKAlphaType.Premul);
+            GfxColorType.Rgba8888,
+            GfxAlphaType.Premul);
 
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(SKColors.Transparent);
+        using var canvas = new GfxCanvas(bitmap);
+        canvas.Clear(GfxColors.Transparent);
 
         DrawFarStars(canvas, FrameLeft(FarStarFrame));
         DrawNearStars(canvas, FrameLeft(NearStarFrame));
@@ -89,19 +89,20 @@ public static class SpaceDuelArt
     /// ready for the engine's splash overlay. The art is drawn in code, so the sample carries no
     /// third-party logo.
     /// </summary>
+    /// <param name="typeface">The font of the title and of the lines below it.</param>
     /// <returns>A seekable stream positioned at the start of the encoded image.</returns>
-    public static Stream CreateTitleSplashStream()
+    public static Stream CreateTitleSplashStream(GfxTypeface typeface)
     {
-        using var bitmap = new SKBitmap(
+        using var bitmap = new GfxBitmap(
             SplashWidth,
             SplashHeight,
-            SKColorType.Rgba8888,
-            SKAlphaType.Premul);
+            GfxColorType.Rgba8888,
+            GfxAlphaType.Premul);
 
-        using (var canvas = new SKCanvas(bitmap))
+        using (var canvas = new GfxCanvas(bitmap))
         {
-            canvas.Clear(SKColors.Transparent);
-            DrawTitleCard(canvas);
+            canvas.Clear(GfxColors.Transparent);
+            DrawTitleCard(canvas, typeface);
             canvas.Flush();
         }
 
@@ -110,13 +111,13 @@ public static class SpaceDuelArt
 
     private static int FrameLeft(int frame) => frame * EffectsFrameSize;
 
-    private static void DrawFarStars(SKCanvas canvas, int x)
+    private static void DrawFarStars(GfxCanvas canvas, int x)
     {
-        using var paint = new SKPaint
+        using var paint = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Fill,
-            Color = new SKColor(138, 177, 220, 185)
+            Style = GfxPaintStyle.Fill,
+            Color = new GfxColor(138, 177, 220, 185)
         };
 
         canvas.DrawCircle(x + 9, 11, 1f, paint);
@@ -124,71 +125,71 @@ public static class SpaceDuelArt
         canvas.DrawCircle(x + 29, 51, 1.1f, paint);
     }
 
-    private static void DrawNearStars(SKCanvas canvas, int x)
+    private static void DrawNearStars(GfxCanvas canvas, int x)
     {
-        using var paint = new SKPaint
+        using var paint = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Fill,
-            Color = new SKColor(245, 249, 255, 235)
+            Style = GfxPaintStyle.Fill,
+            Color = new GfxColor(245, 249, 255, 235)
         };
 
         canvas.DrawCircle(x + 14, 17, 1.8f, paint);
         canvas.DrawCircle(x + 51, 43, 1.3f, paint);
 
-        paint.Color = new SKColor(115, 210, 242, 210);
+        paint.Color = new GfxColor(115, 210, 242, 210);
         canvas.DrawCircle(x + 34, 8, 1.5f, paint);
     }
 
-    private static void DrawLaser(SKCanvas canvas, int x)
+    private static void DrawLaser(GfxCanvas canvas, int x)
     {
-        using var glow = new SKPaint
+        using var glow = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Fill,
-            Color = new SKColor(55, 226, 255, 90)
+            Style = GfxPaintStyle.Fill,
+            Color = new GfxColor(55, 226, 255, 90)
         };
 
         canvas.DrawRoundRect(
-            new SKRect(x + 26, 7, x + 38, 57),
+            new GfxRect(x + 26, 7, x + 38, 57),
             6,
             6,
             glow);
 
-        using var core = new SKPaint
+        using var core = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Fill,
-            Color = new SKColor(210, 252, 255, 255)
+            Style = GfxPaintStyle.Fill,
+            Color = new GfxColor(210, 252, 255, 255)
         };
 
         canvas.DrawRoundRect(
-            new SKRect(x + 30, 9, x + 34, 55),
+            new GfxRect(x + 30, 9, x + 34, 55),
             2,
             2,
             core);
     }
 
-    private static void DrawTitleCard(SKCanvas canvas)
+    private static void DrawTitleCard(GfxCanvas canvas, GfxTypeface typeface)
     {
-        var panel = new SKRect(20, 20, SplashWidth - 20, SplashHeight - 20);
+        var panel = new GfxRect(20, 20, SplashWidth - 20, SplashHeight - 20);
 
-        using (var backdrop = new SKPaint
+        using (var backdrop = new GfxPaint
                {
                    IsAntialias = true,
-                   Style = SKPaintStyle.Fill,
-                   Color = new SKColor(6, 14, 32, 232)
+                   Style = GfxPaintStyle.Fill,
+                   Color = new GfxColor(6, 14, 32, 232)
                })
         {
             canvas.DrawRoundRect(panel, 26f, 26f, backdrop);
         }
 
-        using (var border = new SKPaint
+        using (var border = new GfxPaint
                {
                    IsAntialias = true,
-                   Style = SKPaintStyle.Stroke,
+                   Style = GfxPaintStyle.Stroke,
                    StrokeWidth = 3f,
-                   Color = new SKColor(82, 207, 236, 235)
+                   Color = new GfxColor(82, 207, 236, 235)
                })
         {
             canvas.DrawRoundRect(panel, 26f, 26f, border);
@@ -197,11 +198,11 @@ public static class SpaceDuelArt
         // A short arc of "stars" so the card reads as space even before the scene appears.
         var random = new Random(4271);
 
-        using (var star = new SKPaint
+        using (var star = new GfxPaint
                {
                    IsAntialias = true,
-                   Style = SKPaintStyle.Fill,
-                   Color = new SKColor(190, 216, 245, 150)
+                   Style = GfxPaintStyle.Fill,
+                   Color = new GfxColor(190, 216, 245, 150)
                })
         {
             for (int index = 0; index < 90; index++)
@@ -212,101 +213,99 @@ public static class SpaceDuelArt
             }
         }
 
-        SKTypeface typeface = SKTypeface.Default;
-
-        using (var titleFont = new SKFont(typeface, 108f))
-        using (var glow = new SKPaint
+        using (var titleFont = new GfxFont(typeface, 108f))
+        using (var glow = new GfxPaint
                {
                    IsAntialias = true,
-                   Style = SKPaintStyle.Fill,
-                   Color = new SKColor(55, 226, 255, 120)
+                   Style = GfxPaintStyle.Fill,
+                   Color = new GfxColor(55, 226, 255, 120)
                })
-        using (var title = new SKPaint
+        using (var title = new GfxPaint
                {
                    IsAntialias = true,
-                   Style = SKPaintStyle.Fill,
-                   Color = new SKColor(238, 250, 255, 255)
+                   Style = GfxPaintStyle.Fill,
+                   Color = new GfxColor(238, 250, 255, 255)
                })
         {
-            canvas.DrawText("SPACE DUEL", SplashWidth * 0.5f + 4f, 214f, SKTextAlign.Center, titleFont, glow);
-            canvas.DrawText("SPACE DUEL", SplashWidth * 0.5f, 210f, SKTextAlign.Center, titleFont, title);
+            canvas.DrawText("SPACE DUEL", SplashWidth * 0.5f + 4f, 214f, GfxTextAlign.Center, titleFont, glow);
+            canvas.DrawText("SPACE DUEL", SplashWidth * 0.5f, 210f, GfxTextAlign.Center, titleFont, title);
         }
 
-        using (var subtitleFont = new SKFont(typeface, 34f))
-        using (var subtitle = new SKPaint
+        using (var subtitleFont = new GfxFont(typeface, 34f))
+        using (var subtitle = new GfxPaint
                {
                    IsAntialias = true,
-                   Style = SKPaintStyle.Fill,
-                   Color = new SKColor(140, 205, 232, 235)
+                   Style = GfxPaintStyle.Fill,
+                   Color = new GfxColor(140, 205, 232, 235)
                })
         {
             canvas.DrawText("A CodeBrix.Platform.GameEngine sample", SplashWidth * 0.5f, 276f,
-                SKTextAlign.Center, subtitleFont, subtitle);
+                GfxTextAlign.Center, subtitleFont, subtitle);
 
             canvas.DrawText("A/D turn   W thrust   Space fire   R restart", SplashWidth * 0.5f, 330f,
-                SKTextAlign.Center, subtitleFont, subtitle);
+                GfxTextAlign.Center, subtitleFont, subtitle);
         }
     }
 
-    private static SKBitmap CreateFallbackShipBitmap()
+    private static GfxBitmap CreateFallbackShipBitmap()
     {
-        var bitmap = new SKBitmap(
+        var bitmap = new GfxBitmap(
             ShipFrameSize * 2,
             ShipFrameSize * 2,
-            SKColorType.Rgba8888,
-            SKAlphaType.Premul);
+            GfxColorType.Rgba8888,
+            GfxAlphaType.Premul);
 
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(SKColors.Transparent);
+        using var canvas = new GfxCanvas(bitmap);
+        canvas.Clear(GfxColors.Transparent);
 
-        DrawFallbackShip(canvas, 0, 0, new SKColor(120, 205, 245, 255), new SKColor(232, 248, 255, 255));
-        DrawFallbackShip(canvas, 1, 0, new SKColor(244, 128, 96, 255), new SKColor(255, 226, 205, 255));
-        DrawFallbackShip(canvas, 0, 1, new SKColor(180, 148, 245, 255), new SKColor(238, 228, 255, 255));
-        DrawFallbackShip(canvas, 1, 1, new SKColor(126, 226, 158, 255), new SKColor(226, 255, 236, 255));
+        DrawFallbackShip(canvas, 0, 0, new GfxColor(120, 205, 245, 255), new GfxColor(232, 248, 255, 255));
+        DrawFallbackShip(canvas, 1, 0, new GfxColor(244, 128, 96, 255), new GfxColor(255, 226, 205, 255));
+        DrawFallbackShip(canvas, 0, 1, new GfxColor(180, 148, 245, 255), new GfxColor(238, 228, 255, 255));
+        DrawFallbackShip(canvas, 1, 1, new GfxColor(126, 226, 158, 255), new GfxColor(226, 255, 236, 255));
 
         canvas.Flush();
         return bitmap;
     }
 
-    private static void DrawFallbackShip(SKCanvas canvas, int column, int row, SKColor hull, SKColor trim)
+    private static void DrawFallbackShip(GfxCanvas canvas, int column, int row, GfxColor hull, GfxColor trim)
     {
         float left = column * ShipFrameSize;
         float top = row * ShipFrameSize;
         float centerX = left + ShipFrameSize * 0.5f;
 
         // The sheet's frames point "up"; the engine rotates the sprite to the ship's heading.
-        using var body = new SKPathBuilder();
+        using var body = new GfxPathBuilder();
         body.MoveTo(centerX, top + ShipFrameSize * 0.09f);
         body.LineTo(left + ShipFrameSize * 0.83f, top + ShipFrameSize * 0.86f);
         body.LineTo(centerX, top + ShipFrameSize * 0.70f);
         body.LineTo(left + ShipFrameSize * 0.17f, top + ShipFrameSize * 0.86f);
         body.Close();
 
-        using SKPath path = body.Snapshot();
+        using GfxPath path = body.Snapshot();
 
-        using var hullPaint = new SKPaint
+        using var hullPaint = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Fill,
+            Style = GfxPaintStyle.Fill,
             Color = hull
         };
 
         canvas.DrawPath(path, hullPaint);
 
-        using var trimPaint = new SKPaint
+        using var trimPaint = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Stroke,
+            Style = GfxPaintStyle.Stroke,
             StrokeWidth = 10f,
             Color = trim
         };
 
         canvas.DrawPath(path, trimPaint);
 
-        using var canopy = new SKPaint
+        using var canopy = new GfxPaint
         {
             IsAntialias = true,
-            Style = SKPaintStyle.Fill,
+            Style = GfxPaintStyle.Fill,
             Color = trim.WithAlpha(210)
         };
 

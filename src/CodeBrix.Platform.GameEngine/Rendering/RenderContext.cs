@@ -30,10 +30,10 @@ internal sealed class RenderContext
         View = view;
         Tick = tick;
 
-        // Capture every value used by the view's world/screen transform. GPU
-        // rendering occurs on the UI/GL thread while the engine thread continues
-        // updating cameras and animated viewports, so reading these values live
-        // while drawing can produce multiple transforms within one frame.
+        // Capture every value used by the view's world/screen transform. A game can
+        // move cameras and viewports from another thread or from a drawing callback,
+        // so reading these values live while drawing can produce multiple transforms
+        // within one frame.
         CameraPositionPx = view.Camera.PositionPx;
         ViewportTargetRectPx = view.Viewport.TargetRectPx;
         ViewportScreenOffsetPx = view.Viewport.ScreenOffsetPx;

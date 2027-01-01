@@ -46,8 +46,8 @@ public class CyclesPerSecondCalculatedEventArgs : EventArgs
     public double NetCPS;
 
     /// <summary>
-    /// The actual GPU presentation rate, measured by counting successful GPU <c>PaintSurface</c>
-    /// callbacks over the same sampling window used for <see cref="NetCPS"/>. This reflects the
+    /// The actual GPU presentation rate, measured by counting the frames the GPU
+    /// adapters drew over the same sampling window used for <see cref="NetCPS"/>. This reflects the
     /// presentation throughput for GPU-rendered surfaces (e.g. <c>GpuBackbuffer</c>), which run
     /// independently of the engine's background loop. On platforms where the presentation cadence
     /// is independent of the engine's foreground cadence, this value can differ from

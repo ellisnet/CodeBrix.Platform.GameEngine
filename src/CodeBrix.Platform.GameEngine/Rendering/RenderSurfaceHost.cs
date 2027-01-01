@@ -1,13 +1,14 @@
 using System.Drawing;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
+using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.Platform.GameEngine.Drawing.Direct;
 using CodeBrix.Platform.GameEngine.Effects;
 using CodeBrix.Platform.GameEngine.Extensibility;
 using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.GameEngine.Rendering.Views;
 using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.SkiaSharp;
+using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.Platform.GameEngine.Timers;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,9 +25,9 @@ namespace CodeBrix.Platform.GameEngine.Rendering; //was previously: Gondwana.Ren
 /// <remarks>
 /// RenderSurfaceHost&lt;TBackbuffer&gt; is responsible for managing the lifecycle of the backbuffer, handling
 /// scene binding, and coordinating redraws based on scene and view changes. It supports partial or full redraws
-/// depending on the state of the scene and the RedrawDirtyRectangleOnly property. Thread safety
-/// is not guaranteed; all interactions should occur on the UI thread associated with the render surface
-/// adapter.
+/// depending on the state of the scene and the RedrawDirtyRectangleOnly property. The scene
+/// is drawn, or for a GPU surface recorded, on the engine thread. Apart from
+/// <see cref="RenderSurfaceHostBase.RequestRenderResolution"/> the class is not thread-safe.
 /// </remarks>
 /// <typeparam name="TBackbuffer">
 /// The type of backbuffer used for rendering. Must inherit from <see cref="BackbufferBase"/>.
@@ -41,6 +42,16 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
     private float _deferredRenderScale = float.NaN;
     private (int Width, int Height)? _deferredResolution;
     private Scene _scene = Scene.Empty;
+
+    // Held while a GPU frame is recorded, so that the host is not disposed under it.
+    private readonly object _recordingGate = new();
+
+    // Held while a resolution is requested and published together.
+    private readonly object _resolutionGate = new();
+
+    // Differ while the render resolution is being changed. Written on the thread that asks for the change.
+    private int _resolutionChangesStarted;
+    private int _resolutionChangesFinished;
 
     private readonly RenderSurfaceAdapterBase _renderSurfaceAdapter;
     private readonly ViewManager _viewManager;
@@ -88,24 +99,17 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
     /// from an engine-wide plugin, implement <see cref="IEnginePlugin.OnPostRenderCanvas"/> instead.
     /// </para>
     /// <para>
-    /// Threading:
-    /// <list type="bullet">
-    /// <item><description>
-    ///   <strong>CPU/bitmap surfaces</strong> — raised on the engine background thread.
-    /// </description></item>
-    /// <item><description>
-    ///   <strong>GPU/GL surfaces</strong> — raised on the GL thread from within
-    ///   <c>PaintSurface</c>, while the <c>GRContext</c> is current.
-    ///   Do not marshal GPU canvas operations to a different thread.
-    /// </description></item>
-    /// </list>
+    /// Threading: raised on the engine thread, for CPU and GPU surfaces alike. On a GPU surface the canvas
+    /// records the frame, which is drawn later on another thread: it has no
+    /// <see cref="GfxCanvas.Surface"/>, no pixels can be read from it, and an image that exists on the GPU only
+    /// cannot be drawn on it. Do not keep the canvas.
     /// </para>
     /// <para>
     /// This event is not raised when a frame is skipped (scene not dirty) or when the surface has
     /// no configured views.
     /// </para>
     /// </remarks>
-    public event Action<SKCanvas>? RenderBackbufferPostScene;
+    public event Action<GfxCanvas>? RenderBackbufferPostScene;
 
     private RenderSurfaceHost() : base() => _viewManager = new ViewManager(this);
 
@@ -166,7 +170,16 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         Backbuffer.BeginFrame();
 
         Backbuffer.SizeChanged += OnBackbufferSizeChanged;
+
+        // The engine thread may be running: from here on it draws this host.
+        _constructed = true;
+        RenderSurfaceHostRegistry.OnConstructed();
     }
+
+    private volatile bool _constructed;
+
+    /// <inheritdoc />
+    internal override bool IsConstructed => _constructed;
 
     private static TBackbuffer CreateBackbuffer(int width, int height)
     {
@@ -348,6 +361,53 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         BindToScene?.Invoke(this, new RenderSurfaceHostBindEventArgs(oldScene, _scene));
     }
 
+    /// <inheritdoc />
+    internal override bool RecordGpuFrame(long tick, bool always = false)
+    {
+        lock (_recordingGate)
+        {
+            if (_disposed || !Backbuffer.IsGpuThreadRendered)
+                return false;
+
+            if (!always && !Backbuffer.WantsFrame(HighResTimer.GetCurrentTick()))
+                return false;
+
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                int changes = Volatile.Read(ref _resolutionChangesFinished);
+
+                try
+                {
+                    RenderToBackbuffer(tick);
+                }
+                catch
+                {
+                    // A handler may have disposed this host.
+                    _backbuffer?.CancelFrame();
+                    throw;
+                }
+
+                if (_disposed)
+                    return false;
+
+                if (Volatile.Read(ref _resolutionChangesStarted) == changes)
+                {
+                    Backbuffer.EndFrame();
+                    return true;
+                }
+
+                // The render resolution was changed while the frame was recorded, so its views and its size
+                // may not belong together. It is not shown.
+                Backbuffer.CancelFrame();
+
+                if (!always)
+                    break;
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>
     /// Renders all visible scene layers for every configured view onto the backbuffer.
     /// Called as part of DoForegroundTasks().
@@ -370,22 +430,45 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             return;
         }
 
-        // For GL-thread-rendered backbuffers (GpuBackbuffer), the RefreshQueue mechanism is
-        // unreliable: AddWorldRect and ClearRefreshQueue both post to the engine thread, so
-        // enqueued rects are not present when CollectDirtyScreenArea runs, and posted clears
-        // can silently discard dirty rects that were added after the last GL frame.
-        // Instead, always re-render the entire surface each GL paint callback.
-        if (Backbuffer.IsGlThreadRendered)
+        // A GPU frame can be dropped before it is shown, so each one is rendered completely
+        // and the RefreshQueue is not used.
+        if (Backbuffer.IsGpuThreadRendered)
         {
             RenderToBackbufferGpuFull(tick);
             RenderBackbufferEnd?.Invoke();
             return;
         }
 
-        if (ViewManager.Views.Count == 0)
+        // The request is taken before anything is looked at: what another thread changes and requests from here
+        // on is left for the next frame.
+        var scene = Scene;
+        bool fullRefresh = scene.TakeFullRefreshRequest();
+
+        try
+        {
+            RenderToBackbufferDirtyRegions(tick, fullRefresh);
+        }
+        catch
+        {
+            // The engine goes on after an exception, and the next frame has to do what this one did not finish.
+            if (fullRefresh)
+                scene.FullRefreshNeeded = true;
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Renders the regions of a bitmap surface that changed since the last frame, or all of it.
+    /// </summary>
+    private void RenderToBackbufferDirtyRegions(long tick, bool fullRefresh)
+    {
+        // One look at the views for the whole frame: another thread may change their order meanwhile.
+        var views = ViewManager.Views;
+
+        if (views.Count == 0)
         {
             Backbuffer.ClearRect(new Rectangle(0, 0, Backbuffer.Width, Backbuffer.Height));
-            Scene.FullRefreshNeeded = false;
             RenderBackbufferEnd?.Invoke();
             return;
         }
@@ -393,14 +476,13 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         // A view-level effect (fade, wipe, slide, shake) recomposes the whole surface every frame,
         // so the dirty-rectangle optimization is suspended for as long as one is running. Effects
         // that target only a scene layer keep dirty rects.
-        bool fullViewComposition = ViewManager.Views.Any(view => view.HasPresentationEffect)
+        bool fullViewComposition = views.Any(view => view.HasPresentationEffect)
             || Scene.VisibleSceneLayers.Any(layer => layer.WrapHorizontally || layer.WrapVertically);
 
         // 0) If there are no visible SceneLayers, just clear and publish the full frame.
         if (Scene.CountOfVisibleLayers == 0)
         {
             Backbuffer.ClearRect(new Rectangle(0, 0, Backbuffer.Width, Backbuffer.Height));
-            Scene.FullRefreshNeeded = false;
         }
         else
         {
@@ -408,7 +490,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             //    clear the ENTIRE backbuffer surface, then mark all layers dirty so they redraw.
             //    A running view effect takes the same route on every dirty frame; the full-surface
             //    clear below is the one this port already performs here, so it is not repeated.
-            if (Scene.FullRefreshNeeded || (fullViewComposition && Scene.IsDirty))
+            if (fullRefresh || (fullViewComposition && Scene.IsDirty))
             {
                 // Clear the whole surface — NOT just the per-viewport dirty rects that
                 // PreclearScreenAreas handles below (those are clipped to Viewport.TargetRectPx).
@@ -433,7 +515,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         }
 
         // 2) Render all views to Backbuffer. Draw layers back -> front (ascending Z).
-        foreach (var view in ViewManager.Views)
+        foreach (var view in views)
         {
             RenderContext.Push(view, tick);
 
@@ -446,7 +528,8 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
                     overlay.ForceRefresh();
                 }
 
-                // 2.2) identify dirty SCREEN areas across all layers for this view
+                // 2.2) identify dirty SCREEN areas across all layers for this view; every layer is
+                //      drawn in all of them, because clearing them removes all layers there
                 var dirtyScreenRects = CollectDirtyScreenArea(view);
 
                 // 2.3) Clip to this view's viewport
@@ -455,10 +538,10 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
                 // clip inclusive to current viewport
                 Backbuffer.Canvas.Save();
                 Backbuffer.Canvas.ResetMatrix();
-                Backbuffer.Canvas.ClipRect(vp.ToSKRect(), SKClipOperation.Intersect, antialias: false);
+                Backbuffer.Canvas.ClipRect(vp.ToGfxRect(), GfxClipOperation.Intersect, antialias: false);
 
                 // clip exclusive to higher Z-order views
-                foreach (var blocker in ViewManager.GetViewsAbove(view))
+                foreach (var blocker in views.Skip(views.IndexOf(view) + 1))
                 {
                     // A view running a presentation effect no longer occludes what is under it.
                     if (!blocker.BlocksViewsBelow)
@@ -466,7 +549,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
 
                     var overlap = Rectangle.Intersect(vp, blocker.GetRenderViewportTargetRectPx());
                     if (!overlap.IsEmpty)
-                        Backbuffer.Canvas.ClipRect(overlap.ToSKRect(), SKClipOperation.Difference, antialias: false);
+                        Backbuffer.Canvas.ClipRect(overlap.ToGfxRect(), GfxClipOperation.Difference, antialias: false);
                 }
 
                 int viewPresentation = BeginPresentation(
@@ -486,7 +569,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
                     else
                     {
                         // 2.4) Pre-clear dirty areas on backbuffer to Backbuffer.ClearColor
-                        PreclearScreenAreas(view, dirtyScreenRects);
+                        PreclearScreenAreas(dirtyScreenRects);
                     }
 
                     // 2.5) Render each visible layer's dirty regions for this view
@@ -506,7 +589,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
                         if (layerPresentation == 0)
                             continue;
 
-                        RenderLayerDirtyRegions(view, layer);
+                        RenderLayerDirtyRegions(view, layer, dirtyScreenRects);
                         EndPresentation(layerPresentation);
                     }
 
@@ -527,10 +610,9 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         }
 
         // 3) Clear layer queues now that we've consumed them (avoids re-drawing same tiles next frame)
-        for (int i = 0; i < Scene.CountOfVisibleLayers; i++)
-            Scene.VisibleSceneLayers[i].RefreshQueue.ClearRefreshQueue();
-
-        Scene.FullRefreshNeeded = false;
+        var drawnLayers = Scene.VisibleSceneLayers;
+        for (int i = 0; i < drawnLayers.Count; i++)
+            drawnLayers[i].RefreshQueue.ClearRefreshQueue();
 
         // Notify subscribers that all scene content has been drawn and the canvas is ready for
         // post-scene effects.  Fires before RenderBackbufferEnd so subscribers still have a
@@ -541,33 +623,18 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
     }
 
     /// <summary>
-    /// Full-surface rendering path used exclusively for GL-thread-rendered backbuffers
+    /// Full-surface rendering path used exclusively for GPU-rendered backbuffers
     /// (i.e. <see cref="GpuBackbuffer"/>).
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The standard dirty-rectangle path (<see cref="EnqueueFullSceneRefresh"/>,
-    /// <see cref="CollectDirtyScreenArea"/>, and <see cref="RefreshQueue.ClearRefreshQueue"/>)
-    /// relies on posting work items to the engine thread.  When
-    /// <see cref="BackbufferBase.IsGlThreadRendered"/> is <see langword="true"/> this posting
-    /// causes two races:
+    /// A frame of a GPU surface is recorded, and it is dropped when a newer one is finished before the
+    /// window was painted. It must therefore be complete in itself, and cannot consist of the regions that
+    /// changed since the one before.
     /// </para>
-    /// <list type="number">
-    /// <item><description>
-    ///   Full-refresh world rects enqueued by <see cref="EnqueueFullSceneRefresh"/> are not yet
-    ///   present in the queue when <see cref="CollectDirtyScreenArea"/> runs in the same GL frame,
-    ///   so large regions are silently skipped.
-    /// </description></item>
-    /// <item><description>
-    ///   The posted <see cref="RefreshQueue.ClearRefreshQueue"/> may execute on the engine thread
-    ///   after new dirty rects have been added by game logic, wiping those rects before the next
-    ///   GL frame can render them.
-    /// </description></item>
-    /// </list>
     /// <para>
     /// This method bypasses the <see cref="RefreshQueue"/> entirely: it clears and re-draws the
-    /// full viewport on every GL paint callback, which is correct because the GL paint fires once
-    /// per vsync and there is no partial-blit optimisation to preserve.
+    /// full viewport for every frame. The GPU presents the whole surface in any case.
     /// </para>
     /// </remarks>
     private void RenderToBackbufferGpuFull(long tick)
@@ -579,13 +646,17 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             return;
         }
 
+        // Every frame is complete; the request is taken as on a bitmap surface.
+        Scene.TakeFullRefreshRequest();
+
         // When there are no views at all, clear the whole surface and bail.
         // If there ARE views but no scene layers, we fall through so view-mode
         // DirectDrawings (e.g. a splash screen overlay) are still rendered.
-        if (ViewManager.Views.Count == 0)
+        var views = ViewManager.Views;
+
+        if (views.Count == 0)
         {
             Backbuffer.ClearRect(new Rectangle(0, 0, Backbuffer.Width, Backbuffer.Height));
-            Scene.FullRefreshNeeded = false;
             return;
         }
 
@@ -594,14 +665,14 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         // presentation group below.
         Backbuffer.ClearRect(new Rectangle(0, 0, Backbuffer.Width, Backbuffer.Height));
 
-        foreach (var view in ViewManager.Views)
+        foreach (var view in views)
         {
             RenderContext.Push(view, tick);
 
             try
             {
                 // 1) View overlays are drawn unconditionally by this full-frame path.
-                //    They must not enqueue dirty regions that GL rendering never consumes.
+                //    They must not enqueue dirty regions that GPU rendering never consumes.
                 var overlays = DirectDrawingManager.Instance.GetDrawingsForView(view);
 
                 var vp = view.GetRenderViewportTargetRectPx();
@@ -609,9 +680,9 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
                 // 2) Clip to this view's viewport, excluding areas covered by higher Z-order views.
                 Backbuffer.Canvas.Save();
                 Backbuffer.Canvas.ResetMatrix();
-                Backbuffer.Canvas.ClipRect(vp.ToSKRect(), SKClipOperation.Intersect, antialias: false);
+                Backbuffer.Canvas.ClipRect(vp.ToGfxRect(), GfxClipOperation.Intersect, antialias: false);
 
-                foreach (var blocker in ViewManager.GetViewsAbove(view))
+                foreach (var blocker in views.Skip(views.IndexOf(view) + 1))
                 {
                     // A view running a presentation effect no longer occludes what is under it.
                     if (!blocker.BlocksViewsBelow)
@@ -619,7 +690,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
 
                     var overlap = Rectangle.Intersect(vp, blocker.GetRenderViewportTargetRectPx());
                     if (!overlap.IsEmpty)
-                        Backbuffer.Canvas.ClipRect(overlap.ToSKRect(), SKClipOperation.Difference, antialias: false);
+                        Backbuffer.Canvas.ClipRect(overlap.ToGfxRect(), GfxClipOperation.Difference, antialias: false);
                 }
 
                 int viewPresentation = BeginPresentation(
@@ -657,8 +728,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
                         layerWorldRectF.Inflate(layer.TileWidth, layer.TileHeight);
                         var layerWorldRect = layerWorldRectF.ToPixelAlignedRect();
 
-                        var drawables = layer.GetDrawablesInWorldRect(layerWorldRect);
-                        Backbuffer.DrawDrawables(view, drawables, vp);
+                        Backbuffer.DrawLayer(view, layer, layerWorldRect, vp);
 
                         EndPresentation(layerPresentation);
                     }
@@ -678,11 +748,8 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             }
         }
 
-        Scene.FullRefreshNeeded = false;
-
         // Notify subscribers that all scene content has been drawn and the canvas is ready for
-        // post-scene effects.  For GPU surfaces this runs on the GL thread while GRContext is
-        // current, so subscribers may safely issue Skia GPU draw calls.
+        // post-scene effects. The canvas records the frame that is then drawn on the GPU.
         InvokePostSceneCanvasHooks();
     }
 
@@ -690,14 +757,16 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
 
     private void EnqueueFullSceneRefresh()
     {
+        var layers = Scene.VisibleSceneLayers;
+
         foreach (var view in ViewManager.Views)
         {
             var viewport = view.Viewport;
             var screenRect = viewport.TargetRectPx;
 
-            for (int i = 0; i < Scene.CountOfVisibleLayers; i++)
+            for (int i = 0; i < layers.Count; i++)
             {
-                var layer = Scene.VisibleSceneLayers[i];
+                var layer = layers[i];
 
                 // 1) Compute layer-specific visible world rect
                 var layerWorldRect = view.ScreenRectToWorldRect(layer, screenRect);
@@ -743,62 +812,33 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             }
         }
 
-        return dirty;
+        return dirty.WithoutOverlaps();
     }
 
-    private void PreclearScreenAreas(View view, List<Rectangle> screenRects)
+    // The rectangles do not overlap and lie inside the viewport of the view.
+    private void PreclearScreenAreas(List<Rectangle> screenRects)
     {
-        if (Backbuffer is null || screenRects is null || screenRects.Count == 0)
-            return;
+        // Clear just these patches (overwrite with Backbuffer.ClearColor)
+        foreach (var screenRect in screenRects)
+            Backbuffer.ClearRect(screenRect);
+    }
 
+    // Draws one layer in exactly the areas that were cleared for the view. The rectangles are whole pixels
+    // of the screen and do not overlap: a pixel that was drawn twice would show half-transparent content
+    // twice, and one that was cleared but not drawn would stay empty.
+    private void RenderLayerDirtyRegions(View view, SceneLayer layer, List<Rectangle> screenRects)
+    {
         foreach (var screenRect in screenRects)
         {
-            var screenRectViewport = Rectangle.Intersect(screenRect, view.GetRenderViewportTargetRectPx());
+            // The world rectangle is rounded outwards, so it finds everything that touches the area;
+            // the clip to the area itself cuts off the rest.
+            var worldRect = view.ScreenRectToWorldRect(layer, screenRect).ToPixelAlignedRect();
 
-            if (screenRectViewport.IsEmpty || screenRectViewport.Width <= 0 || screenRectViewport.Height <= 0)
+            if (worldRect.IsEmpty)
                 continue;
 
-            // Clear just this patch (overwrite with Backbuffer.ClearColor)
-            Backbuffer.ClearRect(screenRectViewport);
-
-            EnqueueForOverlappingSceneLayers(view, screenRectViewport);
-        }
-    }
-
-    private void EnqueueForOverlappingSceneLayers(View sourceView, Rectangle clearedScreenRect)
-    {
-        var overlap = Rectangle.Intersect(clearedScreenRect, sourceView.GetRenderViewportTargetRectPx());
-
-        if (overlap.IsEmpty)
-            return;
-
-        foreach (var sceneLayer in Scene.VisibleSceneLayers)
-        {
-            var worldRectF = sourceView.ScreenRectToWorldRect(sceneLayer, overlap);
-            var worldRect = worldRectF.ToPixelAlignedRect();
-
-            if (!worldRect.IsEmpty)
-                sceneLayer.RefreshQueue.AddWorldRect(worldRect);
-        }
-    }
-
-    private void RenderLayerDirtyRegions(View view, SceneLayer layer)
-    {
-        var refreshQueue = layer.RefreshQueue;
-
-        // if this layer has no dirty regions and we are not forcing a full redraw, skip it.
-        if (!refreshQueue.IsDirty)
-            return;
-
-        foreach (var worldRect in refreshQueue.SnapshotWorldRects())
-        {
-            // draw tiles/sprites/direct drawings in this world rect
-            var drawables = layer.GetDrawablesInWorldRect(worldRect);
-
-            // project world → screen for adapter dirty
-            var screenRect = view.WorldRectToScreenRect(layer, worldRect).ToPixelAlignedRect();
-
-            Backbuffer.DrawDrawables(view, drawables, screenRect);
+            // draw tiles/sprites/direct drawings in this area
+            Backbuffer.DrawDrawables(view, layer.GetDrawablesInWorldRect(worldRect), screenRect);
         }
     }
 
@@ -833,19 +873,19 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         {
             RectangleF revealRect = EffectGeometry.GetRevealRect(bounds, direction, reveal);
             Backbuffer.Canvas.ClipRect(
-                revealRect.ToSKRect(),
-                SKClipOperation.Intersect,
+                revealRect.ToGfxRect(),
+                GfxClipOperation.Intersect,
                 antialias: false);
         }
 
         if (opacity < 0.9999f)
         {
-            using var paint = new SKPaint
+            using var paint = new GfxPaint
             {
-                Color = new SKColor(255, 255, 255, (byte)Math.Round(opacity * 255f))
+                Color = new GfxColor(255, 255, 255, (byte)Math.Round(opacity * 255f))
             };
 
-            Backbuffer.Canvas.SaveLayer(bounds.ToSKRect(), paint);
+            Backbuffer.Canvas.SaveLayer(bounds.ToGfxRect(), paint);
             saveCount++;
         }
 
@@ -929,6 +969,20 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
     /// </remarks>
     protected override void Dispose(bool disposing)
     {
+        if (disposing)
+        {
+            // The engine thread may be recording a frame.
+            lock (_recordingGate)
+                DisposeCore(true);
+        }
+        else
+        {
+            DisposeCore(false);
+        }
+    }
+
+    private void DisposeCore(bool disposing)
+    {
         if (_disposed) return;
 
         base.Dispose(disposing);
@@ -951,7 +1005,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             // The host creates the backbuffer (via the factory) and is its only owner, so the
             // host is what has to dispose it. Merely dropping the reference - which is what this
             // did, despite the summary above always having said "releases the backbuffer" - left
-            // a BitmapBackbuffer's SKBitmap and SKSurface to be reclaimed by finalizers instead
+            // a BitmapBackbuffer's GfxBitmap and GfxSurface to be reclaimed by finalizers instead
             // of deterministically, leaking two native Skia objects per host disposal.
             RenderSurfaceAdapter.Resized -= OnRenderSurfaceAdapterResized;
 
@@ -1034,8 +1088,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         int width = PresentationTransform.ScaleDimension(adapter.Width, scale);
         int height = PresentationTransform.ScaleDimension(adapter.Height, scale);
 
-        Backbuffer.RequestResize(width, height);
-        PublishLogicalSize(width, height);
+        ChangeResolution(width, height);
     }
 
     /// <inheritdoc />
@@ -1066,11 +1119,45 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         _deferredResolution = null;
         _deferredRenderScale = float.NaN;
 
-        Backbuffer.RequestResize(width, height);
-        PublishLogicalSize(width, height);
+        ChangeResolution(width, height);
     }
 
-    private void OnBackbufferSizeChanged(int width, int height) => PublishLogicalSize(width, height);
+    /// <summary>
+    /// Asks the backbuffer for another resolution and publishes it. A GPU frame that is being recorded meanwhile
+    /// is not shown, see <see cref="RecordGpuFrame"/>.
+    /// </summary>
+    private void ChangeResolution(int width, int height)
+    {
+        bool changes = width != _logicalWidth || height != _logicalHeight;
+
+        if (changes)
+            Interlocked.Increment(ref _resolutionChangesStarted);
+
+        try
+        {
+            lock (_resolutionGate)
+            {
+                Backbuffer.RequestResize(width, height);
+                PublishLogicalSize(width, height);
+            }
+        }
+        finally
+        {
+            if (changes)
+                Interlocked.Increment(ref _resolutionChangesFinished);
+        }
+    }
+
+    // Engine thread. Another resolution may have been requested, and published, since the backbuffer took this
+    // one; that one counts, and the backbuffer is going to follow it.
+    private void OnBackbufferSizeChanged(int width, int height)
+    {
+        lock (_resolutionGate)
+        {
+            if (!Backbuffer.HasPendingResize)
+                PublishLogicalSize(width, height);
+        }
+    }
 
     /// <summary>
     /// Makes a logical resolution the one this surface renders in: the adapter fits that size, the
@@ -1123,7 +1210,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
             return;
 
         var img = Backbuffer.Snapshot();
-        var src = new SKRectI(0, 0, img.Width, img.Height);
+        var src = new GfxRectI(0, 0, img.Width, img.Height);
         var dst = RenderSurfaceAdapter.Presentation.DestinationRect;
 
         // Post to UI thread
@@ -1149,9 +1236,9 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         // Post to UI thread; the dirty rectangle is logical, so it is mapped into adapter space
         // with the same fit the complete image is presented with.
         Engine.Instance.UiDispatcher!.Post(() =>
-            RenderSurfaceAdapter!.Present(img, clamped.ToSKRectI(),
+            RenderSurfaceAdapter!.Present(img, clamped.ToGfxRectI(),
                 PresentationTransform.Fit(img.Width, img.Height, RenderSurfaceAdapter.Width, RenderSurfaceAdapter.Height)
-                    .ScreenRectToAdapterRect(clamped).ToSKRect()));
+                    .ScreenRectToAdapterRect(clamped).ToGfxRect()));
     }
 
     private void InvokePostSceneCanvasHooks()
@@ -1162,7 +1249,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         if (!hasSurfaceHandlers && !hasPlugins)
             return;
 
-        if (!Backbuffer.IsGlThreadRendered)
+        if (!Backbuffer.IsGpuThreadRendered)
             Backbuffer.AddToBackbufferDirtyRectangle(new Rectangle(0, 0, Backbuffer.Width, Backbuffer.Height));
 
         if (hasSurfaceHandlers)

@@ -8,9 +8,10 @@ using System.Threading.Tasks;
 
 namespace Spot.Brix.Views;
 
-public sealed partial class MainPage : Page, IShowNewGameDialog
+public sealed partial class MainPage : Page, IShowGameDialogs
 {
     private IManageGameCanvas _gameCanvasManager;
+    private bool _isDialogOpen;
 
     public MainPage()
     {
@@ -19,7 +20,7 @@ public sealed partial class MainPage : Page, IShowNewGameDialog
             //Give the view model's SimpleDialog helpers a XamlRoot to attach dialogs to
             (DataContext as IXamlRootGetter)?.SetXamlRootGetter(() => XamlRoot);
             _gameCanvasManager = DataContext as IManageGameCanvas;
-            (DataContext as MainViewModel)?.SetNewGameDialogHost(this);
+            (DataContext as MainViewModel)?.SetDialogHost(this);
         };
 
         this.InitializeComponent();
@@ -43,9 +44,14 @@ public sealed partial class MainPage : Page, IShowNewGameDialog
     }
 
     // Defer to the dispatcher so focus is restored after the toolbar control finishes processing
-    // the click that (re)took focus.
+    // the click that (re)took focus. A dialog that this click has opened keeps the focus, or the
+    // Escape key could not close it.
     private void FocusGameCanvas() =>
-        DispatcherQueue.TryEnqueue(() => GameCanvas.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isDialogOpen)
+                GameCanvas.Focus(FocusState.Programmatic);
+        });
 
     /// <summary>
     /// Shows the New Game dialog over this page and waits for the player to start or cancel.
@@ -58,6 +64,8 @@ public sealed partial class MainPage : Page, IShowNewGameDialog
     {
         var dialog = new NewGameDialog(viewModel) { XamlRoot = XamlRoot };
 
+        _isDialogOpen = true;
+
         try
         {
             var result = await dialog.ShowAsync();
@@ -67,6 +75,28 @@ public sealed partial class MainPage : Page, IShowNewGameDialog
         finally
         {
             //The game reads the keyboard from the surface, which lost focus to the dialog.
+            _isDialogOpen = false;
+            FocusGameCanvas();
+        }
+    }
+
+    /// <summary>
+    /// Shows the How to Play dialog over this page and waits until the player closes it.
+    /// </summary>
+    /// <returns>A task that ends when the dialog is closed.</returns>
+    public async Task ShowHowToPlayDialogAsync()
+    {
+        var dialog = new HowToPlayDialog { XamlRoot = XamlRoot };
+
+        _isDialogOpen = true;
+
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _isDialogOpen = false;
             FocusGameCanvas();
         }
     }
