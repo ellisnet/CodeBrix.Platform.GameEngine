@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Providers;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// Every pack of one provider, with the key-to-asset lookup the provider answers

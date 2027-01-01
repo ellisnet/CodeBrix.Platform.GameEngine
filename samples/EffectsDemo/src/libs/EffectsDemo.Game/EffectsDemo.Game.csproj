@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>EffectsDemo.Game</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- The whole demo but its page: the engine core, and no type of a platform. An Android application could use it as it is. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
+  </ItemGroup>
+
+</Project>

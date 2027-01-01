@@ -1,9 +1,9 @@
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates the extension-to-kind table and the rule that decides what the provider can materialize.

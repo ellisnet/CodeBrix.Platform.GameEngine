@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets;
+namespace CodeBrix.GameEngine.KenneyAssets;
 
 /// <summary>
 /// What a game tells <see cref="EngineKenneyAssetsExtensions.UseKenneyAssets(Engine, KenneyAssetsOptions)"/>

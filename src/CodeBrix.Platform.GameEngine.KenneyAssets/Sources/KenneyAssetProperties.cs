@@ -1,6 +1,6 @@
-using CodeBrix.Platform.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Providers;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// The keys this library puts into <see cref="GameAssetDescriptor.Properties"/>. A caller must not

@@ -1,13 +1,13 @@
 using System;
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Host.Input.Touch;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Mouse;
+using CodeBrix.GameEngine.Host.Input.Touch;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 
-namespace CodeBrix.Platform.GameEngine.Host;
+namespace CodeBrix.GameEngine.Host;
 
 /// <summary>
 /// Provides extension methods for wiring CodeBrix.Platform input adapters into the game engine.
@@ -65,7 +65,7 @@ public static class EngineExtensions
     /// contacts on desktop heads that also register a mouse adapter. Set <paramref name="emulateMouse"/>
     /// to <c>true</c> only when a mouse should also produce touch ID 0. After calling this method,
     /// access the touch system via <c>engine.Input.TouchEventPoller</c> and attach gesture recognizers
-    /// from the <c>CodeBrix.Platform.GameEngine.Input.Touch.Gestures</c> namespace.
+    /// from the <c>CodeBrix.GameEngine.Input.Touch.Gestures</c> namespace.
     /// </remarks>
     /// <param name="engine">The engine instance to configure.</param>
     /// <param name="element">The element to capture pointer/touch input from.</param>

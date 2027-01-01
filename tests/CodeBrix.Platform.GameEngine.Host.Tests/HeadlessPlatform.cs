@@ -1,7 +1,7 @@
 using System;
 using System.Reflection;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 //An application head normally registers the platform implementations and installs the dispatcher
 //overrides at startup; a host-free test process has no head, so this does both, inertly. The recipe is
@@ -26,6 +26,7 @@ internal static class HeadlessPlatform
 
     private static readonly object Gate = new();
     private static bool _initialized;
+    private static bool _textLayoutInitialized;
 
     /// <summary>
     /// Registers the platform implementations and the inline dispatcher once per process.
@@ -77,6 +78,32 @@ internal static class HeadlessPlatform
             }
 
             _initialized = true;
+        }
+    }
+
+    /// <summary>
+    /// Loads the Unicode library that the text layout needs, which the application head does otherwise. Only tests
+    /// that measure texts call it. On Linux it is the library of the system; elsewhere it comes with a head.
+    /// </summary>
+    internal static void EnsureTextLayout()
+    {
+        EnsureInitialized();
+        lock (Gate)
+        {
+            if (_textLayoutInitialized)
+                return;
+
+            var icu = Type.GetType("Microsoft.UI.Xaml.Documents.UnicodeText+ICU, CodeBrix.Platform.UI");
+            var setDataAssembly = icu?.GetMethod("SetDataAssembly", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            if (setDataAssembly is null)
+            {
+                throw new InvalidOperationException(
+                    "Could not find UnicodeText+ICU.SetDataAssembly in CodeBrix.Platform.UI. The test project's text "
+                    + "bootstrap needs updating to match the framework.");
+            }
+
+            setDataAssembly.Invoke(null, [typeof(HeadlessPlatform).Assembly]);
+            _textLayoutInitialized = true;
         }
     }
 

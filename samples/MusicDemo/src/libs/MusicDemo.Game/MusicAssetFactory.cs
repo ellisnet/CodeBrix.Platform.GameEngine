@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using CodeBrix.Audio.Midi;
 using CodeBrix.Audio.Wave;
+using CodeBrix.GameEngine.Files;
 
 namespace MusicDemo.Game;
 
@@ -49,9 +50,13 @@ public static class MusicAssetFactory
     private static readonly double _secondsPerBeat = 60.0 / BeatsPerMinute;
     private static readonly double _loopSeconds = _secondsPerBeat * BeatsPerBar * Bars; // 8 s
 
-    /// <summary>Where the generated assets live.</summary>
-    public static string AssetDirectory { get; } =
-        Path.Combine(AppContext.BaseDirectory, "GeneratedMusic");
+    private static readonly GameStorage _storage = GameStorage.OpenBesideApplication("MusicDemo");
+
+    /// <summary>
+    /// Where the generated assets live. They are addressed by path and not by stream, because an instrument and
+    /// a stems export are sets of files that find each other in their folder.
+    /// </summary>
+    public static string AssetDirectory { get; } = _storage.GetFullPath("GeneratedMusic");
 
     /// <summary>The three layers of the adaptive set. All the same length, rate and channel count.</summary>
     public static string[] StemPaths { get; } =

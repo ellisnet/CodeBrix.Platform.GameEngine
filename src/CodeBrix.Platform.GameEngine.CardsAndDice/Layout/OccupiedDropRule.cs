@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
+namespace CodeBrix.GameEngine.CardsAndDice.Layout;
 
 /// <summary>Behavior when a card is dropped into a full single-card area.</summary>
 public enum OccupiedDropRule

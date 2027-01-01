@@ -1,10 +1,10 @@
 using System;
 using System.IO;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// Turns an audio file inside a Kenney pack into an engine <see cref="AudioResource"/> registered with

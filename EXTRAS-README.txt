@@ -90,19 +90,37 @@ how to drop in licensed ship art if you have some.
 
 samples/Campfire.Brix
 ---------------------
-A 3D game beside the engine: a fox with a lantern leads its lost friends home
-before the campfire burns out. The engine has no render surface here (no canvas,
-no game host); it gives the game its fixed steps (Engine.FixedUpdate), an
-InputActionMap for controller and keyboard, sound with volume and pan, and the
-pause while the window is minimized. The picture is a GraphicsSceneRenderer on a
-WebGpuRenderView (package CodeBrix.Platform.Graphics.ApacheLicenseForever, which
-only this sample references): moon and lantern with shadows, point lights, glows,
-particles, bloom and tone mapping, with XAML over it. The rules are plain classes
-in src/libs/Campfire.Brix.Game with unit tests that play whole games; each step
-gives the renderer a snapshot that never changes, and the renderer draws between
-the last two. Models and some sounds are Kenney's (CC0), the other sounds are
-made in code. samples/Campfire.Brix/README.md explains the controls and how the
-parts work together.
+A 3D game: a fox with a lantern leads its lost friends home before the campfire
+burns out. The engine has no 2D render surface here (no canvas, no game host);
+it gives the game its fixed steps (Engine.FixedUpdate), an InputActionMap for
+controller and keyboard, rumble, and the pause while the window is minimized.
+The picture is a GameScene3D in a Game3DView: models that walk, a following
+camera, lights with shadows, fire, fireflies and stars. The voices of the
+friends and the fire are on SoundStages and are heard from where they are, in 3D
+if the player wants it. The introduction, the pause and the end are GameScreens
+in a GameScreenView, with the button names of the connected controller. The
+rules are plain classes in src/libs/Campfire.Brix.Game with unit tests that play
+whole games. Models and some sounds are Kenney's (CC0), the other sounds are
+made in code; the Survival Kit is read out of its original zip file with the
+KenneyAssets package. samples/Campfire.Brix/README.md explains the controls and
+how the parts work together.
+
+samples/EffectsDemo
+-------------------
+Every ready-made 3D effect of the engine in one clearing in the forest, to look
+at and to adjust: campfire and torches, smoke and steam, bursts, a wet log that
+goes off in an explosion of sparks, drifting lights, a pillar of light, rain,
+snow, and the moods of the light with a slider that blends two of them. A tour shows combinations by itself; any input ends it and
+opens the panel. The picture is a GameScene3D in a Game3DView. Everything but the
+page and its view model is in src/libs/EffectsDemo.Game, which uses the core of
+the engine only. The panel is a list of lines (Panel.Items) from which the page
+makes its controls, and through which keyboard and controller walk as well. The
+unit tests play the rules in fast motion and draw every picture of the tour
+without a window; with EFFECTSDEMO_PICTURES set to a folder they keep them as PNG
+files. The models are Kenney's (CC0), the ground, the cabin, the torches and the
+water are built in code, and so are the two sounds of the log.
+samples/EffectsDemo/README.md explains the controls and how the parts work
+together.
 
 samples/StarSiege.Brix
 ----------------------

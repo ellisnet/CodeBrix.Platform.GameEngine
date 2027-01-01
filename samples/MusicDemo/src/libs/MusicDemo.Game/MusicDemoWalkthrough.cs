@@ -3,8 +3,8 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Audio;
 using Microsoft.Extensions.Logging;
 
 namespace MusicDemo.Game;

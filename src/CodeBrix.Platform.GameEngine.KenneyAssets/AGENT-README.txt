@@ -68,20 +68,21 @@ NuGet package ID (note the license suffix):
 
     dotnet add package CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever
 
-The assembly and namespaces are CodeBrix.Platform.GameEngine.KenneyAssets[.*]
-(WITHOUT the license suffix).
+The assembly is CodeBrix.Platform.GameEngine.KenneyAssets. The namespaces are
+CodeBrix.GameEngine.KenneyAssets[.*], with no "Platform" in them, as everywhere in
+this engine: the same game code is meant to run on every system that has a host.
 
 License: MIT — the code in this package. The Kenney bundles a game reads with it
 are CC0 and are the game's own content, not part of this package.
 
 NuGet dependencies (pulled in automatically, listed by id):
-    CodeBrix.Platform.GameEngine.MitLicenseForever   -- the engine + host
+    CodeBrix.GameEngine.Core.MitLicenseForever       -- the engine core
     CodeBrix.Graphics3D.Gltf2.MitLicenseForever      -- glTF model reading
 
-The engine dependency is an ORDINARY PackageReference on a published version,
-not a lock-step pairing: this package is versioned and published INDEPENDENTLY
-of the engine package and the two do NOT share a version number. Take the latest
-of each; there is no "matching versions" rule to observe.
+The engine core comes with this package. A game also references the package that
+runs the engine on its system: CodeBrix.Platform.GameEngine.MitLicenseForever for
+a desktop application. Take the packages of this repository from the same release:
+they are published together.
 
 NO NATIVE PREREQUISITE, NOTHING TO INSTALL ON THE TARGET MACHINE. Zip reading,
 image decoding, audio decoding, SVG rasterizing and font loading all come from
@@ -97,12 +98,22 @@ AppContext.BaseDirectory so the path does not depend on the working directory:
     Engine.Instance.UseKenneyAssets(
         Path.Combine(assets, "kenney_pixel-platformer.zip"));
 
+THE SAME CODE ON EVERY SYSTEM: open the bundle by name instead of by path. An
+application package has no folder for its files on every system, and GameFiles
+(CodeBrix.GameEngine.Files) knows where they are:
+
+    Engine.Instance.UseKenneyAssets(
+        GameFiles.OpenRead("assets/kenney_pixel-platformer.zip"),
+        "kenney_pixel-platformer.zip");
+
+The examples below use paths, which is fine for a game for the desktop.
+
 An EXTRACTED bundle folder works just as well as a zip, and so does a folder
 holding many extracted bundles (see KenneyAssetsOptions.RecursiveFolders).
 
 KEY NAMESPACES / USINGS
 =======================
-    using CodeBrix.Platform.GameEngine.KenneyAssets;          // the ONE entry
+    using CodeBrix.GameEngine.KenneyAssets;          // the ONE entry
                                                               //   point:
                                                               //   UseKenneyAssets
                                                               //   (and
@@ -112,8 +123,8 @@ KEY NAMESPACES / USINGS
                                                               //   KenneyPackSummary
                                                               //   and the result
                                                               //   types
-    using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;  // KenneyAssetProperties
-    using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;  // TiledMapParseException
+    using CodeBrix.GameEngine.KenneyAssets.Sources;  // KenneyAssetProperties
+    using CodeBrix.GameEngine.KenneyAssets.Parsing;  // TiledMapParseException
 
 THE PUBLIC SURFACE OF THIS PACKAGE IS SMALL:
 EngineKenneyAssetsExtensions, KenneyAssetsOptions, KenneyGameAssetProvider,
@@ -128,8 +139,8 @@ engine's own types instead.
 
 From the engine package (this is where almost everything a game touches lives):
 
-    using CodeBrix.Platform.GameEngine;                    // Engine
-    using CodeBrix.Platform.GameEngine.Assets.Providers;   // GameAssetDescriptor,
+    using CodeBrix.GameEngine;                    // Engine
+    using CodeBrix.GameEngine.Assets.Providers;   // GameAssetDescriptor,
                                                            //   GameAssetQuery,
                                                            //   GameAssetKind,
                                                            //   TilesheetMaterializeOptions,
@@ -141,15 +152,15 @@ From the engine package (this is where almost everything a game touches lives):
                                                            //   TiledObject,
                                                            //   TiledTileInfo,
                                                            //   UnsupportedGameAssetException
-    using CodeBrix.Platform.GameEngine.Assets.Models;      // GameModel,
+    using CodeBrix.GameEngine.Assets.Models;      // GameModel,
                                                            //   GameModelMesh,
                                                            //   GameModelMaterial,
                                                            //   GameModelAnimationClip
-    using CodeBrix.Platform.GameEngine.Drawing.Tilesheets; // Tilesheet,
+    using CodeBrix.GameEngine.Drawing.Tilesheets; // Tilesheet,
                                                            //   TilesheetRegion
-    using CodeBrix.Platform.GameEngine.Drawing.Animation;  // FrameSequence, Cycle
-    using CodeBrix.Platform.GameEngine.Audio;              // AudioResource
-    using CodeBrix.Platform.GameEngine.Scenes;             // Scene, SceneLayer
+    using CodeBrix.GameEngine.Drawing.Animation;  // FrameSequence, Cycle
+    using CodeBrix.GameEngine.Audio;              // AudioResource
+    using CodeBrix.GameEngine.Scenes;             // Scene, SceneLayer
 
 ASSET KEYS
 ==========
@@ -225,7 +236,7 @@ WHAT IS NOT AN ASSET OF ITS OWN
 CORE API REFERENCE
 ==================
 
-EngineKenneyAssetsExtensions (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
+EngineKenneyAssetsExtensions (namespace CodeBrix.GameEngine.KenneyAssets)
 ---------------------------------------------------------------------------------
 The entry point for the whole package.
 
@@ -286,7 +297,7 @@ The entry point for the whole package.
     is provider.AddSource(zipStream, sourceName, leaveOpen) plus the same log
     lines; see that method below and PACKS FROM AN APP'S PACKAGED FILES.
 
-KenneyAssetsOptions (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
+KenneyAssetsOptions (namespace CodeBrix.GameEngine.KenneyAssets)
 ------------------------------------------------------------------------
     public sealed record KenneyAssetsOptions
     {
@@ -315,7 +326,7 @@ KenneyAssetsOptions (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
   * It is a record, so keep one instance as the house settings and derive the
     rest with a `with` expression.
 
-KenneyGameAssetProvider (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
+KenneyGameAssetProvider (namespace CodeBrix.GameEngine.KenneyAssets)
 ----------------------------------------------------------------------------
     public sealed class KenneyGameAssetProvider
         : IGameAssetProvider, ITilesheetAssetSource, IAudioAssetSource,
@@ -359,6 +370,7 @@ KenneyGameAssetProvider (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
         public GameModelAnimationClip MaterializeModelAnimation(
             GameAssetDescriptor descriptor, string animationName,
             int framesPerSecond = 24);
+        public Stream OpenModelAsGlb(GameAssetDescriptor descriptor);
 
         public void Dispose();
     }
@@ -440,7 +452,7 @@ KenneyGameAssetProvider (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
   * There is normally no reason to construct one by hand. Doing so registers
     nothing with the engine, so keys will not resolve through the registry.
 
-KenneyPackSummary (namespace CodeBrix.Platform.GameEngine.KenneyAssets)
+KenneyPackSummary (namespace CodeBrix.GameEngine.KenneyAssets)
 ----------------------------------------------------------------------
     public sealed record KenneyPackSummary
     {
@@ -563,7 +575,7 @@ document inside the pack.
 THE ENGINE-SIDE CALLS YOU ACTUALLY USE
 --------------------------------------
 These come from the engine package, namespace
-CodeBrix.Platform.GameEngine.Assets.Providers. They are listed here because they
+CodeBrix.GameEngine.Assets.Providers. They are listed here because they
 are how a game reaches a Kenney asset.
 
     Engine.Managers.AssetProviders          // GameAssetProviderRegistry
@@ -575,6 +587,7 @@ are how a game reaches a Kenney asset.
         GameModel LoadModel(string key, ModelMaterializeOptions? options = null)
         GameModelAnimationClip LoadModelAnimation(string key, string animationName,
                                                  int framesPerSecond = 24)
+        Stream OpenModelAsGlb(string key)
         IReadOnlyList<GameAssetDescriptor> Describe(GameAssetQuery? query = null)
         bool TryDescribe(string key, out GameAssetDescriptor? descriptor)
         bool TryFind(string key, out IGameAssetProvider? provider)
@@ -850,7 +863,7 @@ WHAT IS IMPORTED, AND WHAT IS REFUSED:
 Kenney's 3D kits ship the same model in several formats. ONLY THE glTF FORMS ARE
 READ (.glb, .gltf); the others are catalogued with materializable = "false",
 keep their extension in their key, and raise UnsupportedGameAssetException if
-asked for. There are TWO ROUTES, and a game can use either or both.
+asked for. There are THREE ROUTES, and a game can use any of them.
 
 ROUTE 1 — MODEL DATA, for a game that renders 3D itself (or for a future
 engine-side 3D feature):
@@ -886,8 +899,9 @@ engine-side 3D feature):
     An unknown animation name raises ArgumentException LISTING the names the
     model does offer; fewer than one frame per second raises
     ArgumentOutOfRangeException.
-  * MODEL DATA IS REGISTERED NOWHERE. It belongs to the caller. The engine draws
-    no 3D — that is what route 2 is for.
+  * MODEL DATA IS REGISTERED NOWHERE. It belongs to the caller, and the engine
+    does not draw it: use route 2 for sprites, or route 3 for a 3D renderer that
+    loads glTF.
 
 ROUTE 2 — PRE-RENDERED SPRITE FRAMES, for a 2D game that wants 3D art:
 
@@ -959,6 +973,25 @@ THE OUTPUT LAYOUT CONTRACT, which this provider implements exactly:
     back to its base colour factor. A model with no triangle geometry at all
     raises InvalidDataException.
 
+ROUTE 3 — ONE .glb STREAM, for a 3D renderer that loads glTF itself:
+
+    using Stream glb = providers.OpenModelAsGlb(
+        "kenney:blocky-characters/Models/GLB format/character-a");
+    using var model = graphicsContext.LoadModel(glb);   // CodeBrix.GraphicsCore
+
+  * THE STREAM IS COMPLETE: geometry, textures, materials, skins and all
+    animations are in it, and it refers to no other file. It can seek and stands
+    at its start. The caller disposes it.
+  * DO NOT USE OpenRaw FOR THIS. It gives the file as Kenney ships it, and a
+    Kenney .glb usually leaves its texture in a second file beside it, where a
+    loader that only has the stream cannot find it.
+  * A .gltf model with its .bin file is packed into a .glb in the same way.
+  * A model whose texture or buffer is not in the pack raises
+    FileNotFoundException, whose message names the model and the missing file.
+    An .fbx or .obj raises UnsupportedGameAssetException.
+  * NOTHING IS CACHED. Every call packs the model again, so load it once and
+    draw it as often as needed.
+
 DOCUMENTS, ARCHIVES AND EVERYTHING ELSE
 ---------------------------------------
 Listed, never materialized, always openable with OpenRaw. The licence file of a
@@ -970,9 +1003,9 @@ COMPLETE EXAMPLES
 
 REGISTERING, AND SEEING WHAT ARRIVED
 ------------------------------------
-    using CodeBrix.Platform.GameEngine;
-    using CodeBrix.Platform.GameEngine.Assets.Providers;
-    using CodeBrix.Platform.GameEngine.KenneyAssets;
+    using CodeBrix.GameEngine;
+    using CodeBrix.GameEngine.Assets.Providers;
+    using CodeBrix.GameEngine.KenneyAssets;
 
     string assets = Path.Combine(AppContext.BaseDirectory, "assets");
 
@@ -1023,8 +1056,8 @@ rather than an exception:
 
 A WHOLE LEVEL FROM A TILED MAP
 ------------------------------
-    using CodeBrix.Platform.GameEngine.Physics.Collisions;
-    using CodeBrix.Platform.GameEngine.Scenes;
+    using CodeBrix.GameEngine.Physics.Collisions;
+    using CodeBrix.GameEngine.Scenes;
 
     Scene scene = new Scene();
 
@@ -1278,7 +1311,7 @@ WHAT DISPOSAL DOES, AND DOES NOT DO:
     registered and keep working — they are the engine's now. A game that wants
     them gone unloads them from the registry that holds them.
   * Models and animation clips are plain data and stay valid.
-  * A stream from OpenRaw belongs to the CALLER: dispose it.
+  * A stream from OpenRaw or OpenModelAsGlb belongs to the CALLER: dispose it.
 
 MINIMUM VIABLE PROJECT
 ======================
@@ -1309,13 +1342,13 @@ MyGame.Core/MyGame.Core.csproj
 
 MyGame.Core/MyGameHost.cs
 
-    using CodeBrix.Platform.GameEngine;
-    using CodeBrix.Platform.GameEngine.Assets.Providers;
-    using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-    using CodeBrix.Platform.GameEngine.Host.Hosting;
-    using CodeBrix.Platform.GameEngine.Host.Rendering;
-    using CodeBrix.Platform.GameEngine.KenneyAssets;
-    using CodeBrix.Platform.GameEngine.Scenes;
+    using CodeBrix.GameEngine;
+    using CodeBrix.GameEngine.Assets.Providers;
+    using CodeBrix.GameEngine.Drawing.Tilesheets;
+    using CodeBrix.GameEngine.Host.Hosting;
+    using CodeBrix.GameEngine.Host.Rendering;
+    using CodeBrix.GameEngine.KenneyAssets;
+    using CodeBrix.GameEngine.Scenes;
     using System;
     using System.Drawing;
     using System.IO;
@@ -1459,9 +1492,9 @@ WHAT THIS PACKAGE DOES NOT DO
     opaque with a warning; a zero-opacity layer is imported hidden.
   * IT SPAWNS NOTHING FROM AN OBJECT LAYER, and it never creates sprites: it
     hands back layers, sheets and data.
-  * NO 3D RENDERING IN THE ENGINE. This package reads model DATA and can
-    PRE-RENDER a model into sprite frames with its own software rasterizer;
-    there is no runtime 3D pipeline, no camera, no scene graph for models.
+  * IT DOES NOT DRAW 3D ITSELF. This package reads model DATA, can PRE-RENDER
+    a model into sprite frames with its own software rasterizer, and can hand a
+    model as one .glb stream to a 3D renderer (OpenModelAsGlb).
   * ONLY glTF MODELS ARE READ. .fbx, .obj, .mtl, .dae and .stl are listed and
     refused. Skeletal and rigid-part animation both work, baked into vertex
     frames; morph targets, cameras, lights and material extensions beyond the
@@ -1568,7 +1601,7 @@ INSTALL
     dotnet add package CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever
 
 REGISTER (once, after the engine is initialized; call again to ADD sources)
-    using CodeBrix.Platform.GameEngine.KenneyAssets;
+    using CodeBrix.GameEngine.KenneyAssets;
     KenneyGameAssetProvider kenney = Engine.Instance.UseKenneyAssets(
         "assets/kenney_pixel-platformer.zip", "assets/kenney_sci-fi-sounds.zip");
     // options form: new KenneyAssetsOptions { Sources = [...], ProviderId = "mods",

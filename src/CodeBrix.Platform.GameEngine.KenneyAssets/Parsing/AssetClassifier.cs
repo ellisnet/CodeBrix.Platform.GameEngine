@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
 /// Maps the file extensions found inside Kenney asset bundles onto the engine's

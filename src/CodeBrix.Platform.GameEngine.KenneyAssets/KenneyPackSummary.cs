@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Providers;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets;
+namespace CodeBrix.GameEngine.KenneyAssets;
 
 /// <summary>
 /// What one registered Kenney pack holds, without listing its assets: the name it is addressed by,

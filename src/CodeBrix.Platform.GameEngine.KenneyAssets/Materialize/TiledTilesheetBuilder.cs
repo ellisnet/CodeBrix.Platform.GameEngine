@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// Turns the tile sets a Tiled map references into registered engine tilesheets: it resolves each

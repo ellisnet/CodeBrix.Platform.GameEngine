@@ -47,33 +47,34 @@ NuGet package ID (note the license suffix):
 Reference it from the game's shared Core (or game library) project. The
 assemblies are CodeBrix.Platform.GameEngine.CardsAndDice and
 CodeBrix.Platform.GameEngine.CardsAndDice.Assets, and the namespaces are
-CodeBrix.Platform.GameEngine.CardsAndDice[.*] (WITHOUT the license suffix).
+CodeBrix.GameEngine.CardsAndDice[.*], with no "Platform" in them, as everywhere in
+this engine: the same game code is meant to run on every system that has a host.
 
 License: MIT — the code in this package. The embedded artwork and sounds are
 CC0, public domain, or original MIT-covered artwork; see ASSET CATALOG AND
 LICENSING below.
 
 NuGet dependencies (pulled in automatically, listed by id):
-    CodeBrix.Platform.GameEngine.MitLicenseForever   -- the engine + host
+    CodeBrix.GameEngine.Core.MitLicenseForever       -- the engine core
 
-The engine dependency is an ORDINARY PackageReference on a published version:
-this package is versioned and published INDEPENDENTLY of the engine package and
-the two do NOT share a version number. Take the latest of each.
+The engine core comes with this package. A game also references the package that
+runs the engine on its system: CodeBrix.Platform.GameEngine.MitLicenseForever for
+a desktop application. Take the packages of this repository from the same release:
+they are published together.
 
-The add-on uses the published engine; it does not replace engine
-initialization. When consuming the SOURCE through a ProjectReference instead of
+The add-on does not replace the initialization of the engine. When consuming the SOURCE through a ProjectReference instead of
 the package, reference the Assets project explicitly as well if the game uses
 AssetCatalog: the main project's reference to it is private (it is packed into
 the main package). NuGet consumers need only the one package reference.
 
 KEY NAMESPACES / USINGS
 =======================
-    using CodeBrix.Platform.GameEngine.CardsAndDice;          // UseCardsAndDice (engine extension)
-    using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;    // cards, piles, decks, built-in decks, composer
-    using CodeBrix.Platform.GameEngine.CardsAndDice.Dice;     // Die, DieFace
-    using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;   // CardLayout(s), CardPose, OccupiedDropRule
-    using CodeBrix.Platform.GameEngine.CardsAndDice.Table;    // CardsAndDiceTable and its table-side types
-    using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;   // AssetCatalog, AssetEntry
+    using CodeBrix.GameEngine.CardsAndDice;          // UseCardsAndDice (engine extension)
+    using CodeBrix.GameEngine.CardsAndDice.Cards;    // cards, piles, decks, built-in decks, composer
+    using CodeBrix.GameEngine.CardsAndDice.Dice;     // Die, DieFace
+    using CodeBrix.GameEngine.CardsAndDice.Layout;   // CardLayout(s), CardPose, OccupiedDropRule
+    using CodeBrix.GameEngine.CardsAndDice.Table;    // CardsAndDiceTable and its table-side types
+    using CodeBrix.GameEngine.CardsAndDice.Assets;   // AssetCatalog, AssetEntry
     using System.Drawing;                                      // Rectangle (table bounds)
     using System.Numerics;                                     // Vector2 (positions)
     using CodeBrix.GraphicsCore.Skia;                          // GfxRect (area bounds)

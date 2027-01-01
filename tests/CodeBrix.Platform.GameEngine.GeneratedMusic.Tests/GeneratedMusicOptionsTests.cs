@@ -3,7 +3,7 @@ using CodeBrix.Audio.MusicGeneration;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>Covers the defaults <see cref="GeneratedMusicOptions"/> documents, and copying.</summary>
 public class GeneratedMusicOptionsTests

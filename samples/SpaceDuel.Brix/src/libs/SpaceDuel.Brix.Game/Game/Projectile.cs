@@ -1,4 +1,4 @@
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Sprites;
 
 namespace SpaceDuel.Brix.Game;
 

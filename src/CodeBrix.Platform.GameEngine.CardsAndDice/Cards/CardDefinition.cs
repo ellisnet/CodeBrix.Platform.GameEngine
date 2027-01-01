@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>Immutable artwork and game data shared by any number of physical cards.</summary>
 public sealed record CardDefinition

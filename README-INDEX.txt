@@ -11,8 +11,13 @@ AGENT-README FILES (consumer documentation, one per NuGet package)
 ------------------------------------------------------------------
   AGENT-README.txt
       CodeBrix.Platform.GameEngine.MitLicenseForever — the managed,
-      cross-platform 2D / 2.5D game engine (engine core + CodeBrix.Platform host
-      layer with gamepad support, both assemblies in one package). License: MIT.
+      cross-platform game engine for 2D, 2.5D and 3D games: the host layer that
+      runs it in a CodeBrix.Platform application, with gamepad support.
+      License: MIT.
+      CodeBrix.GameEngine.Core.MitLicenseForever — the platform-neutral core of
+      the engine. It comes with the package above; only a library of game code
+      that should not depend on a particular system references it by itself.
+      License: MIT. The one file covers both packages.
 
   src/CodeBrix.Platform.GameEngine.KenneyAssets/AGENT-README.txt
       CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever — optional
@@ -43,11 +48,14 @@ MAINTAINER AND EXTRAS
 NESTED READMEs (samples and tools)
 ----------------------------------
   samples/Campfire.Brix/README.md
-      The 3D night game: how to play it, and how a 3D picture is drawn beside the
-      engine.
+      The 3D night game: how to play it, and how the rules, the 3D scene, the
+      sounds and the screens work together.
   samples/CardsAndDiceDemo/README.md
       The cards and dice sample: its table modes, controls, desktop heads and
       the unattended walkthrough.
+  samples/EffectsDemo/README.md
+      The demo of the 3D effects: its controls, its tour, and how its parts work
+      together.
   samples/KenneyAssetsDemo/README.md
       The Kenney asset sample: what it demonstrates, its controls, and where its
       asset bundles came from.

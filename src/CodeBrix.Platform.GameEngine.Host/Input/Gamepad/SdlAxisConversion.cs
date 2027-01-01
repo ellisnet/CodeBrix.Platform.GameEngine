@@ -1,7 +1,7 @@
-using CodeBrix.Platform.GameEngine.Input.Gamepad;
+using CodeBrix.GameEngine.Input.Gamepad;
 using System;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+namespace CodeBrix.GameEngine.Host.Input.Gamepad;
 
 /// <summary>
 /// Converts raw SDL axis readings into the engine's gamepad value types.

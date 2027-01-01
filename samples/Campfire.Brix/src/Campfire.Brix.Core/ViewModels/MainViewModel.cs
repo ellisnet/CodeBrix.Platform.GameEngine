@@ -1,7 +1,11 @@
 using Campfire.Brix.Game.Play;
 using Campfire.Brix.Hosting;
 using Campfire.Brix.Rendering;
-using CodeBrix.Platform.GameEngine;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Graphics3D;
+using CodeBrix.GameEngine.Host;
+using CodeBrix.GameEngine.Host.Input.Gamepad;
+using CodeBrix.GameEngine.Screens;
 using CodeBrix.Platform.Simple;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -22,19 +26,15 @@ public interface IRunGame
 }
 
 /// <summary>
-/// The view model of the main page. It owns the game session and the renderer, and shows what the session reports.
+/// The view model of the main page. It owns the game session and the 3D scene, and shows what the session reports.
 /// </summary>
 [Microsoft.UI.Xaml.Data.Bindable]
 public class MainViewModel : SimpleViewModel, IRunGame
 {
     private const int FireBarLength = 170;
-    private const string StartButtonsText = "Click the button, press A on the controller, or press Enter.";
-    private const string PauseButtonsText = "Go on: A on the controller, or Enter. New game: Y on the controller, or R.";
 
     private static readonly Brush GoodFire = new SolidColorBrush(Color.FromArgb(255, 255, 160, 50));
     private static readonly Brush LowFire = new SolidColorBrush(Color.FromArgb(255, 255, 80, 60));
-
-    private readonly SceneFeed _feed = new();
 
     /// <summary>Initializes a new instance of the <see cref="MainViewModel"/> class.</summary>
     public MainViewModel()
@@ -43,8 +43,10 @@ public class MainViewModel : SimpleViewModel, IRunGame
 
         Debug.WriteLine("Main view model startup.");
 
-        Session = new CampfireSession(_feed, Show);
-        Renderer = new CampfireSceneRenderer(_feed);
+        var feed = new StepFeed<GameSnapshot>();
+        Session = new CampfireSession(feed, Show);
+        Screens = Session.Screens;
+        Scene = new CampfireScene(feed);
         Friends = Enum.GetValues<AnimalKind>().Select(kind => new FriendMark(kind)).ToList();
     }
 
@@ -53,8 +55,11 @@ public class MainViewModel : SimpleViewModel, IRunGame
 
     #region | Bindable properties |
 
-    /// <summary>Gets the renderer of the 3D picture.</summary>
-    public CampfireSceneRenderer Renderer { get; }
+    /// <summary>Gets the 3D picture of the game.</summary>
+    public CampfireScene Scene { get; }
+
+    /// <summary>Gets the instructions, the pause and the end of a game.</summary>
+    public GameScreens Screens { get; }
 
     /// <summary>Gets the five friends.</summary>
     public IReadOnlyList<FriendMark> Friends { get; } = [];
@@ -184,91 +189,14 @@ public class MainViewModel : SimpleViewModel, IRunGame
         private set => SetEnumProperty(ref _displayVisibility, value);
     }
 
-    private Visibility _instructionsVisibility = Visibility.Visible;
+    private string _helpText = "";
 
-    /// <summary>Gets whether the instructions are on screen.</summary>
-    public Visibility InstructionsVisibility
+    /// <summary>Gets how to open the instructions.</summary>
+    public string HelpText
     {
-        get => _instructionsVisibility;
-        private set => SetEnumProperty(ref _instructionsVisibility, value);
+        get => _helpText;
+        private set => SetProperty(ref _helpText, value);
     }
-
-    private Visibility _storyVisibility = Visibility.Visible;
-
-    /// <summary>Gets whether the instructions begin with the story: only before the first game.</summary>
-    public Visibility StoryVisibility
-    {
-        get => _storyVisibility;
-        private set => SetEnumProperty(ref _storyVisibility, value);
-    }
-
-    private Visibility _pauseVisibility = Visibility.Collapsed;
-
-    /// <summary>Gets whether the instructions were opened during a game.</summary>
-    public Visibility PauseVisibility
-    {
-        get => _pauseVisibility;
-        private set => SetEnumProperty(ref _pauseVisibility, value);
-    }
-
-    private Visibility _endVisibility = Visibility.Collapsed;
-
-    /// <summary>Gets whether the end screen is on screen.</summary>
-    public Visibility EndVisibility
-    {
-        get => _endVisibility;
-        private set => SetEnumProperty(ref _endVisibility, value);
-    }
-
-    private string _startText = "Start the game";
-
-    /// <summary>Gets the words on the button of the instructions.</summary>
-    public string StartText
-    {
-        get => _startText;
-        private set => SetProperty(ref _startText, value);
-    }
-
-    private string _buttonsText = StartButtonsText;
-
-    /// <summary>Gets what can be pressed instead of the buttons of the instructions.</summary>
-    public string ButtonsText
-    {
-        get => _buttonsText;
-        private set => SetProperty(ref _buttonsText, value);
-    }
-
-    private string _endTitle = "";
-
-    /// <summary>Gets the title of the end screen.</summary>
-    public string EndTitle
-    {
-        get => _endTitle;
-        private set => SetProperty(ref _endTitle, value);
-    }
-
-    private string _endText = "";
-
-    /// <summary>Gets the text of the end screen.</summary>
-    public string EndText
-    {
-        get => _endText;
-        private set => SetProperty(ref _endText, value);
-    }
-
-    #endregion
-
-    #region | Commands and their implementations |
-
-    private SimpleCommand _confirmCommand;
-
-    /// <summary>Gets the command that starts the game, goes on with it, or plays again.</summary>
-    public SimpleCommand ConfirmCommand => (_confirmCommand ??= new SimpleCommand(() => Session.PressConfirm()));
-
-    private SimpleCommand _restartCommand;
-
-    /// <summary>Gets the command that begins a new game from the instructions.</summary>
-    public SimpleCommand RestartCommand => (_restartCommand ??= new SimpleCommand(() => Session.PressRestart()));
 
     #endregion
 
@@ -279,7 +207,9 @@ public class MainViewModel : SimpleViewModel, IRunGame
     {
         Engine.Instance.Paused += () => Engine.Instance.UiDispatcher?.Post(() => IsPictureStill = Engine.Instance.IsPaused);
         Engine.Instance.Resumed += () => Engine.Instance.UiDispatcher?.Post(() => IsPictureStill = Engine.Instance.IsPaused);
-        Session.Start(keyboard);
+        Engine.Instance.InitializeCodeBrixKeyboardAdapter(keyboard);
+        Engine.Instance.InitializeSdlGamepadManager();
+        Session.Start();
     }
 
     #endregion
@@ -287,15 +217,6 @@ public class MainViewModel : SimpleViewModel, IRunGame
     private void Show(GameDisplay display)
     {
         DisplayVisibility = GetVisibility(display.Phase == GamePhase.Playing);
-        InstructionsVisibility = GetVisibility(display.Phase is GamePhase.Introduction or GamePhase.Help);
-        StoryVisibility = GetVisibility(display.Phase != GamePhase.Help);
-        PauseVisibility = GetVisibility(display.Phase == GamePhase.Help);
-        EndVisibility = GetVisibility(display.Phase is GamePhase.Won or GamePhase.Lost);
-        StartText = display.Phase == GamePhase.Help ? "Go on" : "Start the game";
-        ButtonsText = display.Phase == GamePhase.Help ? PauseButtonsText : StartButtonsText;
-        EndTitle = display.Phase == GamePhase.Won ? "Everyone is home!" : "The fire went out";
-        EndText = display.EndText;
-
         FireLength = FireBarLength * display.FirePercent / 100;
         FireBrush = display.IsFireLow ? LowFire : GoodFire;
         FireText = "Fire: " + display.FireText;
@@ -305,6 +226,7 @@ public class MainViewModel : SimpleViewModel, IRunGame
         CampAngle = display.CampAngle;
         Hint = display.Hint;
         Message = display.Message;
+        HelpText = display.HelpText;
         foreach (FriendMark friend in Friends)
             friend.Show(display);
     }

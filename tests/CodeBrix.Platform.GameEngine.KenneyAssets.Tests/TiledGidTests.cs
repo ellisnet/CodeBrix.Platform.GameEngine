@@ -1,8 +1,8 @@
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates taking a Tiled cell value apart into a tile id and its flip flags, using the values that

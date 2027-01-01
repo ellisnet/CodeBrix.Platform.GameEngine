@@ -1,0 +1,14 @@
+<Solution>
+  <!-- EffectsDemo.slnx
+       A CodeBrix.Platform application with everything that builds with the plain
+       .NET SDK on Linux, macOS and Windows. -->
+  <Project Path="src/EffectsDemo.UI/EffectsDemo.UI.shproj" />
+  <Project Path="src/libs/EffectsDemo.Game/EffectsDemo.Game.csproj" />
+  <Project Path="src/EffectsDemo.Core/EffectsDemo.Core.csproj" />
+  <Project Path="src/EffectsDemo.Linux/EffectsDemo.Linux.csproj" />
+  <Project Path="src/EffectsDemo.MacOS/EffectsDemo.MacOS.csproj" />
+  <Project Path="src/EffectsDemo.Windows/EffectsDemo.Windows.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="tests/libs/EffectsDemo.Game.Tests/EffectsDemo.Game.Tests.csproj" />
+  </Folder>
+</Solution>

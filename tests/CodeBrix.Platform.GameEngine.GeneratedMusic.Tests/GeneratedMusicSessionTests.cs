@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// Covers the test seams over generated music: <see cref="IGeneratedMusicSession"/> as the provider

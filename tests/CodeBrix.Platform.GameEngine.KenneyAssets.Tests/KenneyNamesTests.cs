@@ -1,8 +1,8 @@
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates how a bundle's file name, folder name and licence header become a display name, a version

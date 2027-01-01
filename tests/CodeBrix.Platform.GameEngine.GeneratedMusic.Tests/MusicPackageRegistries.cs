@@ -3,7 +3,7 @@ using System.Reflection;
 using CodeBrix.Audio.Instruments;
 using CodeBrix.Audio.MusicGeneration;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// Puts the music packages' two process-wide registries back to their starting state between tests.

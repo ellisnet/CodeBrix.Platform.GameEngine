@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// Archive behaviour that does not depend on where the bytes come from, shared by

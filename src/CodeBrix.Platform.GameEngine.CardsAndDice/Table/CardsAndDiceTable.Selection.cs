@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 public sealed partial class CardsAndDiceTable
 {

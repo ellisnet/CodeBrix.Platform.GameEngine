@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>An ordered hand, stack, discard pile, or table area. Index zero is the top.</summary>
 public sealed class CardPile

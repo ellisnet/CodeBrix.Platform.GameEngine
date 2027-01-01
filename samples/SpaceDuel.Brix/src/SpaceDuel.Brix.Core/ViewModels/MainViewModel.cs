@@ -1,8 +1,7 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using System;
 using System.Diagnostics;
-using System.IO;
 
 namespace SpaceDuel.Brix.ViewModels;
 
@@ -61,7 +60,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         _host = new SpaceDuelGameHost(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
         _host.Initialize();
     }
 

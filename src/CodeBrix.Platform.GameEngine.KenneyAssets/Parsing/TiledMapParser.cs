@@ -9,7 +9,7 @@ using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
 /// Parses Tiled map (<c>.tmx</c>) and tile set (<c>.tsx</c>) documents into

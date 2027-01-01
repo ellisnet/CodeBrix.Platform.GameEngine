@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
 /// Thrown when a Tiled document cannot be parsed, or uses a feature this library does not support.

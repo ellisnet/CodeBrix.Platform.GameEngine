@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
+namespace CodeBrix.GameEngine.CardsAndDice.Assets;
 
 /// <summary>An embedded asset and its provenance. Keys are ordinal and case-sensitive.</summary>
 public sealed record AssetEntry

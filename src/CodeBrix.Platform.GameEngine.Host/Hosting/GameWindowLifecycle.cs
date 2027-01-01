@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
 using Microsoft.UI.Xaml;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting;
 
 /// <summary>
 /// Opt-in window wiring for a game: pauses the engine while the window is minimized or hidden, resumes it
@@ -131,7 +131,10 @@ public sealed class GameWindowLifecycle : IDisposable
     {
         bool isActive = e.WindowActivationState != Windows.UI.Core.CoreWindowActivationState.Deactivated;
         if (!isActive)
+        {
             ReleaseHeldKeys(Window.Content?.XamlRoot);
+            Engine.Instance.Input.NoteFocusLost();
+        }
 
         _coordinator.OnActivationChanged(isActive);
     }

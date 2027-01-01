@@ -3,12 +3,12 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Timers;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Headless tests for the <see cref="GameHostBase"/> shutdown sequence. The engine's background

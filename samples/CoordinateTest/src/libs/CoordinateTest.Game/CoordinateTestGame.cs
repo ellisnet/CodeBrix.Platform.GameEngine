@@ -2,20 +2,21 @@ using System;
 using System.Drawing;
 using System.Numerics;
 using System.Threading;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Drawing.Animation;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Host;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Logging;
-using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Drawing.Animation;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Direct.Particles;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Host;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Logging;
+using CodeBrix.GameEngine.Rendering.Views;
+using CodeBrix.GameEngine.Scenes;
 using Microsoft.Extensions.Logging;
 using CodeBrix.GraphicsCore.Skia;
 using Windows.System;
@@ -90,17 +91,20 @@ public class CoordinateTestGame : IDisposable
 
     private void LoadTilesheets()
     {
-        var tilesheet = TilesheetRegistry.Instance.LoadFromImageFile("rooster", AssetPath("rooster.bmp"));
+        var tilesheet = LoadTilesheet("rooster", "rooster.bmp");
         tilesheet.DefaultRegion.TileSize = new Size(50, 50);
         tilesheet.ApplyMask(GfxColors.Black, 60);
 
-        var tilesheet2 = TilesheetRegistry.Instance.LoadFromImageFile("tiles", AssetPath("original.bmp"));
+        var tilesheet2 = LoadTilesheet("tiles", "original.bmp");
         tilesheet2.DefaultRegion.TileSize = new Size(64, 32);
         tilesheet2.DefaultRegion.Area = new Rectangle(1, 1, tilesheet2.GfxBitmap.Width - 2, tilesheet2.GfxBitmap.Height - 2);
     }
 
-    private static string AssetPath(string fileName)
-        => System.IO.Path.Combine(AppContext.BaseDirectory, "assets", fileName);
+    private static Tilesheet LoadTilesheet(string name, string fileName)
+    {
+        using var image = GameFiles.OpenRead($"assets/{fileName}");
+        return TilesheetRegistry.Instance.LoadFromStream(name, image);
+    }
 
     private void InitSprites()
     {

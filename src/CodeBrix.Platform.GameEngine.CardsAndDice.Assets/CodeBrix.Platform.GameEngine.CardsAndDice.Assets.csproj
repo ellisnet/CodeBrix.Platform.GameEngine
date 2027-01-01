@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>CodeBrix.Platform.GameEngine.CardsAndDice.Assets</AssemblyName>
-    <RootNamespace>CodeBrix.Platform.GameEngine.CardsAndDice.Assets</RootNamespace>
+    <RootNamespace>CodeBrix.GameEngine.CardsAndDice.Assets</RootNamespace>
     <!-- NRT enabled to match every other project in this repo (the engine core, the host and the
          add-on packages). See MAINTAINER-README.txt (PORT EXCEPTIONS). -->
     <Nullable>enable</Nullable>

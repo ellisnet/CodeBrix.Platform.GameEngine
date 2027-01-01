@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// The real Kenney bundles the tests read, and the scratch folders they build things in.

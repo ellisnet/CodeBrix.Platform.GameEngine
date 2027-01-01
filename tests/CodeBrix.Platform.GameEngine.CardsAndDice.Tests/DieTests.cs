@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Dice;
+using CodeBrix.GameEngine.CardsAndDice.Dice;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Tests;
+namespace CodeBrix.GameEngine.CardsAndDice.Tests;
 
 public class DieTests
 {

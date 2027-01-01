@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input;
+namespace CodeBrix.GameEngine.Host.Input;
 
 /// <summary>
 /// The pointer-event rule the game surface's input adapters share: a pointer event an adapter reads

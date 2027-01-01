@@ -1,16 +1,16 @@
 using System;
 using System.Drawing;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Models;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
 using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Covers turning a glTF model into an engine tilesheet: the region names and grid the output layout

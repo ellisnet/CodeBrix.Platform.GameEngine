@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Campfire.Brix.Game.Forest;
+using CodeBrix.GameEngine.Graphics3D;
 using Campfire.Brix.Game.Play;
 using SilverAssertions;
 using Xunit;
@@ -226,8 +227,7 @@ public class CampfireGameTests
 
         //Assert
         answers.Count.Should().Be(5);
-        answers.Select(answer => answer.Distance).Should().BeInAscendingOrder();
-        answers.Should().OnlyContain(answer => answer.Side >= -1.001f && answer.Side <= 1.001f);
+        answers.Select(answer => Vector2.Distance(game.Current.Friends[(int)answer.Friend].Pose.Position, game.Current.Fox.Position)).Should().BeInAscendingOrder();
         game.Current.Friends.Count(friend => friend.Light > 0f).Should().BeGreaterThan(3);
     }
 

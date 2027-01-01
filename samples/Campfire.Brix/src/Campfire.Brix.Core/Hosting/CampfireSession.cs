@@ -1,16 +1,12 @@
 using Campfire.Brix.Audio;
 using Campfire.Brix.Game;
-using Campfire.Brix.Game.Forest;
 using Campfire.Brix.Game.Play;
 using Campfire.Brix.Game.Texts;
-using Campfire.Brix.Rendering;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Host;
-using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
-using CodeBrix.Platform.GameEngine.Timers;
-using Microsoft.UI.Xaml;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Graphics3D;
+using CodeBrix.GameEngine.Screens;
+using CodeBrix.GameEngine.Timers;
 using System;
-using System.IO;
 using System.Numerics;
 using System.Threading;
 
@@ -22,7 +18,7 @@ namespace Campfire.Brix.Hosting;
 /// </summary>
 /// <remarks>
 /// The rules run in the engine's fixed steps, on the engine thread. After each step the finished state goes to the
-/// <see cref="SceneFeed"/>, and to the page when the display looks different.
+/// <see cref="StepFeed{T}"/>, and to the page when the display looks different.
 /// </remarks>
 public sealed class CampfireSession
 {
@@ -35,7 +31,10 @@ public sealed class CampfireSession
     private readonly GameBalance _balance = GameBalance.Default;
     private readonly GameControls _controls = new();
     private readonly GameSounds _sounds = new();
-    private readonly SceneFeed _feed;
+    private readonly GameRumble _rumble;
+    private readonly GameSettings _settings = GameSettings.Load();
+    private readonly CampfireScreens _screens;
+    private readonly StepFeed<GameSnapshot> _feed;
     private readonly Action<GameDisplay> _show;
 
     private GameDisplay _shown;
@@ -44,48 +43,54 @@ public sealed class CampfireSession
     private bool _isAnswer;
 
     /// <summary>Creates the session.</summary>
-    /// <param name="feed">Where the renderer reads the steps from.</param>
+    /// <param name="feed">Where the scene reads the steps from.</param>
     /// <param name="show">Shows a new display; it is called on the thread of the page.</param>
-    public CampfireSession(SceneFeed feed, Action<GameDisplay> show)
+    public CampfireSession(StepFeed<GameSnapshot> feed, Action<GameDisplay> show)
     {
         ArgumentNullException.ThrowIfNull(feed);
         ArgumentNullException.ThrowIfNull(show);
         _feed = feed;
         _show = show;
+        _rumble = new GameRumble(_balance);
+        _screens = new CampfireScreens(_controls, _settings, ApplySettings);
         Game = new CampfireGame(_balance, Environment.TickCount);
-        _feed.Publish(Game.Current, HighResTimer.GetCurrentTick(), 1d / StepsPerSecond);
+        _feed.Show(Game.Current);
     }
 
     /// <summary>Gets the rules. They belong to the engine thread.</summary>
     public CampfireGame Game { get; }
 
-    /// <summary>Starts the engine. Call it on the thread of the page.</summary>
-    /// <param name="keyboard">The element that has the keyboard focus while the game is played.</param>
-    public void Start(UIElement keyboard)
+    /// <summary>Gets the screens before, between and after the games.</summary>
+    public GameScreens Screens => _screens.Screens;
+
+    /// <summary>Starts the engine, which has its keyboard and its controllers already. Call it on the thread of the page.</summary>
+    public void Start()
     {
-        _engine.InitializeCodeBrixKeyboardAdapter(keyboard);
-        _engine.InitializeSdlGamepadManager();
         _engine.Initialize();
         _engine.Configuration.FixedUpdateRate = StepsPerSecond;
-        _sounds.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
+        _sounds.Load();
+        ApplySettings();
         _controls.Attach(_engine);
         _engine.FixedUpdate += OnFixedUpdate;
         _engine.Paused += OnPaused;
+        _screens.Start(Game.Current);
         _engine.Start(SynchronizationContext.Current);
     }
 
-    /// <summary>Does what the button for starting and continuing does. Any thread.</summary>
-    public void PressConfirm() => _controls.Press(GameControls.Confirm);
-
-    /// <summary>Does what the button for a new game does. Any thread.</summary>
-    public void PressRestart() => _controls.Press(GameControls.Restart);
+    private void ApplySettings() => _sounds.Apply(_settings);
 
     private void OnFixedUpdate(FixedUpdateStep step)
     {
         float seconds = (float)step.DeltaSeconds;
+        int before = Game.Current.Game;
         GameSnapshot state = Game.Step(_controls.Read(step.DeltaSeconds), seconds);
-        _feed.Publish(state, step.Tick, step.DeltaSeconds);
+
+        // Between two games everything is somewhere else: there is nothing to draw between them.
+        _feed.Publish(state, step, isJump: state.Game != before);
         _sounds.Follow(state);
+        if (_settings.Rumble && _controls.IsController)
+            _rumble.Follow(state, seconds);
+        _screens.Follow(state);
         ReadMessages(state, seconds);
         if (state.Step % StepsPerDisplay == 0)
             Show(state);
@@ -94,8 +99,12 @@ public sealed class CampfireSession
     // The engine pauses when the window is minimized. The player comes back to the instructions, not into the game.
     private void OnPaused()
     {
+        if (Game.Phase != GamePhase.Playing)
+            return;
+
         Game.ShowHelp();
-        _feed.Publish(Game.Current, HighResTimer.GetCurrentTick(), 1d / StepsPerSecond);
+        _feed.Show(Game.Current);
+        _screens.Follow(Game.Current);
         Show(Game.Current);
     }
 
@@ -148,15 +157,10 @@ public sealed class CampfireSession
             state.WoodCarried,
             friends,
             state.FriendsHome,
-            GameTexts.Hint(state.Hint, _controls.Device),
+            GameTexts.Hint(state.Hint, _controls.NameOf(GameControls.Wood), _controls.NameOf(GameControls.Call)),
             _message,
+            $"Help and pause: {_controls.NameOf(GameControls.Help, false)}, or {_controls.NameOf(GameControls.Help, true)} on the controller",
             (int)MathF.Round(toCamp.Length()),
-            (int)MathF.Round(-turn * 180f / MathF.PI),
-            state.Phase switch
-            {
-                GamePhase.Won => $"All five friends are safe at the campfire. You needed {GameTexts.Duration(state.PlayedSeconds)}.",
-                GamePhase.Lost => $"It is dark now, and {GameTexts.StillMissing(state)} {(state.FriendsHome == 4 ? "is" : "are")} still out there. Bring wood to the fire before you walk far, and again when it is low.",
-                _ => string.Empty,
-            });
+            (int)MathF.Round(-turn * 180f / MathF.PI));
     }
 }

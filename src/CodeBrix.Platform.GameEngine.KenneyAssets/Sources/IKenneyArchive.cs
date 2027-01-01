@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// Random-access reads over the files of one Kenney asset pack, whether the pack is a downloaded

@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text.Json;
+using CodeBrix.GameEngine.Files;
 
 namespace Slider.Game; //was previously: Gondwana.Games.Slider;
 
@@ -14,8 +13,6 @@ public sealed class BestTimeList
 {
     /// <summary>The number of times that are kept for each board size.</summary>
     public const int TimesPerSize = 10;
-
-    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
     private List<BestTime> _times;
 
@@ -58,28 +55,18 @@ public sealed class BestTimeList
     /// <summary>
     /// Writes the times to a file.
     /// </summary>
-    /// <param name="path">The full path of the file.</param>
-    public void WriteTo(string path) => SafeFile.WriteAllText(path, JsonSerializer.Serialize(_times, _jsonOptions));
+    /// <param name="storage">The files of the game.</param>
+    /// <param name="name">The name of the file.</param>
+    public void WriteTo(GameStorage storage, string name) => storage.WriteJson(name, _times);
 
     /// <summary>
     /// Reads the times from a file.
     /// </summary>
-    /// <param name="path">The full path of the file.</param>
+    /// <param name="storage">The files of the game.</param>
+    /// <param name="name">The name of the file.</param>
     /// <returns>The times. There are none when the file does not exist or is not a list of best times.</returns>
-    public static BestTimeList ReadFrom(string path)
-    {
-        if (!File.Exists(path))
-            return new BestTimeList();
-
-        try
-        {
-            return new BestTimeList(JsonSerializer.Deserialize<List<BestTime>>(File.ReadAllText(path)));
-        }
-        catch (JsonException)
-        {
-            return new BestTimeList();
-        }
-    }
+    public static BestTimeList ReadFrom(GameStorage storage, string name) =>
+        storage.TryReadJson(name, out List<BestTime> times) ? new BestTimeList(times) : new BestTimeList();
 
     /// <summary>
     /// Writes a duration as minutes and seconds, with hours and days only when there are any.

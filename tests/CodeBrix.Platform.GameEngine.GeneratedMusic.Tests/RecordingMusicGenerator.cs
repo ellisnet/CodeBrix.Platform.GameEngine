@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using CodeBrix.Audio.MusicGeneration;
 using CodeBrix.Audio.MusicGeneration.Generation;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// A generator that claims a family of the test's choosing and honours every request feature, but

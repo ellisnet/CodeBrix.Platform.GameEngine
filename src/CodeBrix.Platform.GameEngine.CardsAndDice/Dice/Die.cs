@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Dice;
+namespace CodeBrix.GameEngine.CardsAndDice.Dice;
 
 /// <summary>An n-sided die with independent logical results and optional custom faces.</summary>
 public sealed class Die

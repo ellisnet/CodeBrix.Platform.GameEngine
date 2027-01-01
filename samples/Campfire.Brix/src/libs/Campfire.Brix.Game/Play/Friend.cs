@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Campfire.Brix.Game.Forest;
+using CodeBrix.GameEngine.Graphics3D;
 
 namespace Campfire.Brix.Game.Play;
 
@@ -106,7 +107,7 @@ internal sealed class Friend
         // The light comes quickly and goes slowly.
         float age = balance.AnswerLightSeconds - LightSeconds;
         float light = LightSeconds <= 0f ? 0f : MathF.Min(1f, MathF.Min(age * 4f, LightSeconds / 2f));
-        return new FriendSnapshot(Kind, State, new AnimalPose(_position, _heading, _speed), light, SecondsAtHome);
+        return new FriendSnapshot(Kind, State, new GroundPose(_position, _heading, _speed), light, SecondsAtHome);
     }
 
     private void StartWalk()
@@ -133,7 +134,7 @@ internal sealed class Friend
         {
             // On the way to the line there can be a tree; on the way of the fox there is none.
             _secondsOnTheWay += seconds;
-            next = forest.PushOut(next, balance.AnimalRadius * 0.8f);
+            next = forest.Ground.PushOut(next, balance.AnimalRadius * 0.8f);
         }
 
         float walked = Vector2.Distance(_position, next) / seconds;

@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// The flipped tile variants a Tiled map can ask for, and the two things the importer needs for each

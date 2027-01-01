@@ -1,12 +1,12 @@
 using System;
-using CodeBrix.Platform.GameEngine.Host.Input;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Host.Input;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
 using CodeBrix.Platform.UI.Graphics;
 using Microsoft.UI.Xaml;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.Host.Rendering;
+namespace CodeBrix.GameEngine.Host.Rendering;
 
 /// <summary>
 /// A CodeBrix.Platform control that displays the game engine's rendered frames, drawing them directly on
@@ -17,7 +17,7 @@ namespace CodeBrix.Platform.GameEngine.Host.Rendering;
 /// window is painted.
 /// </summary>
 /// <remarks>
-/// Place this control in a XAML page, create a <see cref="CodeBrix.Platform.GameEngine.Scenes.Scene"/>,
+/// Place this control in a XAML page, create a <see cref="CodeBrix.GameEngine.Scenes.Scene"/>,
 /// call <c>Host.Bind(scene)</c>, then start the engine — or derive a game host from
 /// <see cref="Hosting.CodeBrixGameHost"/>, which performs that wiring for you.
 /// </remarks>
@@ -92,7 +92,7 @@ public class GameSurfaceCanvas : GfxCanvasElement
 
     /// <summary>
     /// Gets the engine render-surface host bound to this canvas. Create a
-    /// <see cref="CodeBrix.Platform.GameEngine.Scenes.Scene"/> and call <c>Host.Bind(scene)</c>,
+    /// <see cref="CodeBrix.GameEngine.Scenes.Scene"/> and call <c>Host.Bind(scene)</c>,
     /// then start the engine, to render into this control. The host's backbuffer is a
     /// <see cref="BitmapBackbuffer"/> (CpuRendering, the default) or a <see cref="GpuBackbuffer"/>
     /// when <see cref="UseGpuRendering"/> was set first.
@@ -168,7 +168,7 @@ public class GameSurfaceCanvas : GfxCanvasElement
     /// <para>
     /// This is the pinned-size way to choose a render resolution; it forwards to
     /// <see cref="RenderSurfaceHostBase.RequestRenderResolution"/>. The upstream way is
-    /// <see cref="CodeBrix.Platform.GameEngine.Configuration.EngineConfiguration.RenderScale"/>, which
+    /// <see cref="CodeBrix.GameEngine.Configuration.EngineConfiguration.RenderScale"/>, which
     /// derives the resolution from the surface size instead — a later change to it supersedes the
     /// pinned size.
     /// </para>

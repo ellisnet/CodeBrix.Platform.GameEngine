@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// An <see cref="IKenneyArchive"/> over a folder extracted from a Kenney bundle. It presents exactly

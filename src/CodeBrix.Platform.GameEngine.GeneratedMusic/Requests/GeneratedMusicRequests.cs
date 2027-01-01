@@ -6,7 +6,7 @@ using CodeBrix.Audio.MusicGeneration.Generation;
 using CodeBrix.Audio.MusicGeneration.Presets;
 using CodeBrix.Audio.MusicGeneration.Replay;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// Turns <see cref="GeneratedMusicOptions"/> into what CodeBrix.Audio.MusicGeneration reads: the

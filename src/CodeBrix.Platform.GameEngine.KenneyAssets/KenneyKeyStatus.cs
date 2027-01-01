@@ -1,6 +1,6 @@
-using CodeBrix.Platform.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Providers;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets;
+namespace CodeBrix.GameEngine.KenneyAssets;
 
 /// <summary>
 /// What one asset key resolved to in a provider's catalog, found without materializing anything.

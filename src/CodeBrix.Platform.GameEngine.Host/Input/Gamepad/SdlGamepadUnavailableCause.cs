@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+namespace CodeBrix.GameEngine.Host.Input.Gamepad;
 
 /// <summary>
 /// Identifies why SDL gamepad support could not be started.

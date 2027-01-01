@@ -1,9 +1,8 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using ParticleTest.Game;
 using System;
 using System.Diagnostics;
-using System.IO;
 
 namespace ParticleTest.ViewModels;
 
@@ -47,7 +46,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         canvas.SetRenderResolution(1280, 720);
         _game = new ParticleTestGame(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
         _game.Start();
     }
 

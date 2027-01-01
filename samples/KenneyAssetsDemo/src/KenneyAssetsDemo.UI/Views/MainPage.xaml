@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:KenneyAssetsDemo.ViewModels"
-    xmlns:game="using:CodeBrix.Platform.GameEngine.Host.Rendering"
+    xmlns:game="using:CodeBrix.GameEngine.Host.Rendering"
     FontFamily="{StaticResource OpenSansFont}"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 

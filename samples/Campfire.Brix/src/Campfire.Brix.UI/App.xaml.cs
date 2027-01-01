@@ -48,7 +48,7 @@ public partial class App : Application
         }
 
         //Pause the game while the window is minimized
-        CodeBrix.Platform.GameEngine.Host.Hosting.GameWindowLifecycle.Attach(MainWindow);
+        CodeBrix.GameEngine.Host.Hosting.GameWindowLifecycle.Attach(MainWindow);
 
         //The game has no game canvas, so the page takes the keys back by itself
         MainWindow.Activated += (_, e) =>
@@ -60,7 +60,7 @@ public partial class App : Application
         };
 
         //Stop the engine thread, the sound and the controllers with the window
-        MainWindow.Closed += (_, _) => CodeBrix.Platform.GameEngine.Engine.Instance.Dispose();
+        MainWindow.Closed += (_, _) => CodeBrix.GameEngine.Engine.Instance.Dispose();
 
         MainWindow.Activate();
     }

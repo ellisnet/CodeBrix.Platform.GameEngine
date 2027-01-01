@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>Reusable card travel styles. Motion never changes the deck's random state.</summary>
 public enum DealStyle

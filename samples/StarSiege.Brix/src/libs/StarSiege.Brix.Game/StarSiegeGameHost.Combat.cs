@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Sprites;
 using StarSiege.Brix.Art;
 using StarSiege.Brix.Game;
 

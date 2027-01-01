@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>A developer-defined pack, including all its cards wherever they currently reside.</summary>
 public sealed class Deck

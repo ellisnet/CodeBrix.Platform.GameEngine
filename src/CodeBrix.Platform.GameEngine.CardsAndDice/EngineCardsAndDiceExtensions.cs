@@ -1,11 +1,11 @@
 using System;
 using System.Drawing;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Table;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.CardsAndDice.Table;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Views;
+using CodeBrix.GameEngine.Scenes;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice;
+namespace CodeBrix.GameEngine.CardsAndDice;
 
 /// <summary>One-call attachment to an existing engine scene or view.</summary>
 public static class EngineCardsAndDiceExtensions

@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Models;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Covers reading the glTF models of a Kenney pack into the engine's model contract: the geometry and

@@ -1,9 +1,9 @@
 using System;
-using CodeBrix.Platform.GameEngine.Host.Threading;
+using CodeBrix.GameEngine.Host.Threading;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Headless-safe tests for <see cref="CodeBrixPlatformUiDispatcher"/>. Behavior that requires a

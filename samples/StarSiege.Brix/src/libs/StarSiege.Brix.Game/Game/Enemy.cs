@@ -1,6 +1,6 @@
 using System;
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Sprites;
 
 namespace StarSiege.Brix.Game; //was previously: Gondwana.Demos.StarSiege;
 

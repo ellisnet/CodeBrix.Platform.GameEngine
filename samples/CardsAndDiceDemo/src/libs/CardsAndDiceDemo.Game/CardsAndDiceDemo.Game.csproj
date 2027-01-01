@@ -13,7 +13,7 @@
        The Assets project is referenced explicitly because the sample uses AssetCatalog and the
        library's own reference to it is private (it is packed INTO the library's package). -->
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.Host\CodeBrix.Platform.GameEngine.Host.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.CardsAndDice\CodeBrix.Platform.GameEngine.CardsAndDice.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.CardsAndDice.Assets\CodeBrix.Platform.GameEngine.CardsAndDice.Assets.csproj" />

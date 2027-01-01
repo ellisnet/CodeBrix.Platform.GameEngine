@@ -2,7 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.Host.Links;
+namespace CodeBrix.GameEngine.Host.Links;
 
 /// <summary>
 /// The logic behind <see cref="ExternalLinks"/>, with the UI-thread check, the UI-thread post and the

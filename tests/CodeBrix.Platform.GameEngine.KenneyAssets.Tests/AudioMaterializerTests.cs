@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates what a game gets from materializing the audio in a Kenney pack: a resource registered with

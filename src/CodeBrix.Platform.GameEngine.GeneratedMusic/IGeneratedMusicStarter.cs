@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// Starts a generated-music session: the seam over

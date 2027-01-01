@@ -1,10 +1,10 @@
-using CodeBrix.Platform.GameEngine.Input.Gamepad;
+using CodeBrix.GameEngine.Input.Gamepad;
 using CodeBrix.Sdl3;
 using System;
 using System.Collections.Generic;
 using static CodeBrix.Sdl3.SDL3;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+namespace CodeBrix.GameEngine.Host.Input.Gamepad;
 
 /// <summary>
 /// An <see cref="IGamepadAdapter"/> backed by a single SDL gamepad.
@@ -19,8 +19,15 @@ public sealed unsafe class SdlGamepadAdapter : IGamepadAdapter, IDisposable
 {
     private readonly HashSet<string> _pressedButtons = new(StringComparer.Ordinal);
 
+    private readonly IReadOnlyDictionary<string, string> _labels;
+
+    // The manager uses and closes the gamepad under this lock; a game can ask for a rumble on any thread.
+    private readonly object _gate;
+
     private SDL_Gamepad* _gamepad;
     private bool _disposed;
+    private bool _isWithoutFocus;
+    private bool _mayRumble;
 
     // A freshly connected Bluetooth controller reads -32768 on every stick axis - full deflection in
     // both directions - until its first HID report arrives, and an Xbox controller sends that only
@@ -31,12 +38,18 @@ public sealed unsafe class SdlGamepadAdapter : IGamepadAdapter, IDisposable
     private readonly short?[] _untouchedValues = new short?[(int)SDL_GamepadAxis.SDL_GAMEPAD_AXIS_COUNT];
     private readonly bool[] _hasMoved = new bool[(int)SDL_GamepadAxis.SDL_GAMEPAD_AXIS_COUNT];
 
-    internal SdlGamepadAdapter(SDL_Gamepad* gamepad, int instanceId, string name)
+    internal SdlGamepadAdapter(SDL_Gamepad* gamepad, int instanceId, string name, object gate)
     {
         _gamepad = gamepad;
+        _gate = gate;
         InstanceId = instanceId;
         Name = name;
         GamepadId = $"sdl:{instanceId}";
+
+        SDL_GamepadType type = SDL_GetGamepadType(gamepad);
+        Style = SdlGamepadLabels.StyleOf(type);
+        _labels = SdlGamepadLabels.LabelsOf(gamepad, type);
+        HasRumble = SDL_GetBooleanProperty(SDL_GetGamepadProperties(gamepad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
     }
 
     /// <summary>
@@ -91,6 +104,64 @@ public sealed unsafe class SdlGamepadAdapter : IGamepadAdapter, IDisposable
     public float RightTrigger { get; private set; }
 
     /// <summary>
+    /// Gets whose names are on the buttons of this controller.
+    /// </summary>
+    public GamepadStyle Style { get; }
+
+    /// <summary>
+    /// Returns what is printed on a button of this controller, or <see langword="null"/> when it is not known.
+    /// </summary>
+    /// <param name="button">The button, one of <see cref="GamepadButtons"/>.</param>
+    public string? GetButtonLabel(string button) => button is null ? null : _labels.GetValueOrDefault(button);
+
+    /// <summary>
+    /// Gets a value indicating whether this controller can rumble.
+    /// </summary>
+    public bool HasRumble { get; }
+
+    /// <summary>
+    /// Lets this controller rumble. It can be called from any thread.
+    /// </summary>
+    /// <param name="low">The strength of the heavy, slow motor, 0 to 1.</param>
+    /// <param name="high">The strength of the light, quick motor, 0 to 1.</param>
+    /// <param name="seconds">How long, up to <see cref="RumbleEffect.MaximumSeconds"/>. No time, or both strengths 0, stops it.</param>
+    /// <returns>What became of it.</returns>
+    public RumbleResult Rumble(float low, float high, double seconds)
+    {
+        var effect = new RumbleEffect(low, high, seconds);
+
+        lock (_gate)
+        {
+            if (_disposed) { return RumbleResult.NoSuchPad; }
+            if (!HasRumble) { return RumbleResult.NotSupported; }
+
+            if (effect.IsStop)
+            {
+                StopRumble();
+                return RumbleResult.Accepted;
+            }
+
+            if (_isWithoutFocus) { return RumbleResult.NotStarted; }
+
+            _mayRumble = true;
+            bool accepted = SDL_RumbleGamepad(_gamepad, ToMotor(effect.Low), ToMotor(effect.High),
+                (uint)Math.Max(1.0, Math.Round(effect.Seconds * 1000.0)));
+            return accepted ? RumbleResult.Accepted : RumbleResult.NotSupported;
+        }
+    }
+
+    private static ushort ToMotor(float strength) => (ushort)MathF.Round(strength * ushort.MaxValue);
+
+    // SDL ends a rumble in time only while somebody updates the gamepads, so it is stopped before that ends.
+    private void StopRumble()
+    {
+        if (!_mayRumble) { return; }
+
+        _mayRumble = false;
+        SDL_RumbleGamepad(_gamepad, 0, 0, 0);
+    }
+
+    /// <summary>
     /// Gets a value indicating whether SDL still reports this controller as connected.
     /// </summary>
     public bool IsConnected => !_disposed && SDL_GamepadConnected(_gamepad);
@@ -124,9 +195,11 @@ public sealed unsafe class SdlGamepadAdapter : IGamepadAdapter, IDisposable
         if (_disposed) { return; }
 
         _pressedButtons.Clear();
+        _isWithoutFocus = reportNothing;
 
         if (reportNothing)
         {
+            StopRumble();
             ReportCentered();
             return;
         }
@@ -179,6 +252,7 @@ public sealed unsafe class SdlGamepadAdapter : IGamepadAdapter, IDisposable
     {
         if (_disposed) { return; }
 
+        StopRumble();
         _disposed = true;
         _pressedButtons.Clear();
         LeftStick = null;

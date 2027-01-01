@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>Bundled deck definitions; each call to a deck factory creates independent physical cards.</summary>
 public static class BuiltInDecks

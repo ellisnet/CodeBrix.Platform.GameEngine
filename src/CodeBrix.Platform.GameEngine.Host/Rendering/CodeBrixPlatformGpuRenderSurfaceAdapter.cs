@@ -1,13 +1,13 @@
 using System;
 using System.Threading;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Timers;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 
-namespace CodeBrix.Platform.GameEngine.Host.Rendering;
+namespace CodeBrix.GameEngine.Host.Rendering;
 
 /// <summary>
 /// GPU (GpuRendering) render-surface adapter: draws the frames the engine has recorded on the graphics device
@@ -63,7 +63,7 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
     /// <remarks>
     /// The adapter always tracks the canvas size: that size is the presentation destination, not the
     /// render resolution. The render resolution is the host's, from
-    /// <see cref="CodeBrix.Platform.GameEngine.Configuration.EngineConfiguration.RenderScale"/> or
+    /// <see cref="CodeBrix.GameEngine.Configuration.EngineConfiguration.RenderScale"/> or
     /// <see cref="GameSurfaceCanvas.SetRenderResolution"/>, and only a change to it reallocates the
     /// GPU render target.
     /// </remarks>

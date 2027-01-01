@@ -8,7 +8,7 @@ using CodeBrix.Audio.MusicGeneration.SkyTNT;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// Covers how <see cref="GeneratedMusicOptions"/> map onto the music package's session options and

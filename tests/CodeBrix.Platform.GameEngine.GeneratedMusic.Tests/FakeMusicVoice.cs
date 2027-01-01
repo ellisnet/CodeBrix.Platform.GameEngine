@@ -1,8 +1,8 @@
 using System;
 using CodeBrix.Audio.Wave;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// An engine music voice with no audio device behind it: <see cref="Pump"/> pulls the track's stream

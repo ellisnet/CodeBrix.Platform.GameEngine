@@ -1,6 +1,6 @@
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Physics.Movement.Easing;
-using CodeBrix.Platform.GameEngine.Physics.Movement.Scripted;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Physics.Movement.Easing;
+using CodeBrix.GameEngine.Physics.Movement.Scripted;
 using System;
 using System.Collections.Generic;
 using System.Drawing;

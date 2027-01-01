@@ -5,17 +5,18 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Threading;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Dice;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Table;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
-using CodeBrix.Platform.GameEngine.Host;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Dice;
+using CodeBrix.GameEngine.CardsAndDice.Layout;
+using CodeBrix.GameEngine.CardsAndDice.Table;
+using CodeBrix.GameEngine.Drawing.Direct.DrawLists;
+using CodeBrix.GameEngine.Host;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Scenes;
 using CodeBrix.GraphicsCore.Skia;
 
 namespace CardsAndDiceDemo.Game;
@@ -56,12 +57,12 @@ public sealed class FortuneTableGame : IDisposable
     private bool _loadingCaptured;
     /// <summary>Creates the game for a platform canvas.</summary>
     /// <param name="canvas">The canvas the game renders into.</param>
-    /// <param name="fontPath">The font file for everything the game writes.</param>
-    public FortuneTableGame(GameSurfaceCanvas canvas, string fontPath)
+    /// <param name="fontFile">The font file for everything the game writes, by its name in <see cref="GameFiles"/>.</param>
+    public FortuneTableGame(GameSurfaceCanvas canvas, string fontFile)
     {
         _canvas = canvas;
-        _font = GfxTypeface.FromFile(fontPath)
-            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+        _font = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(fontFile)))
+            ?? throw new InvalidDataException($"The font of the game cannot be read: {fontFile}");
     }
     /// <summary>Starts the table when the canvas receives its first real size.</summary>
     public void InitializeGame(string? configPath = null, bool? autoSaveConfig = null)

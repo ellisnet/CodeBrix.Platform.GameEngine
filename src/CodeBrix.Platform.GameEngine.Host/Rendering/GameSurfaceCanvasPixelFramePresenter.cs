@@ -1,9 +1,9 @@
 using System.Threading;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering;
 using Microsoft.UI.Dispatching;
 
-namespace CodeBrix.Platform.GameEngine.Host.Rendering;
+namespace CodeBrix.GameEngine.Host.Rendering;
 
 /// <summary>
 /// The <see cref="PixelFramePresenter"/> implementation bound to a

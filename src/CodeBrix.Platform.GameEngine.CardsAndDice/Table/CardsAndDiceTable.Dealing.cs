@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Layout;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 public sealed partial class CardsAndDiceTable
 {

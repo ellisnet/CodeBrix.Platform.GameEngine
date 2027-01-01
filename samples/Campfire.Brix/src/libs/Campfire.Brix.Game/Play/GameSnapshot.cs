@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using Campfire.Brix.Game.Forest;
+using CodeBrix.GameEngine.Graphics3D;
 
 namespace Campfire.Brix.Game.Play;
 
@@ -26,7 +27,7 @@ public sealed class GameSnapshot
     public float PlayedSeconds { get; init; }
 
     /// <summary>Gets the fox.</summary>
-    public AnimalPose Fox { get; init; }
+    public GroundPose Fox { get; init; }
 
     /// <summary>Gets whether the fox runs.</summary>
     public bool IsRunning { get; init; }

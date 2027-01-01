@@ -1,11 +1,11 @@
-using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+using CodeBrix.GameEngine.Host.Input.Gamepad;
 using CodeBrix.Sdl3;
 using SilverAssertions;
 using System;
 using System.Linq;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Validates the button name table used to report pressed buttons.

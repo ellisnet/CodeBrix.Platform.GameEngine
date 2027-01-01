@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
-using System.IO;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using Platformer.Brix.Game;
 
@@ -58,7 +57,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         _host = new PlatformerGameHost(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
         _host.ExitRequested += OnHostExitRequested;
         _host.Initialize();
 

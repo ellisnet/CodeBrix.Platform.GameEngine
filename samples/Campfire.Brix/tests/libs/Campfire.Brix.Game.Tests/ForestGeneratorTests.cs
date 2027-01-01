@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using Campfire.Brix.Game.Forest;
+using CodeBrix.GameEngine.Graphics3D;
 using SilverAssertions;
 using Xunit;
 
@@ -18,13 +19,13 @@ public class ForestGeneratorTests
         {
             //Arrange + Act
             ForestLayout forest = ForestGenerator.Create(seed, Balance);
-            var grid = new ForestGrid(forest, Balance.AnimalRadius);
+            bool IsReachable(Vector2 place) => forest.Ground.FindPath(ForestLayout.FoxStart, place, Balance.AnimalRadius).Count > 0;
 
             //Assert
             forest.Friends.Count.Should().Be(5);
             forest.Wood.Count.Should().Be(Balance.WoodPieces);
-            forest.Friends.All(grid.IsReachable).Should().BeTrue($"friends of forest {seed}");
-            forest.Wood.All(grid.IsReachable).Should().BeTrue($"wood of forest {seed}");
+            forest.Friends.All(IsReachable).Should().BeTrue($"friends of forest {seed}");
+            forest.Wood.All(IsReachable).Should().BeTrue($"wood of forest {seed}");
         }
     }
 

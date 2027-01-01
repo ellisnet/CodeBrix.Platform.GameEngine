@@ -1,8 +1,7 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using System;
 using System.Diagnostics;
-using System.IO;
 
 namespace Torchlight.Brix.ViewModels;
 
@@ -70,7 +69,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         _host = new TorchlightGameHost(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
         _host.ExitRequested += (_, e) => ExitRequested?.Invoke(this, e);
         _host.Initialize();
     }

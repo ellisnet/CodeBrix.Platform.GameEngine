@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// One tile set of an imported map after it has become an engine tilesheet: the document it came

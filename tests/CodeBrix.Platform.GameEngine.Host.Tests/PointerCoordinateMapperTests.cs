@@ -1,13 +1,13 @@
 using System;
 using System.Drawing;
 using System.Reflection;
-using CodeBrix.Platform.GameEngine.Host.Input;
-using CodeBrix.Platform.GameEngine.Rendering;
+using CodeBrix.GameEngine.Host.Input;
+using CodeBrix.GameEngine.Rendering;
 using SilverAssertions;
 using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Pointer normalization: the input adapters report positions in logical Backbuffer ScreenPx, so a

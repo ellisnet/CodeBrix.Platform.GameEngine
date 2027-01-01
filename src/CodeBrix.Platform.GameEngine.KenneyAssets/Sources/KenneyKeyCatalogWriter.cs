@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// Writes the readable key catalog: every key grouped by pack, with its kind, and the frame names

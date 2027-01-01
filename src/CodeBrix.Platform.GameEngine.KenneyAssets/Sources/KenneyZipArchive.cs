@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using CodeBrix.Compression.Zip;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+namespace CodeBrix.GameEngine.KenneyAssets.Sources;
 
 /// <summary>
 /// An <see cref="IKenneyArchive"/> over a downloaded Kenney bundle (.zip), read from a file or from a

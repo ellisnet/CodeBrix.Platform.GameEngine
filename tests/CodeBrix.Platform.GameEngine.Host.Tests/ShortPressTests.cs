@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Mouse;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Timers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -16,7 +16,7 @@ using Windows.System;
 using Xunit;
 using WuxPointerUpdateKind = Windows.UI.Input.PointerUpdateKind;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// For tests that poll the input themselves: the pollers belong to the whole process, so no other test may

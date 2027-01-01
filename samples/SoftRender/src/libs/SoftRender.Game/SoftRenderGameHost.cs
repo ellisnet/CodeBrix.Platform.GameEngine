@@ -1,9 +1,9 @@
 using System;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Rendering;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Rendering;
 using Windows.System;
 
 namespace SoftRender.Game;

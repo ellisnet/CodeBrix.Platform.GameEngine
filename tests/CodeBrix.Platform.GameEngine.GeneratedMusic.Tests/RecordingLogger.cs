@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>An <see cref="ILogger"/> that keeps every line it is given, for tests that count log output.</summary>
 internal sealed class RecordingLogger : ILogger

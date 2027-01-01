@@ -1,7 +1,7 @@
 using System;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.Host.Rendering;
+namespace CodeBrix.GameEngine.Host.Rendering;
 
 /// <summary>
 /// Keeps the newest CPU-rendered frame of a canvas as a texture on the GPU its window is drawn with.

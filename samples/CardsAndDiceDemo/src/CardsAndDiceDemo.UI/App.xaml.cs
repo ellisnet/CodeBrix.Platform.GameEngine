@@ -47,8 +47,8 @@ public partial class App : Application
             rootFrame.Navigate(typeof(Views.MainPage), args.Arguments);
         }
 
-        CodeBrix.Platform.GameEngine.Host.Hosting.GameWindowLifecycle.Attach(MainWindow);
-        MainWindow.Closed += (_, _) => CodeBrix.Platform.GameEngine.Engine.Instance.Dispose();
+        CodeBrix.GameEngine.Host.Hosting.GameWindowLifecycle.Attach(MainWindow);
+        MainWindow.Closed += (_, _) => CodeBrix.GameEngine.Engine.Instance.Dispose();
         MainWindow.Activate();
     }
 

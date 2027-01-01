@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>Timing and presentation for a sequential deal.</summary>
 public sealed record DealAnimation

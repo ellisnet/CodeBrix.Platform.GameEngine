@@ -4,13 +4,14 @@ using System.Text;
 using System.Threading;
 using System.Drawing;
 using System.IO;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Physics.Movement.Easing;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Direct.Particles;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Physics.Movement.Easing;
 using CodeBrix.GraphicsCore.Skia;
-using static CodeBrix.Platform.GameEngine.Drawing.Direct.TextBlock;
+using static CodeBrix.GameEngine.Drawing.Direct.TextBlock;
 
 namespace ParticleTest.Game;
 
@@ -37,12 +38,12 @@ public sealed class ParticleTestGame
     /// Initializes a new instance of the <see cref="ParticleTestGame"/> class.
     /// </summary>
     /// <param name="canvas">The render surface to draw into.</param>
-    /// <param name="fontPath">The font file for everything the game writes.</param>
-    public ParticleTestGame(GameSurfaceCanvas canvas, string fontPath)
+    /// <param name="fontFile">The font file for everything the game writes, by its name in <see cref="GameFiles"/>.</param>
+    public ParticleTestGame(GameSurfaceCanvas canvas, string fontFile)
     {
         _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
-        _font = GfxTypeface.FromFile(fontPath)
-            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+        _font = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(fontFile)))
+            ?? throw new InvalidDataException($"The font of the game cannot be read: {fontFile}");
     }
 
     /// <summary>

@@ -4,26 +4,27 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using CodeBrix.Platform.GameEngine.Physics.Movement;
-using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Direct.Particles;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Physics.Collisions;
+using CodeBrix.GameEngine.Physics.Movement;
+using CodeBrix.GameEngine.Rendering.Views;
+using CodeBrix.GameEngine.Scenes;
+using CodeBrix.GameEngine.Timers;
 using CodeBrix.GraphicsCore.Skia;
 using SpaceDuel.Brix.Art;
 using SpaceDuel.Brix.Game;
 using Windows.System;
-using SpriteHorizontalAlignment = CodeBrix.Platform.GameEngine.Drawing.Sprites.HorizontalAlignment;
-using SpriteVerticalAlignment = CodeBrix.Platform.GameEngine.Drawing.Sprites.VerticalAlignment;
+using SpriteHorizontalAlignment = CodeBrix.GameEngine.Drawing.Sprites.HorizontalAlignment;
+using SpriteVerticalAlignment = CodeBrix.GameEngine.Drawing.Sprites.VerticalAlignment;
 
 namespace SpaceDuel.Brix;
 
@@ -48,7 +49,7 @@ namespace SpaceDuel.Brix;
 /// </para>
 /// <para>
 /// Rotation here is visual only. Collision bounds stay axis-aligned, and the duel resolves ship and
-/// laser hits itself with rectangle tests against <see cref="CodeBrix.Platform.GameEngine.Drawing.Tile.CollisionArea"/>;
+/// laser hits itself with rectangle tests against <see cref="CodeBrix.GameEngine.Drawing.Tile.CollisionArea"/>;
 /// no collider is registered with the engine's collision system. The collision profiles assigned to
 /// the sprites therefore only declare each sprite's role.
 /// </para>
@@ -131,12 +132,12 @@ public sealed class SpaceDuelGameHost : CodeBrixGameHost
     /// The canvas the game renders into. Its <see cref="GameSurfaceCanvas.UseGpuRendering"/> flag must
     /// already be set, because the render tier cannot change once the scene pipeline exists.
     /// </param>
-    /// <param name="fontPath">The font file for everything the game writes.</param>
-    public SpaceDuelGameHost(GameSurfaceCanvas renderSurface, string fontPath)
+    /// <param name="fontFile">The font file for everything the game writes, by its name in <see cref="GameFiles"/>.</param>
+    public SpaceDuelGameHost(GameSurfaceCanvas renderSurface, string fontFile)
         : base(renderSurface)
     {
-        _font = GfxTypeface.FromFile(fontPath)
-            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+        _font = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(fontFile)))
+            ?? throw new InvalidDataException($"The font of the game cannot be read: {fontFile}");
     }
 
     /// <summary>

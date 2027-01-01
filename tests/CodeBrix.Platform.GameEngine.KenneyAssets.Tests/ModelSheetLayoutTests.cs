@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Models;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Covers the grid a model sprite sheet is laid out on, which is the output layout contract of

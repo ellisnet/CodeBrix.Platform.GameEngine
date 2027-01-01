@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
-using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GameEngine.Skia;
 using CodeBrix.GraphicsCore.Skia;
 
 namespace SpaceDuel.Brix.Art;

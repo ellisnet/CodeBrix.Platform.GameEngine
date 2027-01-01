@@ -1,11 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates reading a real downloaded Kenney bundle: the entry listing, the reads, the strict and

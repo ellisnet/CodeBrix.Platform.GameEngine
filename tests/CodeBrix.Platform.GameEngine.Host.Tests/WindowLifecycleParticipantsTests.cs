@@ -1,9 +1,9 @@
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Tests for the registry of live game hosts that <see cref="GameWindowLifecycle"/> notifies.

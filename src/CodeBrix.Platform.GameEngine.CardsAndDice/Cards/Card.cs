@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>A physical card. Its definition can be shared; its identity and state cannot.</summary>
 public sealed class Card

@@ -1,14 +1,14 @@
 using System;
 using System.Drawing;
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Models;
 using SilverAssertions;
 using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Covers the software rasterizer that turns a model into sprite frames. Nothing here pins a pixel

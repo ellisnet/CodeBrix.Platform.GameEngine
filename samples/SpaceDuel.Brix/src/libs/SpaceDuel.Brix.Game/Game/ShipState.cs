@@ -1,6 +1,6 @@
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Sprites;
 
 namespace SpaceDuel.Brix.Game;
 

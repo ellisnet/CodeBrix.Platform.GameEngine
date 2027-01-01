@@ -15,9 +15,9 @@ namespace Campfire.Brix.Hosting;
 /// <param name="FriendsHome">How many friends are at the camp.</param>
 /// <param name="Hint">What the player can do now.</param>
 /// <param name="Message">What just happened.</param>
+/// <param name="HelpText">How to open the instructions.</param>
 /// <param name="CampDistance">How far away the camp is, in metres.</param>
 /// <param name="CampAngle">Where the camp is, in degrees clockwise from straight ahead.</param>
-/// <param name="EndText">What the end screen says.</param>
 public sealed record GameDisplay(
     GamePhase Phase,
     int FirePercent,
@@ -28,9 +28,9 @@ public sealed record GameDisplay(
     int FriendsHome,
     string Hint,
     string Message,
+    string HelpText,
     int CampDistance,
-    int CampAngle,
-    string EndText)
+    int CampAngle)
 {
     /// <summary>Gets where a friend is in its story.</summary>
     /// <param name="kind">The friend.</param>

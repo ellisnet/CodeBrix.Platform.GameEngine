@@ -5,11 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Host;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine.Host;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
 using CodeBrix.Platform.Simple;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -67,19 +68,12 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         Debug.WriteLine("Main view model startup.");
 
-        try
-        {
-            _bestTimes = BestTimeList.ReadFrom(BestTimesPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            //The game can be played without them.
-            Debug.WriteLine($"Slider could not read the best times: {ex.Message}");
-        }
+        _bestTimes = BestTimeList.ReadFrom(_storage, BestTimesFile);
     }
 
     //Kept beside the program, so that the sample leaves nothing behind in the player's own folders.
-    private static string BestTimesPath => Path.Combine(AppContext.BaseDirectory, "best-times.json");
+    private const string BestTimesFile = "best-times.json";
+    private static readonly GameStorage _storage = GameStorage.OpenBesideApplication("Slider");
 
     #region | Bindable properties |
 
@@ -349,8 +343,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         //later change goes through the engine dispatcher; see SliderGame.
         _game = new SliderGame(
             canvas.Host,
-            Path.Combine(AppContext.BaseDirectory, "assets"),
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"),
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf",
             FirstSize,
             FirstSize);
 
@@ -472,7 +465,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     {
         try
         {
-            _bestTimes.WriteTo(BestTimesPath);
+            _bestTimes.WriteTo(_storage, BestTimesFile);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

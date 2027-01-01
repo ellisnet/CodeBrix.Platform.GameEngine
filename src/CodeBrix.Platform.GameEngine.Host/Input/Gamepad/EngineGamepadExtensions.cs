@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using System;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+namespace CodeBrix.GameEngine.Host.Input.Gamepad;
 
 /// <summary>
 /// Adds SDL gamepad support to a <see cref="Engine"/> instance.

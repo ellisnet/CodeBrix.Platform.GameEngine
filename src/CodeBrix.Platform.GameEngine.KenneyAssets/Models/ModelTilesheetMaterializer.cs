@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+namespace CodeBrix.GameEngine.KenneyAssets.Models;
 
 /// <summary>
 /// Pre-renders a glTF model of a Kenney pack into one engine <see cref="Tilesheet"/> of sprite

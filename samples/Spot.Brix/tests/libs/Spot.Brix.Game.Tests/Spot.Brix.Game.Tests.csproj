@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\libs\Spot.Brix.Game\Spot.Brix.Game.csproj" />
     <!-- The Host project keeps the engine to itself, so the engine is referenced directly. -->
-    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
   </ItemGroup>
 
   <ItemGroup>

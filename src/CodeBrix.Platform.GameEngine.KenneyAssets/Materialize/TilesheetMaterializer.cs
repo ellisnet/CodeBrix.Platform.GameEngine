@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Physics.Collisions;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// Turns the picture assets of a Kenney bundle - a loose image, a sprite atlas or an SVG vector - into

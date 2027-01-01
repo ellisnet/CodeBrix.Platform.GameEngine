@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// The real <see cref="IGeneratedMusicStarter"/>: calls

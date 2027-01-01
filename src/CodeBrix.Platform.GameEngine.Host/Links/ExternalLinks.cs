@@ -2,7 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 
-namespace CodeBrix.Platform.GameEngine.Host.Links;
+namespace CodeBrix.GameEngine.Host.Links;
 
 /// <summary>
 /// Opens links outside the game - a web page in the player's browser, a <c>mailto:</c> address - through the

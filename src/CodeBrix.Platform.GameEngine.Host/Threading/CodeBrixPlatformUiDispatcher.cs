@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
-using CodeBrix.Platform.GameEngine;
+using CodeBrix.GameEngine;
 using Microsoft.UI.Dispatching;
 
-namespace CodeBrix.Platform.GameEngine.Host.Threading;
+namespace CodeBrix.GameEngine.Host.Threading;
 
 /// <summary>
 /// An <see cref="IUiDispatcher"/> implementation backed by a CodeBrix.Platform

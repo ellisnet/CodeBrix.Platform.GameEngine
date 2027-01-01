@@ -1,11 +1,11 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Timers;
 using SilverAssertions;
 using Xunit;
-using EngineTimer = CodeBrix.Platform.GameEngine.Timers.Timer;
+using EngineTimer = CodeBrix.GameEngine.Timers.Timer;
 
 namespace Spot.Brix.Game.Tests;
 

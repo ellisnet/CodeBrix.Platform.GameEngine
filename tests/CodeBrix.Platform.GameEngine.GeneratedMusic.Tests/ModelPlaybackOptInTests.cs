@@ -5,11 +5,11 @@ using CodeBrix.Audio.MusicGeneration;
 using CodeBrix.Audio.MusicGeneration.MuPT;
 using CodeBrix.Audio.MusicGeneration.SkyTNT;
 using CodeBrix.Audio.Samples.FluidR3Gm;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// OPT-IN: the two real models, SkyTNT and MuPT, each through the synthesized and the recorded

@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+namespace CodeBrix.GameEngine.KenneyAssets.Models;
 
 /// <summary>
 /// The one camera framing a whole sprite sheet is rendered with: where the camera orbits, how far

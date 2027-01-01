@@ -1,9 +1,9 @@
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Tests;
+namespace CodeBrix.GameEngine.CardsAndDice.Tests;
 
 public class BuiltInDecksTests
 {

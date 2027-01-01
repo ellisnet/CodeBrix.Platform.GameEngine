@@ -1,6 +1,6 @@
 using System;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// What generated music is really playing, as plain values: the generator, its family, the

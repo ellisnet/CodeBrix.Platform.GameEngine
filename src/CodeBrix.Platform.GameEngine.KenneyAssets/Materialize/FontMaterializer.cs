@@ -1,11 +1,11 @@
 using System;
 using System.IO;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using CodeBrix.Platform.GameEngine.Rendering.Text;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Rendering.Text;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// Turns a font file inside a Kenney pack into an <see cref="GfxTypeface"/> registered with the engine's

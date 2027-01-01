@@ -1,9 +1,9 @@
 using System;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// Covers how <see cref="GeneratedMusicProvider.Render"/> derives the stream's state, with a scripted

@@ -2,12 +2,12 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Text;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.KenneyAssets.Materialize;
 using SilverAssertions;
 using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates the size a vector is rasterized at - intrinsic, scaled, asked for outright, and capped -

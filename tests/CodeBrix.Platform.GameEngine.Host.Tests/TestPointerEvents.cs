@@ -11,7 +11,7 @@ using WuxPointerPoint = Windows.UI.Input.PointerPoint;
 using WuxPointerPointProperties = Windows.UI.Input.PointerPointProperties;
 using WuxPointerUpdateKind = Windows.UI.Input.PointerUpdateKind;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Builds pointer events the way a head does and raises them through the framework's own routed-event

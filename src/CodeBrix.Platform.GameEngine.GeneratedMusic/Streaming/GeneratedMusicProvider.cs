@@ -5,11 +5,11 @@ using CodeBrix.Audio.Instruments;
 using CodeBrix.Audio.MusicGeneration;
 using CodeBrix.Audio.MusicGeneration.Generation;
 using CodeBrix.Audio.Synth;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.Logging;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Logging;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// Endless generated music as an engine <see cref="IStreamingMusicProvider"/>: a

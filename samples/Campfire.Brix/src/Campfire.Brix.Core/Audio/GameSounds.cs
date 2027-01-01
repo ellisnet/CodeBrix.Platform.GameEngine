@@ -1,16 +1,21 @@
 using Campfire.Brix.Game.Play;
-using CodeBrix.Platform.GameEngine.Audio;
+using Campfire.Brix.Hosting;
+using CodeBrix.Audio.Engine.Acoustics;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Graphics3D;
 using System;
 using System.IO;
+using System.Numerics;
 
 namespace Campfire.Brix.Audio;
 
 /// <summary>
-/// Plays what is heard: the engine's sound pool for everything short, and two endless sounds, the fire and the night,
-/// that follow the game. Engine thread.
+/// Plays what is heard: the voices of the friends and the fire where they are, what the fox does without a place, and the
+/// night everywhere. Engine thread.
 /// </summary>
 internal sealed class GameSounds
 {
+    private const string Folder = "Assets/sounds/";
     private const string FireKey = "campfire";
     private const string NightKey = "night";
     private const string CallKey = "call";
@@ -23,23 +28,35 @@ internal sealed class GameSounds
     private const string DropKey = "wood-drop";
     private const string FeedKey = "wood-feed";
     private const int PawCount = 5;
+    private const float FireWidth = 0.85f;
 
     private readonly AudioResourceManager _sounds = AudioResourceManager.Instance;
-    private AudioResource _fire;
+
+    // A far friend is quieter, but never so quiet that nobody hears it.
+    private readonly SoundFalloff _answers = SoundFalloff.Linear(0f, 60f, smallestVolume: 0.3f);
+    private readonly SoundFalloff _whimpers = SoundFalloff.Linear(0f, 60f, smallestVolume: 0.1f);
+    private readonly SoundStage _voices = new();
+
+    // Without 3D sound the fire has no side: it is heard in the middle, near the camp more than far away.
+    private readonly SoundStage _camp = new() { PanWidth = 0f, PanSoftDistance = 0f, Falloff = SoundFalloff.Inverse(0.13f) };
+
+    private PlacedSound _fire;
     private AudioResource _night;
     private int _paw;
 
     /// <summary>Loads the files and makes the other sounds.</summary>
-    /// <param name="folder">The folder of the sound files.</param>
-    public void Load(string folder)
+    public void Load()
     {
+        _voices.Spatial.Location = AcousticLocations.Forest;
+        _camp.Spatial.Location = AcousticLocations.Forest;
+
         // One format for the whole output: a sound with another rate is converted when it is loaded.
         AudioSystem.Initialize(44100, 2);
         for (int paw = 0; paw < PawCount; paw++)
-            _sounds.LoadFromFile(PawKey(paw), Path.Combine(folder, $"footstep_grass_00{paw}.ogg"));
-        _sounds.LoadFromFile(TakeKey, Path.Combine(folder, "impactWood_light_000.ogg"));
-        _sounds.LoadFromFile(DropKey, Path.Combine(folder, "impactWood_medium_001.ogg"));
-        _sounds.LoadFromFile(FeedKey, Path.Combine(folder, "impactWood_heavy_002.ogg"));
+            _sounds.LoadFromGameFile(PawKey(paw), $"{Folder}footstep_grass_00{paw}.ogg");
+        _sounds.LoadFromGameFile(TakeKey, Folder + "impactWood_light_000.ogg");
+        _sounds.LoadFromGameFile(DropKey, Folder + "impactWood_medium_001.ogg");
+        _sounds.LoadFromGameFile(FeedKey, Folder + "impactWood_heavy_002.ogg");
 
         Make(CallKey, SoundSynth.FoxCall());
         Make(LowFireKey, SoundSynth.LowFire());
@@ -50,25 +67,47 @@ internal sealed class GameSounds
         foreach (AnimalKind kind in Enum.GetValues<AnimalKind>())
             Make(VoiceKey(kind), SoundSynth.Friend(kind));
 
-        _fire = StartLoop(FireKey, SoundSynth.Fire());
-        _night = StartLoop(NightKey, SoundSynth.Night());
+        Make(FireKey, SoundSynth.Fire());
+        _fire = _camp.Start(FireKey, Vector3.Zero, 0f);
+        _night = Make(NightKey, SoundSynth.Night());
+        _night.Volume = 0f;
+        _night.IsLooping = true;
+        _night.Play();
+    }
+
+    /// <summary>Takes over what the player chose, at the start and after every change. Any thread.</summary>
+    /// <param name="settings">What the player chose.</param>
+    public void Apply(GameSettings settings)
+    {
+        _voices.Use3DSound = settings.ThreeDSound;
+
+        // In 3D the fire is heard where it is, so that the ears find the way back to the camp too.
+        _camp.PanWidth = settings.ThreeDSound ? FireWidth : 0f;
+        _camp.Use3DSound = settings.ThreeDSound;
     }
 
     /// <summary>Plays the sounds of one step.</summary>
     /// <param name="state">The game at the end of the step.</param>
     public void Follow(GameSnapshot state)
     {
+        _voices.Listener.Position = Headings.At(state.Fox.Position);
+        _voices.Listener.Forward = Headings.At(Headings.Direction(state.CameraHeading));
         foreach (GameEvent happened in state.Events)
-            Play(happened);
+            Play(happened, state);
+
+        // A friend stays where it is while the fox turns round.
+        _voices.Update();
 
         // The fire is heard near the camp, and hardly while the game stands still.
         bool isStill = state.Phase == GamePhase.Help;
-        float near = state.Phase is GamePhase.Introduction or GamePhase.Won ? 1f : 1f / (1f + (state.Fox.Position.Length() * 0.13f));
-        SetVolume(_fire, isStill ? 0f : 0.75f * near * MathF.Min(1f, state.Fire * 2.2f));
-        SetVolume(_night, isStill ? 0f : 0.5f);
+        _camp.Listener.Position = state.Phase is GamePhase.Introduction or GamePhase.Won ? Vector3.Zero : _voices.Listener.Position;
+        _camp.Listener.Forward = _voices.Listener.Forward;
+        _fire.Volume = isStill ? 0f : 0.75f * MathF.Min(1f, state.Fire * 2.2f);
+        _camp.Update();
+        _night.Volume = isStill ? 0f : 0.5f;
     }
 
-    private void Play(GameEvent happened)
+    private void Play(GameEvent happened, GameSnapshot state)
     {
         switch (happened.Kind)
         {
@@ -80,10 +119,10 @@ internal sealed class GameSounds
                 _sounds.TryPlaySfx(CallKey, 0.6f);
                 break;
             case GameEventKind.Answered:
-                _sounds.TryPlaySfx(VoiceKey(happened.Friend), Loudness(happened, 0.3f), happened.Side * 0.85f, 2);
+                _voices.TryPlay(VoiceKey(happened.Friend), PlaceOf(happened, state), 1f, 2, _answers);
                 break;
             case GameEventKind.Whimpered:
-                _sounds.TryPlaySfx(VoiceKey(happened.Friend), Loudness(happened, 0.1f) * 0.8f, happened.Side * 0.85f, 1);
+                _voices.TryPlay(VoiceKey(happened.Friend), PlaceOf(happened, state), 0.8f, 1, _whimpers);
                 break;
             case GameEventKind.Found:
                 _sounds.TryPlaySfx(FoundKey, 0.7f, 0f, 2);
@@ -112,31 +151,15 @@ internal sealed class GameSounds
         }
     }
 
-    // A far friend is quieter, but never so quiet that nobody hears it.
-    private static float Loudness(GameEvent happened, float quietest) => MathF.Max(quietest, 1f - (happened.Distance / 60f));
+    private static Vector3 PlaceOf(GameEvent happened, GameSnapshot state) => Headings.At(state.Friends[(int)happened.Friend].Pose.Position);
 
     private static string PawKey(int paw) => "paw-" + paw;
 
     private static string VoiceKey(AnimalKind kind) => "voice-" + kind;
 
-    private static void SetVolume(AudioResource sound, float volume)
-    {
-        if (MathF.Abs(sound.Volume - volume) > 0.01f)
-            sound.Volume = volume;
-    }
-
-    private void Make(string key, byte[] wav)
+    private AudioResource Make(string key, byte[] wav)
     {
         using var file = new MemoryStream(wav);
-        _sounds.LoadFromStream(key, file, ".wav");
-    }
-
-    private AudioResource StartLoop(string key, byte[] wav)
-    {
-        using var file = new MemoryStream(wav);
-        AudioResource sound = _sounds.LoadFromStream(key, file, ".wav", 0f);
-        sound.IsLooping = true;
-        sound.Play();
-        return sound;
+        return _sounds.LoadFromStream(key, file, ".wav");
     }
 }

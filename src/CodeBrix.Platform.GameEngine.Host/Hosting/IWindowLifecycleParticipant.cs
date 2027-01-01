@@ -1,6 +1,6 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting;
 
 /// <summary>
 /// A game host that <see cref="GameWindowLifecycle"/> tells about its window: implemented by

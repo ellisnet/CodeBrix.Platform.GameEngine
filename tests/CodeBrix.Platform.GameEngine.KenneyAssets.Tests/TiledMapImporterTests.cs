@@ -6,19 +6,19 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Physics.Collisions;
+using CodeBrix.GameEngine.Scenes;
 using SilverAssertions;
 using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates importing a Tiled map into a scene: the layers and tilesheets it produces, where each

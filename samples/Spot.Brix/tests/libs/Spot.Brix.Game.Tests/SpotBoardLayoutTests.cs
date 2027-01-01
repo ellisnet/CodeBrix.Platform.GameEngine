@@ -1,12 +1,12 @@
 using System;
 using System.Drawing;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Scenes;
 using SilverAssertions;
 using Xunit;
 

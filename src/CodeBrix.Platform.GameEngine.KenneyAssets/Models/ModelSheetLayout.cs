@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+namespace CodeBrix.GameEngine.KenneyAssets.Models;
 
 /// <summary>
 /// Works out where every rendered cell of a model sprite sheet goes, following the output layout

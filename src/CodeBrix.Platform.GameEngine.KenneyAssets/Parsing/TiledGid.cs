@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
 /// Takes a Tiled global tile id apart. Tiled packs three flip flags into the high bits of every cell

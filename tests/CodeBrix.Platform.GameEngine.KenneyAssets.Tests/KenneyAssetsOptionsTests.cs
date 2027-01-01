@@ -1,7 +1,7 @@
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Covers the settings a game registers Kenney bundles with: the defaults it inherits by passing

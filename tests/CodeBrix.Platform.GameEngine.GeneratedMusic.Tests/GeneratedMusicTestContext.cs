@@ -5,10 +5,10 @@ using System.Threading;
 using CodeBrix.Audio.Instruments;
 using CodeBrix.Audio.ModestSynth;
 using CodeBrix.Audio.Wave;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using SilverAssertions;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// The shared set-up of every test class here: the process-wide music registries back to their

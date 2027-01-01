@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CodeBrix.GameEngine.Files;
 using SilverAssertions;
 using Xunit;
 
@@ -63,12 +64,12 @@ public class BestTimeListTests
 
         try
         {
-            string path = Path.Combine(folder, "best-times.json");
+            var storage = GameStorage.Open("Slider", folder);
             var times = new BestTimeList([Time(3, 3, 61, 40), Time(20, 20, 7000, 3000)]);
 
             //Act
-            times.WriteTo(path);
-            var loaded = BestTimeList.ReadFrom(path);
+            times.WriteTo(storage, "best-times.json");
+            var loaded = BestTimeList.ReadFrom(storage, "best-times.json");
 
             //Assert
             loaded.Times.Should().Equal(times.Times);
@@ -87,12 +88,12 @@ public class BestTimeListTests
 
         try
         {
-            string path = Path.Combine(folder, "best-times.json");
+            var storage = GameStorage.Open("Slider", folder);
 
             //Act
-            var missing = BestTimeList.ReadFrom(path);
-            File.WriteAllText(path, "{ damaged");
-            var damaged = BestTimeList.ReadFrom(path);
+            var missing = BestTimeList.ReadFrom(storage, "best-times.json");
+            storage.WriteText("best-times.json", "{ damaged");
+            var damaged = BestTimeList.ReadFrom(storage, "best-times.json");
 
             //Assert
             missing.Times.Should().BeEmpty();

@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>CodeBrix.Platform.GameEngine.Host</AssemblyName>
-    <RootNamespace>CodeBrix.Platform.GameEngine.Host</RootNamespace>
+    <RootNamespace>CodeBrix.GameEngine.Host</RootNamespace>
     <!-- NRT enabled: this host consumes the NRT-on CodeBrix.Platform framework and the
          NRT-on engine core. See AGENT-README.txt. -->
     <Nullable>enable</Nullable>
@@ -54,12 +54,9 @@
   </PropertyGroup>
 
   <!--
-    This is the SINGLE published NuGet package for the game engine. It carries the
-    CodeBrix.Platform.GameEngine.MitLicenseForever id and bundles BOTH assemblies: this
-    Host dll plus the referenced CodeBrix.Platform.GameEngine.dll (embedded via the
-    _IncludeEngineInPackage target near the bottom of this file). A consuming application
-    adds only this one package reference and receives both. The engine project itself is
-    <IsPackable>false</IsPackable> and produces no package of its own.
+    The package an application adds: the Host, which runs the engine on a CodeBrix.Platform
+    application. The engine core (CodeBrix.GameEngine.dll) is a package of its own,
+    CodeBrix.GameEngine.Core.MitLicenseForever, and comes with this one as a dependency.
   -->
   <PropertyGroup>
     <PackageId>CodeBrix.Platform.GameEngine.MitLicenseForever</PackageId>
@@ -74,7 +71,12 @@
     <PackageIcon>icon-codebrix-128.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Copyright>Copyright (c) 2026 Jeremy Ellis and contributors</Copyright>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!--
+      GeneratePackageOnBuild makes `dotnet build` produce the .nupkg. It is left off while
+      `dotnet pack` runs (the CLI sets _IsPacking=true): NuGet's Pack target skips Build whenever
+      it is true, so `dotnet pack` would pack whatever dll is already in bin/.
+    -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' != 'true'">true</GeneratePackageOnBuild>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <IsPackable>true</IsPackable>
     <PackageTags>game-engine;gamedev;2d;2.5d;tilemap;sprites;scenes;gamepad;skia;CodeBrix</PackageTags>
@@ -88,57 +90,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- PrivateAssets="all": do NOT emit a package dependency on the (now non-packable)
-         engine project. Its dll is instead embedded directly into this package by the
-         _IncludeEngineInPackage target below. -->
-    <ProjectReference Include="..\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CodeBrix.Platform.ApacheLicenseForever" Version="1.0.365.1555" />
     <PackageReference Include="CodeBrix.Platform.Svg.ApacheLicenseForever" Version="1.0.365.1555" />
+    <PackageReference Include="CodeBrix.Platform.Graphics.ApacheLicenseForever" Version="1.0.365.1555" />
     <PackageReference Include="CodeBrix.GraphicsCore.ApacheLicenseForever" Version="1.0.365.278" />
+    <!-- The native audio library of the desktop systems; the engine core brings only the managed part. -->
+    <PackageReference Include="CodeBrix.Audio.MitLicenseForever" Version="1.0.361.211" />
     <!-- Gamepads (Input/Gamepad). The CodeBrix.Platform heads run on the same library, so an
          application does not get anything new through this reference. -->
     <PackageReference Include="CodeBrix.Sdl3.ZlibLicenseForever" Version="1.0.361.225" />
   </ItemGroup>
-
-  <!--
-    Dependencies mirrored from the embedded engine project (CodeBrix.Platform.GameEngine).
-    Because that project is packed INTO this package rather than shipped as its own
-    package, its transitive NuGet dependencies do not flow to consumers automatically -
-    they must be declared here so the single CodeBrix.Platform.GameEngine.MitLicenseForever
-    package lists the complete dependency set. KEEP THIS BLOCK IN SYNC with the engine
-    csproj's PackageReference list. (CodeBrix.GraphicsCore is already referenced above at
-    the same version, so it is not repeated here.)
-  -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
-    <PackageReference Include="CodeBrix.GraphicsCore.Svg.ApacheLicenseForever" Version="1.0.365.278" />
-    <PackageReference Include="CodeBrix.Compression.MitLicenseForever" Version="1.0.284.1022" />
-    <PackageReference Include="CodeBrix.Audio.MitLicenseForever" Version="1.0.361.211" />
-    <PackageReference Include="CodeBrix.Json.Extensions.MitLicenseForever" Version="1.0.275.121" />
-  </ItemGroup>
-
-  <!--
-    Embed the referenced engine assembly (and its XML docs) directly into THIS package's
-    lib/<tfm> folder. Because the engine project is <IsPackable>false</IsPackable> and the
-    ProjectReference above uses PrivateAssets="all", NuGet would otherwise ship neither a
-    dependency nor the dll for it - so we inject the build output explicitly here.
-  -->
-  <PropertyGroup>
-    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_IncludeEngineInPackage</TargetsForTfmSpecificBuildOutput>
-  </PropertyGroup>
-
-  <Target Name="_IncludeEngineInPackage">
-    <ItemGroup>
-      <BuildOutputInPackage Include="$(OutputPath)CodeBrix.Platform.GameEngine.dll" Condition="Exists('$(OutputPath)CodeBrix.Platform.GameEngine.dll')" />
-      <BuildOutputInPackage Include="$(OutputPath)CodeBrix.Platform.GameEngine.xml" Condition="Exists('$(OutputPath)CodeBrix.Platform.GameEngine.xml')" />
-    </ItemGroup>
-  </Target>
 
 </Project>

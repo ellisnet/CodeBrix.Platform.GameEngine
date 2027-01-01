@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Campfire.Brix.Game.Forest;
 using Campfire.Brix.Game.Play;
+using CodeBrix.GameEngine.Graphics3D;
 
 namespace Campfire.Brix.Game.Tests;
 
 /// <summary>
-/// Plays the game by itself, with nothing but the input a player has: it finds ways through the forest on the grid
+/// Plays the game by itself, with nothing but the input a player has: it finds ways through the forest
 /// and pushes the stick along them.
 /// </summary>
 public sealed class ForestWalker
@@ -17,8 +17,6 @@ public sealed class ForestWalker
 
     private readonly CampfireGame _game;
     private readonly GameBalance _balance;
-    private ForestGrid _grid;
-    private int _gridGame;
 
     /// <summary>Creates the walker.</summary>
     /// <param name="game">The game it plays.</param>
@@ -68,8 +66,9 @@ public sealed class ForestWalker
     /// <returns><see langword="true"/> if it arrived; <see langword="false"/> if the game ended or there was no way.</returns>
     public bool WalkTo(Vector2 target, float near)
     {
-        List<Vector2> way = FindWay(_game.Current.Fox.Position, target);
-        if (way is null)
+        // A little wider than the fox, which does not turn on the spot.
+        IReadOnlyList<Vector2> way = _game.Current.Forest.Ground.FindPath(_game.Current.Fox.Position, target, _balance.AnimalRadius + 0.1f);
+        if (way.Count == 0)
             return false;
 
         int next = 0;
@@ -159,41 +158,5 @@ public sealed class ForestWalker
         }
 
         return Nearest(places, state.Fox.Position);
-    }
-
-    private List<Vector2> FindWay(Vector2 from, Vector2 to)
-    {
-        if (_grid is null || _gridGame != _game.Current.Game)
-        {
-            _grid = new ForestGrid(_game.Current.Forest, _balance.AnimalRadius + 0.1f);
-            _gridGame = _game.Current.Game;
-        }
-
-        // Backwards from the target: the places in front of each square then lead to it.
-        int start = _grid.CellOf(from);
-        int end = _grid.CellOf(to);
-        var before = new Dictionary<int, int> { [end] = end };
-        var open = new Queue<int>();
-        open.Enqueue(end);
-        while (open.TryDequeue(out int cell) && cell != start)
-        {
-            foreach (int next in new[] { cell - 1, cell + 1, cell - _grid.Size, cell + _grid.Size, cell - _grid.Size - 1, cell - _grid.Size + 1, cell + _grid.Size - 1, cell + _grid.Size + 1 })
-            {
-                if (next >= 0 && next < _grid.Size * _grid.Size && !before.ContainsKey(next) && (_grid.IsFree(next) || next == start))
-                {
-                    before[next] = cell;
-                    open.Enqueue(next);
-                }
-            }
-        }
-
-        if (!before.ContainsKey(start))
-            return null;
-
-        var way = new List<Vector2>();
-        for (int cell = start; cell != end; cell = before[cell])
-            way.Add(_grid.PositionOf(before[cell]));
-        way.Add(to);
-        return way;
     }
 }

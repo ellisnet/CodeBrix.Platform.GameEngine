@@ -3,12 +3,13 @@ using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Drawing.Direct.Particles;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Timers;
 
 namespace Slider.Game; //was previously: Gondwana.Games.Slider;
 
@@ -60,12 +61,11 @@ public sealed class SliderGame
     /// sample picture. Create it before the engine starts.
     /// </summary>
     /// <param name="host">The render surface to draw on.</param>
-    /// <param name="assetsFolder">The folder with the sounds.</param>
-    /// <param name="labelFontPath">The font file for the home squares.</param>
+    /// <param name="labelFontFile">The font file for the home squares, by its name in <see cref="GameFiles"/>.</param>
     /// <param name="columns">The number of columns of the first puzzle.</param>
     /// <param name="rows">The number of rows of the first puzzle.</param>
     public SliderGame(
-        RenderSurfaceHost<BackbufferBase> host, string assetsFolder, string labelFontPath, int columns, int rows)
+        RenderSurfaceHost<BackbufferBase> host, string labelFontFile, int columns, int rows)
     {
         ArgumentNullException.ThrowIfNull(host);
 
@@ -73,13 +73,11 @@ public sealed class SliderGame
         _host.RedrawDirtyRectangleOnly = true;
         _host.Backbuffer.ClearColor = BackgroundColor;
 
-        _labelFont = GfxTypeface.FromFile(labelFontPath)
-            ?? throw new FileNotFoundException("The font of the home squares is missing.", labelFontPath);
+        _labelFont = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(labelFontFile)))
+            ?? throw new InvalidDataException($"The font of the home squares cannot be read: {labelFontFile}");
 
-        _slideSound = AudioResourceManager.Instance.LoadFromFile("move",
-            Path.Combine(assetsFolder, "75143__willc2-45220__slide-cup-16b-44k-0-747s.wav"));
-        _solvedSound = AudioResourceManager.Instance.LoadFromFile("tada",
-            Path.Combine(assetsFolder, "177120__rdholder__2dogsound-tadaa1-3s-2013jan31-cc-by-30-us.wav"));
+        _slideSound = LoadSound("move", "assets/75143__willc2-45220__slide-cup-16b-44k-0-747s.wav");
+        _solvedSound = LoadSound("tada", "assets/177120__rdholder__2dogsound-tadaa1-3s-2013jan31-cc-by-30-us.wav");
 
         //The engine does not run yet, so there is no other thread to be careful about.
         _picture = PuzzlePicture.CreateSample();
@@ -98,6 +96,12 @@ public sealed class SliderGame
 
     /// <summary>Gets the colour around the board.</summary>
     public static GfxColor BackgroundColor { get; } = new(24, 28, 36);
+
+    private static AudioResource LoadSound(string key, string name)
+    {
+        using var file = GameFiles.OpenRead(name);
+        return AudioResourceManager.Instance.LoadFromStream(key, file, Path.GetExtension(name));
+    }
 
     /// <summary>
     /// Starts a new puzzle with the current picture.

@@ -1,9 +1,9 @@
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Keyboard;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// The rule <see cref="CodeBrixKeyboardAdapter"/> uses to decide which key events to mark handled: a key the

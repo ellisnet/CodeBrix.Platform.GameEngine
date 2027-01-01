@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Providers;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets;
+namespace CodeBrix.GameEngine.KenneyAssets;
 
 /// <summary>
 /// Adds Kenney asset bundle support to an <see cref="Engine"/> instance.

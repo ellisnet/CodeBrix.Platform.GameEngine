@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
-using CodeBrix.Platform.GameEngine.Drawing;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.Drawing;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>A background artwork preparation operation. Read and cancel on the engine thread.</summary>
 public sealed class ArtworkPreparation

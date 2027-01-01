@@ -15,7 +15,7 @@
        CodeBrix.Platform.GameEngine.KenneyAssets is the package this sample exists to
        demonstrate; it is referenced the same in-repo way as the engine itself. -->
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.Host\CodeBrix.Platform.GameEngine.Host.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\CodeBrix.Platform.GameEngine.KenneyAssets\CodeBrix.Platform.GameEngine.KenneyAssets.csproj" />
   </ItemGroup>

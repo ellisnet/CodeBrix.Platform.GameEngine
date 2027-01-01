@@ -24,16 +24,24 @@
 //              nothing, unless EngineConfiguration.AllowGamepadInputWithoutFocus is set. The space bar
 //              switches that setting while the check runs; --without-focus starts with it on.
 //
+// RUMBLE is checked with a fourth switch:
+//
+//   --rumble   the face buttons let the gamepad rumble: bottom = the heavy motor, right = the light motor,
+//              left = both, top = a rumble of 5 seconds, and the left shoulder stops it. Together with
+//              --window a long rumble has to end as soon as another window gets the keyboard focus.
+//
 // See README.md beside this file for the suggested test sequence and what to look for.
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Input;
-using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Input;
+using CodeBrix.GameEngine.Input.Gamepad;
+using CodeBrix.GameEngine.Host.Input.Gamepad;
 using CodeBrix.Sdl3;
 using static CodeBrix.Sdl3.SDL3;
 
 bool usePump = args.Any(a => string.Equals(a, "--pump", StringComparison.OrdinalIgnoreCase));
 bool useWindow = args.Any(a => string.Equals(a, "--window", StringComparison.OrdinalIgnoreCase));
 bool withoutFocus = args.Any(a => string.Equals(a, "--without-focus", StringComparison.OrdinalIgnoreCase));
+bool useRumble = args.Any(a => string.Equals(a, "--rumble", StringComparison.OrdinalIgnoreCase));
 int seconds = 30;
 foreach (string arg in args)
 {
@@ -88,6 +96,12 @@ if (usePump)
 
 Console.WriteLine($"Polling for {seconds}s at ~60fps. Press buttons and move the sticks.");
 Console.WriteLine("(Only CHANGES are printed: a stick when its direction changes.)");
+if (useRumble)
+{
+    Console.WriteLine("RUMBLE: bottom face button = heavy motor, right = light motor, left = both (1 s each),");
+    Console.WriteLine("        top = both for 5 s, left shoulder = stop.");
+}
+
 Console.WriteLine();
 
 var seenButtons = new SortedSet<string>(StringComparer.Ordinal);
@@ -166,7 +180,8 @@ while (stopwatch.Elapsed.TotalSeconds < seconds)
             if (pressedLastFrame.Add(button))
             {
                 seenButtons.Add(button);
-                Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] BUTTON DOWN: {button}{Elsewhere()}");
+                Console.WriteLine($"  [{stopwatch.Elapsed.TotalSeconds,5:0.0}s] BUTTON DOWN: {button} (printed on it: {GamepadLabels.GetLabel(pad, button)}){Elsewhere()}");
+                if (useRumble) { TryRumble(pad, button); }
             }
         }
 
@@ -257,6 +272,28 @@ if (useWindow) { FocusWindow.Close(); }
 
 return 0;
 
+void TryRumble(SdlGamepadAdapter pad, string button)
+{
+    (float Low, float High, double Seconds)? effect = button switch
+    {
+        GamepadButtons.A => (0.8f, 0f, 1.0),
+        GamepadButtons.B => (0f, 0.8f, 1.0),
+        GamepadButtons.X => (0.8f, 0.8f, 1.0),
+        GamepadButtons.Y => (0.6f, 0.6f, 5.0),
+        GamepadButtons.LeftShoulder => (0f, 0f, 0.0),
+        _ => null,
+    };
+
+    if (effect is { } wanted)
+    {
+        // As a game asks: through the engine when it has the manager, otherwise the gamepad itself.
+        RumbleResult result = usePump
+            ? Engine.Instance.Input.Rumble(wanted.Low, wanted.High, wanted.Seconds)
+            : pad.Rumble(wanted.Low, wanted.High, wanted.Seconds);
+        Console.WriteLine($"           RUMBLE low={wanted.Low:0.0} high={wanted.High:0.0} for {wanted.Seconds:0.0} s: {result}");
+    }
+}
+
 // Says so when a value arrives while another program has the keyboard focus.
 string Elsewhere() => hadFocus == false ? "   <- WITHOUT FOCUS" : "";
 
@@ -271,7 +308,7 @@ void PrintWhenChanged(string what, string state, string details)
 static string DescribeTrigger(float value)
     => value >= 1f ? "full" : value > 0.05f ? "partly" : "released";
 
-static bool IsFullDeflection(CodeBrix.Platform.GameEngine.Input.Gamepad.GamepadStickState stick)
+static bool IsFullDeflection(CodeBrix.GameEngine.Input.Gamepad.GamepadStickState stick)
     => Math.Abs(stick.X) >= 1f && Math.Abs(stick.Y) >= 1f;
 
 static string DescribeMissingButtons(SortedSet<string> seen)
@@ -288,6 +325,9 @@ static void PrintControllers(SdlGamepadManager manager)
         Console.WriteLine($"  Name       : {pad.Name}");
         Console.WriteLine($"  InstanceId : {pad.InstanceId}");
         Console.WriteLine($"  IsConnected: {pad.IsConnected}");
+        Console.WriteLine($"  Style      : {pad.Style}");
+        Console.WriteLine($"  Labels     : {string.Join(", ", GamepadButtons.All.Select(button => $"{button}={GamepadLabels.GetLabel(pad, button)}"))}");
+        Console.WriteLine($"  Rumble     : {(pad.HasRumble ? "yes (try it with --rumble)" : "no")}");
         Console.WriteLine($"  Mapping    : {pad.GetMappingString()}");
         Console.WriteLine();
     }

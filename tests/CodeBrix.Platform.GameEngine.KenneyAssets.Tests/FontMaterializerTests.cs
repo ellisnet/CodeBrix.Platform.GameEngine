@@ -3,15 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using CodeBrix.Platform.GameEngine.Rendering.Text;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Rendering.Text;
 using SilverAssertions;
 using CodeBrix.GraphicsCore.Skia;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Validates what a game gets from materializing the fonts in a Kenney pack: a typeface registered with

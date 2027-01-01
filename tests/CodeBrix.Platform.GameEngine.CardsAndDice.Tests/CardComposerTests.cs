@@ -4,12 +4,12 @@ using System.Linq;
 using System.Text;
 using System.Xml.Linq;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
-using CodeBrix.Platform.GameEngine.Drawing;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.Drawing;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Tests;
+namespace CodeBrix.GameEngine.CardsAndDice.Tests;
 
 public class CardComposerTests
 {

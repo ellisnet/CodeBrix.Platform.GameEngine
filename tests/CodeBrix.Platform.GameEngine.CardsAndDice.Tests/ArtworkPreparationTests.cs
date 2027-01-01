@@ -1,13 +1,13 @@
 using System.Linq;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Table;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Layout;
+using CodeBrix.GameEngine.CardsAndDice.Table;
+using CodeBrix.GameEngine.Drawing.Direct.DrawLists;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Tests;
+namespace CodeBrix.GameEngine.CardsAndDice.Tests;
 
 public class ArtworkPreparationTests
 {

@@ -6,7 +6,7 @@
   <Project Path="src/libs/GpuRender.Game/GpuRender.Game.csproj" />
   <Folder Name="/GameEngine/">
     <Project Path="../../src/CodeBrix.Platform.GameEngine.Host/CodeBrix.Platform.GameEngine.Host.csproj" />
-    <Project Path="../../src/CodeBrix.Platform.GameEngine/CodeBrix.Platform.GameEngine.csproj" />
+    <Project Path="../../src/CodeBrix.GameEngine/CodeBrix.GameEngine.csproj" />
   </Folder>
   <Project Path="src/GpuRender.Core/GpuRender.Core.csproj" />
   <Project Path="src/GpuRender.Linux/GpuRender.Linux.csproj" />

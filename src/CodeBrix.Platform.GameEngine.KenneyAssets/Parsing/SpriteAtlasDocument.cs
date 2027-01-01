@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
+namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
 /// A parsed Kenney <c>TextureAtlas</c> XML document: the sheet image it describes plus the named

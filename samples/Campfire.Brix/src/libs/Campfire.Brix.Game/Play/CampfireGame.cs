@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Campfire.Brix.Game.Forest;
+using CodeBrix.GameEngine.Graphics3D;
 
 namespace Campfire.Brix.Game.Play;
 
@@ -195,7 +196,7 @@ public sealed class CampfireGame
             _foxHeading = Headings.Between(_foxHeading, Headings.Of(wanted), MathF.Min(1f, seconds * _balance.TurnResponse));
 
         Vector2 before = _foxPosition;
-        _foxPosition = _forest.PushOut(_foxPosition + (_foxVelocity * seconds), _balance.AnimalRadius);
+        _foxPosition = _forest.Ground.PushOut(_foxPosition + (_foxVelocity * seconds), _balance.AnimalRadius);
 
         // Against a tree the fox is slower than it wants to be, and its legs show that.
         _foxVelocity = (_foxPosition - before) / seconds;
@@ -238,7 +239,7 @@ public sealed class CampfireGame
         else if (nearest < 0 && _woodCarried > 0)
         {
             _woodCarried--;
-            _wood.Add(_forest.PushOut(_foxPosition + (Headings.Direction(_foxHeading) * 0.9f), 0.3f));
+            _wood.Add(_forest.Ground.PushOut(_foxPosition + (Headings.Direction(_foxHeading) * 0.9f), 0.3f));
             Raise(GameEventKind.WoodDropped);
         }
         else
@@ -399,13 +400,7 @@ public sealed class CampfireGame
 
     private void Raise(GameEventKind kind) => _events.Add(new GameEvent(kind));
 
-    private void Raise(GameEventKind kind, Friend friend)
-    {
-        Vector2 way = friend.Position - _foxPosition;
-        float distance = way.Length();
-        float side = distance > 0.01f ? Vector2.Dot(way / distance, Headings.Right(_cameraHeading)) : 0f;
-        _events.Add(new GameEvent(kind, friend.Kind, distance, side));
-    }
+    private void Raise(GameEventKind kind, Friend friend) => _events.Add(new GameEvent(kind, friend.Kind));
 
     private GameSnapshot CreateSnapshot()
     {
@@ -417,7 +412,7 @@ public sealed class CampfireGame
             Phase = Phase,
             Forest = _forest,
             PlayedSeconds = _playedSeconds,
-            Fox = new AnimalPose(_foxPosition, _foxHeading, _foxVelocity.Length()),
+            Fox = new GroundPose(_foxPosition, _foxHeading, _foxVelocity.Length()),
             IsRunning = _isRunning,
             CameraHeading = _cameraHeading,
             CameraPitch = _cameraPitch,

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting;
 
 /// <summary>
 /// The live game hosts <see cref="GameWindowLifecycle"/> can reach. Hosts add themselves when they are

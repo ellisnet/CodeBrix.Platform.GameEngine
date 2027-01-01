@@ -1,11 +1,11 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// Covers the one call a game makes, all the way through the engine: the provider is registered as

@@ -1,9 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Campfire.Brix.Game</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
-  <!-- The rules of the game, and nothing else: no engine, no drawing and no user interface. -->
+  <!-- The rules of the game: no drawing and no user interface. Of the engine they use only what calculates on the ground:
+       headings, poses, obstacles and ways. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\src\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
+  </ItemGroup>
+
 </Project>

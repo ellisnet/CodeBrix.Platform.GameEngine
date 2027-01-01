@@ -1,7 +1,7 @@
 using System;
 using CodeBrix.Audio.MusicGeneration;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// What <see cref="EngineGeneratedMusicExtensions.UseGeneratedMusic(Engine, GeneratedMusicOptions)"/>
@@ -18,7 +18,7 @@ namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
 /// <para>
 /// A problem found when the music starts - a generator or library that is not registered, a request
 /// the generator refuses - never reaches the game as an exception: the provider reports
-/// <see cref="CodeBrix.Platform.GameEngine.Audio.StreamingMusicState.Faulted"/> with the reason in its
+/// <see cref="CodeBrix.GameEngine.Audio.StreamingMusicState.Faulted"/> with the reason in its
 /// <see cref="GeneratedMusicProvider.Fault"/>, and the engine plays on in silence.
 /// </para>
 /// </remarks>

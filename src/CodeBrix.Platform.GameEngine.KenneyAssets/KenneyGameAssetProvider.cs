@@ -5,18 +5,18 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Models;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Parsing;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.KenneyAssets.Models;
+using CodeBrix.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Scenes;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets;
+namespace CodeBrix.GameEngine.KenneyAssets;
 
 /// <summary>
 /// Serves the assets of Kenney bundles to the engine: it catalogs what the bundles hold and turns an
@@ -757,6 +757,29 @@ public sealed class KenneyGameAssetProvider : IGameAssetProvider, ITilesheetAsse
     public GameModelAnimationClip MaterializeModelAnimation(
         GameAssetDescriptor descriptor, string animationName, int framesPerSecond = 24) =>
         _modelReader.BakeClip(ResolveMaterializable(descriptor), animationName, framesPerSecond);
+
+    /// <summary>
+    /// Opens a three-dimensional model asset as one binary glTF file (<c>.glb</c>) that refers to no
+    /// other file: geometry, textures, materials, skins and all animations are in the stream.
+    /// </summary>
+    /// <param name="descriptor">The asset to open, as this provider described it.</param>
+    /// <returns>A readable, seekable stream at its start. The caller disposes it.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="descriptor"/> is null.</exception>
+    /// <exception cref="KeyNotFoundException">Thrown when the descriptor does not belong to this provider.</exception>
+    /// <exception cref="UnsupportedGameAssetException">Thrown when the asset is not a glTF model.</exception>
+    /// <exception cref="FileNotFoundException">
+    /// Thrown when a buffer or texture the model names is not in its pack; the message names both.
+    /// </exception>
+    /// <exception cref="InvalidDataException">Thrown when the asset is not a loadable glTF document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the provider has been disposed.</exception>
+    /// <remarks>
+    /// This is the call for a model loader that takes a glTF stream, such as the one of a 3D renderer.
+    /// <see cref="OpenRaw"/> gives the file as Kenney ships it, and that one usually leaves its texture
+    /// in a second file beside it, where a loader that only has the stream cannot find it. Nothing is
+    /// cached: every call packs the model again.
+    /// </remarks>
+    public Stream OpenModelAsGlb(GameAssetDescriptor descriptor) =>
+        _modelReader.Pack(ResolveMaterializable(descriptor));
 
     /// <summary>
     /// Closes every archive the provider opened and releases the parsed model documents it kept.

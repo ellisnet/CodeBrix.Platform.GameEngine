@@ -13,13 +13,19 @@ PURPOSE AND SCOPE
 =================
 This repository produces these published NuGet packages.
 
+  CodeBrix.GameEngine.Core.MitLicenseForever              License: MIT
+      The engine CORE: a fully managed game engine for .NET for 2D, 2.5D and 3D
+      games that draws through CodeBrix.GraphicsCore. It is platform-neutral: no
+      CodeBrix.Platform type, no SDL and no native library. Packed by
+      src/CodeBrix.GameEngine. Consumer documentation: AGENT-README.txt
+      (repository root).
+
   CodeBrix.Platform.GameEngine.MitLicenseForever          License: MIT
-      A fully managed, cross-platform 2D / 2.5D game engine for .NET that
-      draws through CodeBrix.GraphicsCore, plus its CodeBrix.Platform host layer
-      with gamepad support. Packed by
-      src/CodeBrix.Platform.GameEngine.Host, and it CARRIES BOTH ASSEMBLIES —
-      the engine core dll is injected into the host's package (see PACKAGING).
-      Consumer documentation: AGENT-README.txt (repository root).
+      The HOST: it runs the core in a CodeBrix.Platform application on the
+      desktop systems, with gamepad support. This is the package an application
+      adds; the core comes with it as a dependency. Packed by
+      src/CodeBrix.Platform.GameEngine.Host. Consumer documentation:
+      AGENT-README.txt (repository root), which covers both packages.
 
   CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever   License: MIT
       Kenney asset bundle support: it catalogs what a bundle holds and
@@ -43,13 +49,30 @@ This repository produces these published NuGet packages.
       artwork) is injected into the package (see PACKAGING). Consumer
       documentation: src/CodeBrix.Platform.GameEngine.CardsAndDice/AGENT-README.txt.
 
-The packages are versioned and PUBLISHED INDEPENDENTLY; they do not share a
-version number. The add-ons use the public engine API.
+The Host and the add-ons depend on the core package and on nothing else of this
+repository, through plain project references. All packages are built, packed and
+published TOGETHER (see PACKAGING AND PUBLISHING). The add-ons use the public
+engine API.
+
+NAMES. The namespaces are CodeBrix.GameEngine[.*] in every project: what a game
+writes is the same on every system. The packages, assemblies and folders of the
+Host and the add-ons keep "Platform" in their names, because they were published
+under them; only the core, which is newer, has the shorter name everywhere.
+
+ONE GAME FOR EVERY SYSTEM. A game is written once, for the desktop systems and for
+others that get a Host of their own. So:
+  * The core holds the logic. A Host holds thin views and the devices.
+  * No public type of the core names something that only one system has.
+  * Everything that is loaded can also be loaded from a stream or through
+    CodeBrix.GameEngine.Files.GameFiles.
+  * The Host's public names (CodeBrix.GameEngine.Host.*) are the ones another Host
+    will have too. Do not put a type there that only the desktop can have, unless
+    it is about the desktop.
 
 REPOSITORY LAYOUT
 =================
-    src/CodeBrix.Platform.GameEngine/          engine CORE (IsPackable=false)
-    src/CodeBrix.Platform.GameEngine.Host/     host layer; PACKS both assemblies
+    src/CodeBrix.GameEngine/                   engine CORE; packs itself
+    src/CodeBrix.Platform.GameEngine.Host/     host layer; packs itself
     src/CodeBrix.Platform.GameEngine.KenneyAssets/
                                                Kenney asset add-on; packs itself
     src/CodeBrix.Platform.GameEngine.CardsAndDice/
@@ -57,7 +80,9 @@ REPOSITORY LAYOUT
                                                itself and the .Assets assembly
     src/CodeBrix.Platform.GameEngine.CardsAndDice.Assets/
                                                embedded artwork (IsPackable=false)
-    tests/CodeBrix.Platform.GameEngine.Tests/
+    src/CodeBrix.Platform.GameEngine.GeneratedMusic/
+                                               generated music add-on; packs itself
+    tests/CodeBrix.GameEngine.Tests/
     tests/CodeBrix.Platform.GameEngine.Host.Tests/
     tests/CodeBrix.Platform.GameEngine.KenneyAssets.Tests/
                                                + fixtures/ (CC0 Kenney bundles)
@@ -85,7 +110,7 @@ cards, piles, decks, the built-in decks and the card composer), Dice/, Layout/
 (layout kinds and the pure layout calculations) and Table/ (CardsAndDiceTable,
 split into partial files by concern, and the table-side types), with
 EngineCardsAndDiceExtensions.cs at the root; like the other projects, each
-sub-folder is its own sub-namespace (CodeBrix.Platform.GameEngine.CardsAndDice
+sub-folder is its own sub-namespace (CodeBrix.GameEngine.CardsAndDice
 .Cards, .Dice, .Layout, .Table) and the extension class sits in the root
 namespace. Its Assets project holds
 AssetCatalog.cs and AssetEntry.cs at the root, the embedded files under
@@ -102,22 +127,23 @@ run by hand.
 
 The solution's Solution Items folder carries .gitignore, AGENT-README.txt,
 EXTRAS-README.txt, global.json, icon-codebrix-128.png, LICENSE,
-MAINTAINER-README.txt, README-INDEX.txt, README.md, the current
-RELEASE-NOTES-<yyyy-MM-dd>.md and THIRD-PARTY-NOTICES.txt; the Tests folder
+MAINTAINER-README.txt, README-INDEX.txt, README.md and THIRD-PARTY-NOTICES.txt; the Tests folder
 carries every test project. The add-on packages' own AGENT-README.txt files
 are not listed there because each is a <None> item of its own project and is
 already visible inside it.
 
 INTERNALS SEAMS
 ---------------
-    CodeBrix.Platform.GameEngine  -> .Host, .Host.Tests and .Tests
+    CodeBrix.GameEngine -> CodeBrix.Platform.GameEngine.Host, .Host.Tests and
+        .GeneratedMusic.Tests, CodeBrix.GameEngine.Tests, and
+        CodeBrix.Android.GameEngine, which is built in a repository of its own
     CodeBrix.Platform.GameEngine.Host -> .Host.Tests
     CodeBrix.Platform.GameEngine.KenneyAssets -> .KenneyAssets.Tests
     CodeBrix.Platform.GameEngine.CardsAndDice -> .CardsAndDice.Tests
     CodeBrix.Platform.GameEngine.CardsAndDice.Assets -> .CardsAndDice.Tests
 Every packable project ships an InternalsVisibleTo.cs to its own .Tests
 assembly (the CardsAndDice.Assets project, which ships inside the CardsAndDice
-package, does too). Neither add-on project has a seam into the engine core. The
+package, does too). No add-on project has a seam into the engine core. The
 KenneyAssets project keeps most of its own types internal — only six are public
 — so its test suite reaches the archive readers, the parsers, the materializers
 and the model code through that seam.
@@ -137,64 +163,20 @@ The same holds for both CardsAndDice projects.
 The build NEVER reaches the network for native binaries, and this repository holds
 none: graphics and SDL come from the CodeBrix packages.
 
-THE ADD-ON PROJECTS BUILD AGAINST THE PUBLISHED ENGINE
-------------------------------------------------------
-src/CodeBrix.Platform.GameEngine.KenneyAssets,
-src/CodeBrix.Platform.GameEngine.GeneratedMusic and
-src/CodeBrix.Platform.GameEngine.CardsAndDice consume the engine as a PUBLISHED
-PackageReference, not a ProjectReference. They have to: the engine project is
-IsPackable=false and its dll is embedded into the Host project's package, so a
-ProjectReference would compile locally but produce a package with an unsatisfied
-runtime dependency (NuGet emits no dependency for a non-packable
-ProjectReference, and the engine dll would not be inside the add-on package
-either).
+PROJECT REFERENCES
+------------------
+Inside this repository every project references the others from source, samples and
+tools included. NuGet turns the references between packable projects into package
+dependencies with the version of the same build.
 
-Consequences to keep in mind:
-
-  * If a change in an add-on needs the engine core to expose something new:
-    publish the engine package FIRST, wait for it to index, bump the pinned
-    version in the add-on csproj, then build and publish the add-on.
-  * NEVER configure a local folder as a NuGet source holding a freshly-built
-    engine package. Every engine build restamps its version, so a local source
-    could shadow nuget.org and an add-on would be built against an engine
-    version that was never published.
-
-LOCAL VERIFICATION ESCAPE HATCH
--------------------------------
-    dotnet build src/CodeBrix.Platform.GameEngine.KenneyAssets/CodeBrix.Platform.GameEngine.KenneyAssets.csproj \
-        -p:UseLocalEngineProject=true
-
-That swaps the engine PackageReference for a ProjectReference so a local run
-tests THIS repository's engine source, and it forces GeneratePackageOnBuild off.
-A _BlockPackWithLocalEngineProject target makes Pack fail outright while the
-flag is set, because the resulting package would carry no engine dependency and
-no engine dll and must never be published. Every add-on project carries the
-switch and the guard.
-
-tools/padcheck needs no flag: it references the engine core and the Host project
-from source. Keep it that way. Gamepad support once shipped "fully
+Keep tools/padcheck on project references too. Gamepad support once shipped "fully
 hardware-verified" while being completely dead on the InputPump path, because
 nothing that ran against real hardware had ever been built from local engine
 source.
 
-WHAT THAT FLAG DEFAULTS TO
---------------------------
-The rule is false, with a pinned PUBLISHED engine version in the csproj, so that an
-ordinary build, test run or pack uses the engine from nuget.org. Local mode can
-never be packed (the guard above) and it forces GeneratePackageOnBuild off.
-
-The default is true only while an engine change that the add-ons need is not
-published yet; the comment beside the property in each csproj says so. Once the
-engine is on nuget.org, set the default back to false and pin that version in every
-add-on, before any of them is packed.
-
-THE IN-REPO SAMPLES NEED THE FLAG when verifying an unpublished engine change,
-where the default is false: KenneyAssetsDemo references the engine, the host and the
-KenneyAssets project from source, so build it with the flag so that the add-on
-compiles against the same engine source as the sample:
-
-    dotnet build samples/KenneyAssetsDemo/src/KenneyAssetsDemo.Linux \
-        -p:UseLocalEngineProject=true
+AUDIO. The core references CodeBrix.Audio.Core, the managed part. The native
+library comes with CodeBrix.Audio, which the Host references; a test project that
+uses the core without the Host and plays or mixes sound references it itself.
 
 TESTING
 =======
@@ -208,8 +190,9 @@ skips itself with a reason when its variable is unset.
 Test dependencies, every suite: xunit.v3, xunit.runner.visualstudio,
 Microsoft.NET.Test.Sdk and SilverAssertions.ApacheLicenseForever; the
 engine-core, Kenney and CardsAndDice suites add the
-CodeBrix.GraphicsCore.Native.<platform> packages, because they draw without a
-CodeBrix.Platform head, and the engine-core suite adds CodeBrix.Audio.Opus. No coverage collector is
+CodeBrix.GraphicsCore.<Platform> packages, because they draw without a
+CodeBrix.Platform head, and the engine-core suite adds CodeBrix.Audio (the native
+audio library) and CodeBrix.Audio.Opus. No coverage collector is
 referenced by any test project.
 
 THE TEST RUNNER IS Microsoft.Testing.Platform (MTP), selected by global.json at
@@ -227,14 +210,14 @@ directly is the reliable fallback when `dotnet test` discovers nothing — on
 to filter down to one class or method while iterating:
 
     dotnet build CodeBrix.Platform.GameEngine.slnx -c Debug --nologo -v q
-    dotnet tests/CodeBrix.Platform.GameEngine.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.Tests.dll
+    dotnet tests/CodeBrix.GameEngine.Tests/bin/Debug/net10.0/CodeBrix.GameEngine.Tests.dll
     dotnet tests/CodeBrix.Platform.GameEngine.Host.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.Host.Tests.dll
     dotnet tests/CodeBrix.Platform.GameEngine.KenneyAssets.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.KenneyAssets.Tests.dll
     dotnet tests/CodeBrix.Platform.GameEngine.CardsAndDice.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.CardsAndDice.Tests.dll
 
     # filters
-    ... .Tests.dll -class 'CodeBrix.Platform.GameEngine.Tests.TimerTests'
-    ... .Tests.dll -method 'CodeBrix.Platform.GameEngine.Tests.TimerTests.Add_with_a_sub_tick_length_throws'
+    ... .Tests.dll -class 'CodeBrix.GameEngine.Tests.TimerTests'
+    ... .Tests.dll -method 'CodeBrix.GameEngine.Tests.TimerTests.Add_with_a_sub_tick_length_throws'
 
 The engine-core suite is by far the largest; the Kenney suite is next. One host test skips without a UI head and one
 Kenney test skips unless its environment variable is set. Report the counts a run
@@ -364,7 +347,7 @@ unless an environment variable points at such a collection:
 
     KENNEY_ALLIN1_DIR="/path/to/Kenney Game Assets All-in-1" \
         dotnet tests/CodeBrix.Platform.GameEngine.KenneyAssets.Tests/bin/Debug/net10.0/CodeBrix.Platform.GameEngine.KenneyAssets.Tests.dll \
-        -class 'CodeBrix.Platform.GameEngine.KenneyAssets.Tests.KenneyAllInOneCorpusScan'
+        -class 'CodeBrix.GameEngine.KenneyAssets.Tests.KenneyAllInOneCorpusScan'
 
 It reads no asset file — only the listing and the small documents — so it takes a
 couple of seconds over a corpus of hundreds of packs and tens of thousands of
@@ -423,34 +406,52 @@ when the asset factory has changed; assets are written only when missing.
 
 PACKAGING AND PUBLISHING
 ========================
-Every packable project sets GeneratePackageOnBuild=true, so an ordinary Release
-build produces the .nupkg — except while UseLocalEngineProject is true, which
-forces it off (see LOCAL VERIFICATION ESCAPE HATCH above).
+Every packable project sets GeneratePackageOnBuild, so an ordinary Release build
+produces the .nupkg files. It is off while `dotnet pack` runs, because NuGet does
+not build a project for which it is on.
 
-VERSIONING SCHEME (every package, independently)
-------------------------------------------------
+    dotnet build CodeBrix.Platform.GameEngine.slnx -c Release
+
+builds and packs all of them in one go, each depending on the core package of the
+same build. Publish all packages of one build, the core first: the others cannot be
+restored before it is there.
+
+VERSIONING SCHEME (every package)
+---------------------------------
 Date-stamped and auto-incrementing: 1.<x>.<y>.<z>, every field derived from UTC
 "now" — major always 1; minor = whole years since the _VersionBaseYear property
 in the csproj; build = day of year (1-based, UTC); revision = minute of day
 (0..1439, UTC). Strictly increasing over time. Notes:
 
   * Every build produces a NEW version, so with GeneratePackageOnBuild=true each
-    build yields a fresh .nupkg — and two builds in the SAME UTC minute produce
-    the SAME version, so do not publish two packages from within one minute.
+    build yields fresh .nupkg files, and two builds in the SAME UTC minute produce
+    the SAME version: never publish from two builds of one minute.
+  * A build that runs over the end of a minute can give the packages different
+    versions. That does no harm: a package depends on the version the core really
+    got in that build.
   * This is date-stamp versioning, not SemVer: minor encodes the year and major
     is pinned, so major/minor do not signal API compatibility.
   * Re-baseline by changing _VersionBaseYear.
 
+WHAT SHIPS IN CodeBrix.GameEngine.Core.MitLicenseForever
+--------------------------------------------------------
+Packed by src/CodeBrix.GameEngine.
+
+  * CodeBrix.GameEngine.dll and its .xml in lib/<tfm>, and its dependencies as
+    package dependencies. No native library, and no dependency that brings one.
+  * icon-codebrix-128.png, ITS OWN README.md (beside the csproj; the one in the
+    root is the page of the Host package), THIRD-PARTY-NOTICES.txt, and THE
+    REPOSITORY-ROOT AGENT-README.txt.
+  * PackageLicenseExpression MIT; PackageRequireLicenseAcceptance true.
+
 WHAT SHIPS IN CodeBrix.Platform.GameEngine.MitLicenseForever
--------------------------------------------------------------
+------------------------------------------------------------
 Packed by src/CodeBrix.Platform.GameEngine.Host.
 
-  * BOTH assemblies in lib/<tfm>: the host's own output, plus
-    CodeBrix.Platform.GameEngine.dll and its .xml injected by the
-    _IncludeEngineInPackage target (TargetsForTfmSpecificBuildOutput). This is
-    necessary because the engine project is IsPackable=false AND the
-    ProjectReference to it uses PrivateAssets="all", so NuGet would otherwise
-    ship neither a dependency nor the dll.
+  * CodeBrix.Platform.GameEngine.Host.dll and its .xml in lib/<tfm>, and package
+    dependencies on the core package, CodeBrix.Platform, CodeBrix.Audio and
+    CodeBrix.Sdl3. Before the core had a package of its own, this one carried its
+    dll too; the package id an application references did not change.
   * icon-codebrix-128.png, README.md (PackageReadmeFile),
     THIRD-PARTY-NOTICES.txt, and THE REPOSITORY-ROOT AGENT-README.txt.
   * PackageLicenseExpression MIT; PackageRequireLicenseAcceptance true.
@@ -459,7 +460,7 @@ WHAT SHIPS IN CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever
 --------------------------------------------------------------------------
 Packed by src/CodeBrix.Platform.GameEngine.KenneyAssets.
 
-  * Its own assembly, plus PackageReference dependencies on the engine package
+  * Its own assembly, plus package dependencies on the core package
     and on CodeBrix.Graphics3D.Gltf2.MitLicenseForever (the ONLY direct
     third-party reference; everything else — CodeBrix.GraphicsCore and its SVG
     package, CodeBrix.Compression for zip reading, CodeBrix.Audio — arrives transitively through
@@ -477,13 +478,12 @@ Packed by src/CodeBrix.Platform.GameEngine.CardsAndDice.
 
   * BOTH assemblies in lib/<tfm>: its own output, plus
     CodeBrix.Platform.GameEngine.CardsAndDice.Assets.dll and its .xml injected
-    by the _IncludeCardsAndDiceAssets target (TargetsForTfmSpecificBuildOutput)
-    — the same shape the Host project uses for the engine core, and for the
-    same reason: the Assets project is IsPackable=false and is referenced with
+    by the _IncludeCardsAndDiceAssets target (TargetsForTfmSpecificBuildOutput):
+    the Assets project is IsPackable=false and is referenced with
     PrivateAssets="all", so NuGet would otherwise ship neither a dependency nor
     the dll. There is NO Assets package and the package must carry no
     dependency on one.
-  * A PackageReference dependency on the engine package, and nothing else.
+  * A package dependency on the core package, and nothing else.
   * The artwork, the sound effects and catalog.json are EMBEDDED RESOURCES of
     the Assets dll ("cardsdice/<path>"): no contentFiles, no loose SVG/Ogg, no
     build target and no extraction step ship.
@@ -495,7 +495,7 @@ Packed by src/CodeBrix.Platform.GameEngine.CardsAndDice.
 Check a fresh package with unzip -l: both dlls and both .xml files under
 lib/net10.0, README.md, AGENT-README.txt, icon-codebrix-128.png and
 THIRD-PARTY-NOTICES.txt at the root, and in the .nuspec exactly one dependency
-(the engine package).
+(the core package).
 
     dotnet pack src/CodeBrix.Platform.GameEngine.CardsAndDice -c Release -o <folder>
 
@@ -503,45 +503,13 @@ Source consumers (the in-repo sample and tests) reference the Assets project
 explicitly when they use AssetCatalog, because the library's own reference to
 it is private.
 
-PUBLISH ORDER
--------------
-ENGINE FIRST, then whichever add-on needs something new from it. Publish the
-engine package, wait for it to index, bump the pinned engine version in the
-add-on csproj, then build and publish that add-on. Never pack an add-on with
-UseLocalEngineProject=true (the build blocks it). Consuming projects downstream
-of an add-on are re-pinned afterwards.
-
-RELEASE NOTES
--------------
-A release that changes behaviour or API gets a dated release-notes file at the
-repository root, named RELEASE-NOTES-<yyyy-MM-dd>.md. The current one is
-RELEASE-NOTES-2026-09-17.md, which is not published yet and is therefore still
-being amended in place. Conventions:
-
-  * BREAKING changes come FIRST, each with the old shape, the new shape and
-    what a consumer has to do. Behaviour changes that need no code edit but
-    change what the game does (a reversed sign, a moved anchor, a new default)
-    count as breaking and belong in that section.
-  * Then new features, then fixes, then the sample/repository changes.
-  * Say member names, default values and file names explicitly; a reader should
-    be able to grep their own code from the notes.
-  * The files are additive history — write a NEW dated file for the next
-    release rather than rewriting an old one.
-  * Put the new file in the .slnx Solution Items folder (replacing the previous
-    one there) so it is visible in the IDE.
-
-Release-notes files are repository content only: they are not packed into any
-NuGet package (only README.md, THIRD-PARTY-NOTICES.txt and the relevant
-AGENT-README.txt are — see PACKAGING). Update AGENT-README.txt in the same pass,
-because that file DOES ship and consumers read it as the current truth.
-
 PROVENANCE AND VENDORED SOURCES
 ===============================
 ENGINE CORE — a vendored port of an open-source, MIT-licensed game engine
 ((c) 2025 Michael Adkins). THIRD-PARTY-NOTICES.txt names the upstream project
 and carries the exact revision this port tracks, plus the vendoring history;
 update the "Version:" line there whenever upstream changes are merged in.
-Namespaces are CodeBrix.Platform.GameEngine[.*]; the upstream namespaces are not
+Namespaces are CodeBrix.GameEngine[.*]; the upstream namespaces are not
 used. Ported files carry "//was previously:" markers on the changed namespace
 lines, and files written for this port rather than ported carry
 "//CodeBrix (not from Gondwana)" in the same position. Keep both markers
@@ -639,17 +607,19 @@ PORT EXCEPTIONS (this repository)
 
 ARCHITECTURE
 ============
-CodeBrix.Platform.GameEngine (core)
+CodeBrix.GameEngine (core)
     deps: CodeBrix.GraphicsCore, CodeBrix.GraphicsCore.Svg,
-          CodeBrix.Compression, CodeBrix.Audio,
+          CodeBrix.GraphicsCore.Graphics3D, CodeBrix.Compression,
+          CodeBrix.Audio.Core,
           System.Text.Json + CodeBrix.Json.Extensions, Microsoft.Extensions.*
     No CodeBrix.Platform UI dependency. Rendering seam = GfxImage + adapter base.
     No SDL either: the core only defines the gamepad contract and the
     AllowGamepadInputWithoutFocus setting, which the Host layer reads.
 
 CodeBrix.Platform.GameEngine.Host
-    refs: CodeBrix.Platform.GameEngine
-    deps: CodeBrix.Platform, CodeBrix.Platform.Svg, CodeBrix.GraphicsCore,
+    refs: CodeBrix.GameEngine
+    deps: CodeBrix.Platform, CodeBrix.Platform.Svg, CodeBrix.Platform.Graphics (the
+          3D view), CodeBrix.GraphicsCore, CodeBrix.Audio (the native library),
           CodeBrix.Sdl3 (gamepads)
     GameSurfaceCanvas is a GfxCanvasElement: it draws straight on the window, in the
     paint pass of the window, and holds no pixels of its own.
@@ -712,6 +682,48 @@ CodeBrix.Platform.GameEngine.Host
         behind it. Everything else about a tile, and all sprites and drawings, is read
         in each frame.
 
+    THE 3D PART (Graphics3D/ in the core, Graphics3D/ in the host) draws through
+    CodeBrix.GraphicsCore.Graphics3D. Everything a game writes is in the core; the host
+    has only Game3DView, a WebGpuRenderView whose renderer hands device and frames to the
+    GameScene3D. What is easy to break there:
+      * The device can go at any time, also when a page is left. GameScene3D.Unload
+        releases all that was made with it, and Load makes it again from settings,
+        ModelSource and the effects. Nothing made with a device may be kept elsewhere.
+      * SceneLighting.LocalLights holds the lights of the effects only while the picture
+        is drawn. What an effect adds there is taken out again, also after an exception.
+      * Overlays are drawn on another thread than the scene, so their list is replaced
+        and never changed.
+      * Objects are drawn from a SceneQueue that is filled for each picture and sorted from
+        near to far, with the backgrounds last, so that hidden pixels cost little. What is
+        transparent, ModelRenderer itself draws after the solid parts.
+      * ModelFileReader reads models whose pictures are files of their own through
+        GameFiles and hands CodeBrix.GraphicsCore.Graphics3D a complete model; the
+        pictures are shared by all models of the ModelStore.
+      * LightMood is plain data; MoodSky makes the sky of a mood, which is slow, and so
+        only after a change that can be seen.
+
+    GameFiles and GameStorage are the only places where a game touches the disk. A host
+    for a system without a folder for the application sets GameFiles.Source and
+    GameStorage.SystemFolder. Names are checked for all systems on every system, upper and
+    lower case included, so that a mistake is found by the author.
+
+    GameScreens (core) has all rules of the introduction, pause and end screens;
+    GameScreenView (host) only draws them and passes clicks on. The view is C# and not
+    XAML, so that the package needs no XAML step. Pausing happens outside of the lock,
+    because it waits for the engine thread, which may be opening a screen.
+
+    SoundStage plays looping and long sounds itself (PlacedVoice) and short ones through
+    SfxVoicePool. Volume and side glide in GlidingSampleProvider on the audio thread, so
+    that a moving sound does not click. Update runs on the engine thread.
+
+    VirtualControls are a gamepad without a device: InputActionMap reads their pad beside
+    the real ones. The map reads the controls while it holds its own lock, so the controls
+    must never call the map while they hold theirs.
+
+    A rumble needs somebody who updates the gamepads, because SDL ends it in Update. It is
+    therefore stopped and refused wherever that ends: engine pause, loss of the focus, end
+    of the engine.
+
     Input/Gamepad/ fills the engine's IGamepadManager<T> / IGamepadAdapter seam with
     SDL (SdlGamepadManager, SdlGamepadAdapter, SdlGamepadButtons,
     SdlGamepadUnavailableCause, EngineGamepadExtensions as the single entry point,
@@ -734,8 +746,7 @@ CodeBrix.Platform.GameEngine.Host
         at its center until it has moved.
 
 CodeBrix.Platform.GameEngine.CardsAndDice (+ .Assets)
-    refs: the PUBLISHED engine package (a ProjectReference only with
-          UseLocalEngineProject=true), and the Assets project privately.
+    refs: CodeBrix.GameEngine, and the Assets project privately.
     No other dependency. The logical model (CardDefinition, Card, CardPile,
     Deck, Die) is plain .NET with no engine dependency; CardsAndDiceTable is
     the presentation and input layer, drawing through a DrawList and attached
@@ -746,8 +757,7 @@ CodeBrix.Platform.GameEngine.CardsAndDice (+ .Assets)
     the isolated SVG.
 
 CodeBrix.Platform.GameEngine.KenneyAssets
-    refs: the PUBLISHED engine package (a ProjectReference only with
-          UseLocalEngineProject=true).
+    refs: CodeBrix.GameEngine.
     deps: CodeBrix.Graphics3D.Gltf2 only; CodeBrix.GraphicsCore,
           CodeBrix.Compression and CodeBrix.Audio come through the engine.
     Fills the engine's IGameAssetProvider seam for Kenney bundles, implementing
@@ -792,7 +802,7 @@ NOTES
   * Documentation files in this repository: see README-INDEX.txt. The
     repository-root AGENT-README.txt ships in the engine package; each add-on
     project's local AGENT-README.txt ships in that add-on's package; this file,
-    EXTRAS-README.txt and the RELEASE-NOTES-*.md files ship in none of them.
+    EXTRAS-README.txt ships in none of them.
 
 ================================================================================
 END OF MAINTAINER-README

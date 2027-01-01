@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting;
 
 /// <summary>
 /// The decisions behind <see cref="GameWindowLifecycle"/>, free of any window: what to pause, what to resume

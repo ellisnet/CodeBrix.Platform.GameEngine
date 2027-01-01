@@ -1,5 +1,5 @@
-using CodeBrix.Platform.GameEngine.Configuration;
-using CodeBrix.Platform.GameEngine.Input.Gamepad;
+using CodeBrix.GameEngine.Configuration;
+using CodeBrix.GameEngine.Input.Gamepad;
 using CodeBrix.Sdl3;
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using static CodeBrix.Sdl3.SDL3;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+namespace CodeBrix.GameEngine.Host.Input.Gamepad;
 
 /// <summary>
 /// An <see cref="IGamepadManager{T}"/> that discovers and polls game controllers through SDL.
@@ -266,6 +266,17 @@ public sealed unsafe class SdlGamepadManager : IGamepadManager<SdlGamepadAdapter
     }
 
     /// <summary>
+    /// Stops the rumble of every controller. The engine calls it when it pauses and when it ends.
+    /// </summary>
+    public void StopRumble()
+    {
+        lock (_gate)
+        {
+            for (int i = 0; i < _adapters.Count; i++) { _adapters[i].Rumble(0f, 0f, 0.0); }
+        }
+    }
+
+    /// <summary>
     /// Returns advice about why no controllers are being detected, or <see langword="null"/> when
     /// at least one is connected or when gamepad support is unavailable outright.
     /// </summary>
@@ -412,7 +423,7 @@ public sealed unsafe class SdlGamepadManager : IGamepadManager<SdlGamepadAdapter
             SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
             if (gamepad == null) { continue; }
 
-            _adapters.Add(new SdlGamepadAdapter(gamepad, (int)id, SDL_GetGamepadName(gamepad) ?? "Unknown controller"));
+            _adapters.Add(new SdlGamepadAdapter(gamepad, (int)id, SDL_GetGamepadName(gamepad) ?? "Unknown controller", _gate));
         }
     }
 

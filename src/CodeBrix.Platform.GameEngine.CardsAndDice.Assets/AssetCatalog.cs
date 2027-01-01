@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
+namespace CodeBrix.GameEngine.CardsAndDice.Assets;
 
 /// <summary>Offline SVG and sound catalog. Opening an asset never extracts a file.</summary>
 public static class AssetCatalog

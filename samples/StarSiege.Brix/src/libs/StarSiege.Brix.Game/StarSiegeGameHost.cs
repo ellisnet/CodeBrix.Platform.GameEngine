@@ -3,23 +3,24 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Numerics;
+using CodeBrix.GameEngine.Files;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Direct.Particles;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Scenes;
+using CodeBrix.GameEngine.Timers;
 using StarSiege.Brix.Art;
 using StarSiege.Brix.Game;
 using Windows.System;
-using SpriteHorizontalAlignment = CodeBrix.Platform.GameEngine.Drawing.Sprites.HorizontalAlignment;
-using SpriteVerticalAlignment = CodeBrix.Platform.GameEngine.Drawing.Sprites.VerticalAlignment;
+using SpriteHorizontalAlignment = CodeBrix.GameEngine.Drawing.Sprites.HorizontalAlignment;
+using SpriteVerticalAlignment = CodeBrix.GameEngine.Drawing.Sprites.VerticalAlignment;
 
 namespace StarSiege.Brix; //was previously: Gondwana.Demos.StarSiege;
 
@@ -89,12 +90,12 @@ public sealed partial class StarSiegeGameHost : CodeBrixGameHost
     /// <see cref="Playfield"/>, and its <see cref="GameSurfaceCanvas.UseGpuRendering"/> flag must already be
     /// set, because the render tier cannot change once the scene pipeline exists.
     /// </param>
-    /// <param name="fontPath">The font file for everything the game writes.</param>
-    public StarSiegeGameHost(GameSurfaceCanvas renderSurface, string fontPath)
+    /// <param name="fontFile">The font file for everything the game writes, by its name in <see cref="GameFiles"/>.</param>
+    public StarSiegeGameHost(GameSurfaceCanvas renderSurface, string fontFile)
         : base(renderSurface)
     {
-        _font = GfxTypeface.FromFile(fontPath)
-            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+        _font = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(fontFile)))
+            ?? throw new InvalidDataException($"The font of the game cannot be read: {fontFile}");
     }
 
     /// <summary>

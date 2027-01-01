@@ -1,13 +1,17 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using CodeBrix.GameEngine.Input.Gamepad;
 using System;
 using System.Linq;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+using CodeBrix.GameEngine.Host.Input.Gamepad;
 using CodeBrix.Sdl3;
 using SilverAssertions;
 using Xunit;
 using static CodeBrix.Sdl3.SDL3;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// The tests that start SDL. It has one state for the whole process, so they do not run side by side.
@@ -355,6 +359,103 @@ public sealed unsafe class SdlGamepadInputTests : IDisposable
 
     private static bool AllowsBackgroundInput() => SDL_GetHintBoolean(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, false);
 
+    [Fact]
+    public void a_gamepad_that_can_rumble_gets_what_the_game_asks_for_and_stops_when_it_is_told()
+    {
+        //Arrange
+        using var pad = new VirtualPad(canRumble: true);
+        SdlGamepadAdapter adapter = ConnectedPad(pad);
+
+        //Act
+        RumbleResult started = adapter.Rumble(1f, 0.5f, 2);
+        var sent = VirtualPad.Rumbles[^1];
+        RumbleResult stopped = adapter.Rumble(float.NaN, 0f, 2);
+        int count = VirtualPad.Rumbles.Count;
+        adapter.Rumble(0f, 0f, 0);
+
+        //Assert
+        adapter.HasRumble.Should().BeTrue();
+        (started, stopped).Should().Be((RumbleResult.Accepted, RumbleResult.Accepted));
+        sent.Should().Be(((ushort)65535, (ushort)32768));
+        VirtualPad.Rumbles[count - 1].Should().Be(((ushort)0, (ushort)0));
+        VirtualPad.Rumbles.Count.Should().Be(count); // nothing to stop: nothing is sent
+    }
+
+    [Fact]
+    public void a_gamepad_without_motors_says_so_and_a_disconnected_one_is_gone()
+    {
+        //Arrange
+        var pad = new VirtualPad();
+        SdlGamepadAdapter adapter = ConnectedPad(pad);
+
+        //Act
+        RumbleResult connected = adapter.Rumble(1f, 1f, 1);
+        var label = adapter.GetButtonLabel(GamepadButtons.A);
+        pad.Dispose();
+        _manager.Update();
+
+        //Assert
+        adapter.HasRumble.Should().BeFalse();
+        connected.Should().Be(RumbleResult.NotSupported);
+        adapter.Rumble(1f, 1f, 1).Should().Be(RumbleResult.NoSuchPad);
+        adapter.GetButtonLabel(GamepadButtons.A).Should().Be(label); // also without the gamepad
+    }
+
+    [Fact]
+    public void the_manager_stops_every_rumble()
+    {
+        //Arrange
+        using var pad = new VirtualPad(canRumble: true);
+        ConnectedPad(pad).Rumble(1f, 1f, 5);
+
+        //Act
+        _manager.StopRumble();
+
+        //Assert
+        VirtualPad.Rumbles[^1].Should().Be(((ushort)0, (ushort)0));
+    }
+
+    [Fact]
+    public void a_rumble_ends_with_the_focus_and_none_starts_without_it()
+    {
+        //Arrange
+        using var pad = new VirtualPad(canRumble: true);
+        SdlGamepadAdapter adapter = ConnectedPad(pad);
+        using var window = new TestWindow();
+        window.TakeFocus();
+        _manager.Update();
+        adapter.Rumble(1f, 1f, 5);
+
+        //Act
+        window.LoseFocus();
+        _manager.Update();
+        var last = VirtualPad.Rumbles[^1];
+        RumbleResult without = adapter.Rumble(1f, 1f, 5);
+        Engine.Instance.Configuration.AllowGamepadInputWithoutFocus = true;
+        _manager.Update();
+        RumbleResult allowed = adapter.Rumble(1f, 1f, 5);
+
+        //Assert
+        last.Should().Be(((ushort)0, (ushort)0));
+        (without, allowed).Should().Be((RumbleResult.NotStarted, RumbleResult.Accepted));
+    }
+
+    [Fact]
+    public void the_labels_follow_the_maker_of_the_gamepad()
+    {
+        //Arrange - the numbers of a DualSense.
+        using var pad = new VirtualPad(vendor: 0x054c, product: 0x0ce6);
+
+        //Act
+        SdlGamepadAdapter adapter = ConnectedPad(pad);
+
+        //Assert
+        adapter.Style.Should().Be(GamepadStyle.PlayStation);
+        GamepadLabels.GetLabel(adapter, GamepadButtons.A).Should().Be("Cross");
+        GamepadLabels.GetLabel(adapter, GamepadButtons.Back).Should().Be("Create");
+        GamepadLabels.GetLabel(adapter, GamepadButtons.LeftShoulder).Should().Be("L1");
+    }
+
     private SdlGamepadAdapter ConnectedPad(VirtualPad pad)
     {
         _manager.Update();
@@ -401,9 +502,25 @@ public sealed unsafe class SdlGamepadInputTests : IDisposable
         private readonly SDL_JoystickID _id;
         private readonly SDL_Joystick* _joystick;
 
-        public VirtualPad()
+        // What the gamepad was asked to do, newest last. One test uses one rumbling pad at a time.
+        public static readonly List<(ushort Low, ushort High)> Rumbles = [];
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        private static SDLBool OnRumble(IntPtr userData, ushort low, ushort high)
         {
+            lock (Rumbles)
+                Rumbles.Add((low, high));
+            return true;
+        }
+
+        public VirtualPad(bool canRumble = false, ushort vendor = 0, ushort product = 0)
+        {
+            Rumbles.Clear();
             SDL_INIT_INTERFACE(out SDL_VirtualJoystickDesc description);
+            description.vendor_id = vendor;
+            description.product_id = product;
+            if (canRumble)
+                description.Rumble = &OnRumble;
             description.type = (ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD;
             description.naxes = (ushort)SDL_GamepadAxis.SDL_GAMEPAD_AXIS_COUNT;
             description.nbuttons = (ushort)SdlGamepadButtons.All.Count;

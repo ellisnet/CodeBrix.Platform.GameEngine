@@ -2,7 +2,7 @@ using System;
 using CodeBrix.Audio.MusicGeneration;
 using CodeBrix.Audio.Synth;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// What <see cref="GeneratedMusicProvider.Render"/> pulls from and reads its state out of: a playing

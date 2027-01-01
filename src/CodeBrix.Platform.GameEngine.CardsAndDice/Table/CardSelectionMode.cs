@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>Built-in click selection policy. Dragging remains independently configurable.</summary>
 public enum CardSelectionMode

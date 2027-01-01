@@ -1,8 +1,8 @@
-using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+using CodeBrix.GameEngine.Host.Input.Gamepad;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Validates the parsing of /proc/bus/input/devices used to decide whether a joystick is attached

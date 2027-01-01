@@ -1,4 +1,4 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using SoftRender.Game;
 using System.Diagnostics;

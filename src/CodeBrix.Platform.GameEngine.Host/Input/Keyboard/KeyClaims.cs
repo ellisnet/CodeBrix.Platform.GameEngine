@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Keyboard;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
+namespace CodeBrix.GameEngine.Host.Input.Keyboard;
 
 /// <summary>
 /// The key codes a game has claimed on a <see cref="CodeBrixKeyboardAdapter"/>, plus the rule that decides

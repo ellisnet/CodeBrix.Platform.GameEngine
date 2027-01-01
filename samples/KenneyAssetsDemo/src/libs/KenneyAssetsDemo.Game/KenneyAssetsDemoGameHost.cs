@@ -5,24 +5,25 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Animation;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.KenneyAssets;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.GameEngine.Rendering.Text;
-using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Animation;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.KenneyAssets;
+using CodeBrix.GameEngine.Physics.Collisions;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Rendering.Text;
+using CodeBrix.GameEngine.Rendering.Views;
+using CodeBrix.GameEngine.Scenes;
 using CodeBrix.GraphicsCore.Skia;
 using Windows.System;
 
@@ -136,12 +137,12 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
     /// Initializes a new instance of the <see cref="KenneyAssetsDemoGameHost"/> class.
     /// </summary>
     /// <param name="renderSurface">The render surface to draw into.</param>
-    /// <param name="fontPath">The font file for the texts whose Kenney font could not be loaded.</param>
-    public KenneyAssetsDemoGameHost(GameSurfaceCanvas renderSurface, string fontPath)
+    /// <param name="fontFile">The font file for the texts whose Kenney font could not be loaded, by its name in <see cref="GameFiles"/>.</param>
+    public KenneyAssetsDemoGameHost(GameSurfaceCanvas renderSurface, string fontFile)
         : base(renderSurface)
     {
-        _font = GfxTypeface.FromFile(fontPath)
-            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+        _font = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(fontFile)))
+            ?? throw new InvalidDataException($"The font of the game cannot be read: {fontFile}");
     }
 
     /// <summary>Gets the number of collectibles picked up so far.</summary>
@@ -389,22 +390,29 @@ public sealed class KenneyAssetsDemoGameHost : CodeBrixGameHost
     //The bundles ship in the application's own assets folder, exactly as they are downloaded from
     //  kenney.nl - the provider reads a bundle as it stands, so nothing has to be unpacked or
     //  converted at build time
-    private static string BundlePath(string fileName) =>
-        Path.Combine(AppContext.BaseDirectory, "assets", "kenney", fileName);
+    private KenneyGameAssetProvider RegisterBundle(string fileName)
+    {
+        string name = $"assets/kenney/{fileName}";
+        if (GameFiles.Exists(name))
+            return Engine.UseKenneyAssets(GameFiles.OpenRead(name), fileName);
+
+        DemoLog.Write($"WARNING: the bundle is missing: {name}");
+        return Engine.UseKenneyAssets();
+    }
 
     private static string CycleKey(string animation, int direction) =>
         $"{CycleKeyPrefix}/{animation}/{direction}";
 
     /// <summary>
-    /// Registers the bundles with the engine. This ONE call is the whole of the demo's asset setup: it
+    /// Registers the bundles with the engine. This is the whole of the demo's asset setup: it
     /// reads each bundle's file listing and the small documents that decide what an asset is, and puts
     /// a provider in <c>Engine.Managers.AssetProviders</c> that answers for every key in them.
     /// </summary>
     private void RegisterKenneyBundles()
     {
-        _provider = Engine.UseKenneyAssets(
-            BundlePath(DemoAssetKeys.SimulatedBundleFileName),
-            BundlePath(DemoAssetKeys.PuzzlePackFileName));
+        //Both calls give the same provider: the second bundle joins the first
+        RegisterBundle(DemoAssetKeys.SimulatedBundleFileName);
+        _provider = RegisterBundle(DemoAssetKeys.PuzzlePackFileName);
 
         if (_provider.Packs.Count == 0)
         {

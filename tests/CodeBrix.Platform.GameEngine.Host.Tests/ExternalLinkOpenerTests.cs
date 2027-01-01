@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using CodeBrix.Platform.GameEngine.Host.Links;
+using CodeBrix.GameEngine.Host.Links;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Headless tests for the logic behind <see cref="ExternalLinks"/>: launching on the UI thread, posting to it

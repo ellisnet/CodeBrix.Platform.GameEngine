@@ -1,18 +1,18 @@
 using System;
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Host.Input.Touch;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Input.Touch;
-using CodeBrix.Platform.GameEngine.Logging;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Mouse;
+using CodeBrix.GameEngine.Host.Input.Touch;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Input.Touch;
+using CodeBrix.GameEngine.Logging;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Timers;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting;
 
 /// <summary>
 /// The host base class for software-rendered (framebuffer-style) games — games that own their
@@ -263,7 +263,7 @@ public abstract class SoftwareRenderedGameHostBase : IDisposable, IWindowLifecyc
     /// controllers. The default does nothing.
     /// </summary>
     /// <remarks>
-    /// That is one call (namespace <c>CodeBrix.Platform.GameEngine.Host.Input.Gamepad</c>):
+    /// That is one call (namespace <c>CodeBrix.GameEngine.Host.Input.Gamepad</c>):
     /// <code>
     /// protected override void ConfigureGamepads()
     ///     => _gamepads = Engine.Instance.InitializeSdlGamepadManager();

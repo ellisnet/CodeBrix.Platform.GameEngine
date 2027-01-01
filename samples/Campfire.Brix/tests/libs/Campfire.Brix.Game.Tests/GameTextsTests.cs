@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using System.Numerics;
-using Campfire.Brix.Game.Forest;
+using CodeBrix.GameEngine.Graphics3D;
 using Campfire.Brix.Game.Play;
 using Campfire.Brix.Game.Texts;
 using SilverAssertions;
@@ -13,14 +13,14 @@ namespace Campfire.Brix.Game.Tests;
 public class GameTextsTests
 {
     [Fact]
-    public void Every_hint_but_none_has_plain_words_for_both_devices()
+    public void Every_hint_but_none_has_plain_words_for_every_device()
     {
         foreach (GameHint hint in Enum.GetValues<GameHint>())
         {
-            foreach (ControlDevice device in Enum.GetValues<ControlDevice>())
+            foreach ((string wood, string call) in new[] { ("E", "Space bar"), ("A", "X"), ("Cross", "Square") })
             {
                 //Act
-                string text = GameTexts.Hint(hint, device);
+                string text = GameTexts.Hint(hint, wood, call);
 
                 //Assert
                 (text.Length > 0).Should().Be(hint != GameHint.None);

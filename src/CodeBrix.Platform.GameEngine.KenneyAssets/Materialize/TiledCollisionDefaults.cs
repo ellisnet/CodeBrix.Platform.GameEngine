@@ -1,8 +1,8 @@
 using System;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Physics.Collisions;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// The rule the Tiled importer applies when the caller supplies no

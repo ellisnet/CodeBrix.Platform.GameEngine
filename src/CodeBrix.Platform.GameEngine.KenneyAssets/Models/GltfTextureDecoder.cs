@@ -1,7 +1,7 @@
 using System;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+namespace CodeBrix.GameEngine.KenneyAssets.Models;
 
 /// <summary>
 /// Turns the encoded bytes of a glTF base-colour image into the payload the engine's model

@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Scenes;
 
 namespace Spot.Brix.Game;
 

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
+namespace CodeBrix.GameEngine.CardsAndDice.Layout;
 
 /// <summary>Pure layout calculations, independent of rendering and the engine.</summary>
 public static class CardLayouts

@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// A read-only, forward-only stream over some bytes, standing in for a packaged app file opened as a

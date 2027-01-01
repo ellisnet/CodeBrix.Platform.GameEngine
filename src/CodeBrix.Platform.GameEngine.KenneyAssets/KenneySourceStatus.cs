@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.KenneyAssets;
+namespace CodeBrix.GameEngine.KenneyAssets;
 
 /// <summary>
 /// What registering one zip file or folder did, as reported by

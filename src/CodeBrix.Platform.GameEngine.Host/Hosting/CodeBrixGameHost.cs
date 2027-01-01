@@ -1,8 +1,8 @@
 using System;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Rendering;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting;
 
 /// <summary>
 /// Provides a base class for hosting CodeBrix.Platform.GameEngine games on a CodeBrix.Platform surface.
@@ -152,7 +152,7 @@ public abstract class CodeBrixGameHost : GameHostBase, IWindowLifecycleParticipa
     /// it, is unaffected. Anchor game content from <c>RenderSurface.Host.Backbuffer.Width</c> and
     /// <c>Height</c>, which change only on an explicit render-resolution change (
     /// <see cref="Rendering.GameSurfaceCanvas.SetRenderResolution"/>,
-    /// <see cref="CodeBrix.Platform.GameEngine.Configuration.EngineConfiguration.RenderScale"/> or
+    /// <see cref="CodeBrix.GameEngine.Configuration.EngineConfiguration.RenderScale"/> or
     /// <see cref="Rendering.GameSurfaceCanvas.TrackWindowSize"/>).
     /// </remarks>
     /// <param name="width">The new render surface width, in the surface's own pixels.</param>

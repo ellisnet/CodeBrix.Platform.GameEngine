@@ -1,7 +1,7 @@
 using System.Drawing;
-using CodeBrix.Platform.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Models;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+namespace CodeBrix.GameEngine.KenneyAssets.Models;
 
 /// <summary>
 /// One uniform-grid region of a model sprite sheet: the rest pose, or one animation, laid out with

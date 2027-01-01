@@ -1,7 +1,7 @@
 using System;
-using System.IO;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Configuration;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Configuration;
 
 namespace Spot.Brix;
 
@@ -21,11 +21,17 @@ public sealed class SpotSettings
     public const string SectionName = "spot";
 
     /// <summary>
+    /// What the sample writes: its options, and the finished board. The files are next to the executable, where
+    /// the system allows that.
+    /// </summary>
+    public static GameStorage Storage { get; } = GameStorage.OpenBesideApplication("Spot.Brix");
+
+    /// <summary>
     /// The full path of the engine configuration file the sample reads and writes. It is pinned to the
     /// folder the executable lives in: the engine's default is a relative path, which would put the
     /// options wherever the process happened to be started from.
     /// </summary>
-    public static string ConfigFilePath { get; } = Path.Combine(AppContext.BaseDirectory, "gameengine.json");
+    public static string ConfigFilePath => Storage.GetFullPath("gameengine.json");
 
     private const string KeyMusic = "music";
     private const string KeySoundEffects = "soundEffects";

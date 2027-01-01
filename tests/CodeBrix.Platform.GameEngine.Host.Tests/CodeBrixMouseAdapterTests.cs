@@ -1,5 +1,5 @@
-using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Host.Input.Mouse;
+using CodeBrix.GameEngine.Input.Mouse;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -7,7 +7,7 @@ using SilverAssertions;
 using Xunit;
 using WuxPointerUpdateKind = Windows.UI.Input.PointerUpdateKind;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// The mouse adapter keeps the pointer events it reads: they are marked handled, so a parent of the

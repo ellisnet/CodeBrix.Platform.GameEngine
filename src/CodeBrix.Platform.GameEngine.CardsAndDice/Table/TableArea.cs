@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Layout;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>A named region displaying a pile. Coordinates are in the table's drawing space.</summary>
 public sealed class TableArea

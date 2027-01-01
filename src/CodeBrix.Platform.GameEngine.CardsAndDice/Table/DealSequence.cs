@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>A queued deal's progress. Cards are recorded in actual top-of-deck launch order.</summary>
 public sealed class DealSequence

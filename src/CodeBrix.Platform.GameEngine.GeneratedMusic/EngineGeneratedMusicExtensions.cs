@@ -1,8 +1,8 @@
 using System;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using Microsoft.Extensions.Logging;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic;
+namespace CodeBrix.GameEngine.GeneratedMusic;
 
 /// <summary>
 /// Adds generated music to an <see cref="Engine"/> instance with one call.

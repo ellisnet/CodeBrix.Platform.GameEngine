@@ -1,0 +1,120 @@
+<Page
+    x:Class="EffectsDemo.Views.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:EffectsDemo.ViewModels"
+    xmlns:game3d="using:CodeBrix.GameEngine.Host.Graphics3D"
+    FontFamily="{StaticResource OpenSansFont}"
+    RequestedTheme="Dark"
+    Background="#FF05080F">
+
+    <Page.DataContext>
+        <vm:MainViewModel />
+    </Page.DataContext>
+
+    <Page.Resources>
+        <!-- The buttons under the pointer and pressed. -->
+        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFE07A2C" />
+        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FF9A4A12" />
+        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
+
+        <Style x:Key="TextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FFF4ECDD" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="HeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource TextStyle}">
+            <Setter Property="Foreground" Value="#FFFFB45A" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="PanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="#C80A101C" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <!-- The buttons and the sliders leave the keyboard to the demo. -->
+        <Style x:Key="ButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="AllowFocusOnInteraction" Value="False" />
+            <Setter Property="Background" Value="#FF39465C" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="8,3" />
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <!-- The pointer turns the camera here. -->
+        <game3d:Game3DView x:Name="Picture"
+                           Background="Transparent"
+                           Scene="{Binding Scene}"
+                           IsPaused="{Binding IsPictureStill}" />
+
+        <!-- The tour: what it shows, and how to end it. -->
+        <Border Style="{StaticResource PanelStyle}" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="{Binding TourVisibility}">
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding TourNumber}" Style="{StaticResource TextStyle}" FontSize="13" Opacity="0.8" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding TourTitle}" Style="{StaticResource HeadingStyle}" FontSize="22" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding TourText}" Style="{StaticResource TextStyle}" FontSize="15" TextAlignment="Center" HorizontalAlignment="Center" />
+                <TextBlock Text="Press any key or button, or click, to end the tour and adjust the effects yourself." Style="{StaticResource TextStyle}" FontSize="13" Opacity="0.8" TextAlignment="Center" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- The panel stays at the left edge; in a low window its lines scroll. -->
+        <Border Style="{StaticResource PanelStyle}" Margin="12" Width="310" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding PanelVisibility}">
+            <Grid RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <TextBlock Text="Effects Demo" Style="{StaticResource HeadingStyle}" FontSize="20" VerticalAlignment="Center" />
+                    <Button Content="{Binding HideText}" Command="{Binding TogglePanelCommand}" Style="{StaticResource ButtonStyle}" HorizontalAlignment="Right" />
+                </Grid>
+                <ScrollViewer x:Name="LinesViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+                    <ItemsControl x:Name="Lines" ItemsSource="{Binding Rows}" IsTabStop="False" Margin="0,0,14,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Heading}" Style="{StaticResource HeadingStyle}" Margin="4,6,0,2" Visibility="{Binding HeadingVisibility}" />
+                                    <Border Background="{Binding MarkBrush}" CornerRadius="5" Padding="4,1">
+                                        <Grid ColumnSpacing="6" MinHeight="28">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="132" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource TextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="{Binding Text}" Command="{Binding PressCommand}" Style="{StaticResource ButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Visibility="{Binding ButtonVisibility}" />
+                                            <Grid Grid.Column="1" ColumnSpacing="6" Height="28" Visibility="{Binding SliderVisibility}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="44" />
+                                                </Grid.ColumnDefinitions>
+                                                <Slider Minimum="{Binding Lowest}" Maximum="{Binding Highest}" StepFrequency="0.01" SmallChange="0.05" IsThumbToolTipEnabled="False"
+                                                        Value="{Binding Value, Mode=TwoWay}" IsTabStop="False" AllowFocusOnInteraction="False" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Text}" Style="{StaticResource TextStyle}" FontSize="13" TextWrapping="NoWrap" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" Spacing="2">
+                    <TextBlock Style="{StaticResource TextStyle}" FontSize="12" Text="{Binding CameraHelp}" />
+                    <TextBlock Style="{StaticResource TextStyle}" FontSize="12" Text="{Binding LinesHelp}" />
+                    <TextBlock Style="{StaticResource TextStyle}" FontSize="12" Text="{Binding ActionsHelp}" />
+                    <TextBlock Style="{StaticResource TextStyle}" FontSize="12" Opacity="0.8" Text="When nothing is touched for two minutes, the tour shows everything by itself." />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Button Content="{Binding ShowText}" Command="{Binding TogglePanelCommand}" Style="{StaticResource ButtonStyle}" Margin="12" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding HiddenVisibility}" />
+
+        <TextBlock Text="{Binding FrameRateText}" Style="{StaticResource TextStyle}" FontSize="12" Opacity="0.7" Margin="12,8" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" />
+    </Grid>
+</Page>

@@ -1,4 +1,4 @@
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
+namespace CodeBrix.GameEngine.CardsAndDice.Layout;
 
 /// <summary>Built-in ways to arrange cards.</summary>
 public enum CardLayout

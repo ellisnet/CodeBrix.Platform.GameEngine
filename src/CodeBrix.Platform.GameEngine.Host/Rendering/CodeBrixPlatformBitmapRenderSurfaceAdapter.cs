@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering;
 using Microsoft.UI.Xaml;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.Host.Rendering;
+namespace CodeBrix.GameEngine.Host.Rendering;
 
 /// <summary>
 /// CpuRendering (CPU) render-surface adapter: presents each engine frame by handing the latest
@@ -30,7 +30,7 @@ public sealed class CodeBrixPlatformBitmapRenderSurfaceAdapter : RenderSurfaceAd
     /// <remarks>
     /// The adapter always tracks the canvas size: that size is the presentation destination, not the
     /// render resolution. The render resolution is the host's, from
-    /// <see cref="CodeBrix.Platform.GameEngine.Configuration.EngineConfiguration.RenderScale"/> or
+    /// <see cref="CodeBrix.GameEngine.Configuration.EngineConfiguration.RenderScale"/> or
     /// <see cref="GameSurfaceCanvas.SetRenderResolution"/>.
     /// </remarks>
     /// <param name="canvas">The <see cref="GameSurfaceCanvas"/> this adapter presents to.</param>

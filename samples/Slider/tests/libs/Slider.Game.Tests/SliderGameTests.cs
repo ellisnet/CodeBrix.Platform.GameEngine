@@ -4,12 +4,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
 using SilverAssertions;
 using Xunit;
-using EngineTimer = CodeBrix.Platform.GameEngine.Timers.Timer;
+using EngineTimer = CodeBrix.GameEngine.Timers.Timer;
 
 namespace Slider.Game.Tests;
 
@@ -22,6 +23,7 @@ public sealed class SliderGameTests : IDisposable
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(20);
 
     private readonly string _folder = Directory.CreateTempSubdirectory("slider-tests-").FullName;
+    private readonly IGameFileSource _gameFiles = GameFiles.Source;
     private readonly RenderSurfaceHost<BackbufferBase> _host;
     private readonly SliderGame _game;
     private readonly GameDialogGate _gate = new(
@@ -35,15 +37,19 @@ public sealed class SliderGameTests : IDisposable
     /// <summary>Starts the game with a small puzzle.</summary>
     public SliderGameTests()
     {
-        WriteSilence("75143__willc2-45220__slide-cup-16b-44k-0-747s.wav");
-        WriteSilence("177120__rdholder__2dogsound-tadaa1-3s-2013jan31-cc-by-30-us.wav");
+        Directory.CreateDirectory(Path.Combine(_folder, "assets"));
+        WriteSilence("assets/75143__willc2-45220__slide-cup-16b-44k-0-747s.wav");
+        WriteSilence("assets/177120__rdholder__2dogsound-tadaa1-3s-2013jan31-cc-by-30-us.wav");
+        File.WriteAllBytes(
+            Path.Combine(_folder, "label.ttf"),
+            GameFiles.ReadAllBytes("CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf"));
+        GameFiles.Source = new FolderGameFileSource(_folder);
 
         _host = new RenderSurfaceHost<BackbufferBase>(
             new UnseenSurface(640, 480), (width, height) => new BitmapBackbuffer(width, height));
         _game = new SliderGame(
             _host,
-            _folder,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"),
+            "label.ttf",
             columns: 4,
             rows: 4);
         _game.StatusChanged += status => _status = status;
@@ -60,6 +66,7 @@ public sealed class SliderGameTests : IDisposable
         Engine.Instance.Resume();
         EngineTimer.ClearAll();
         _host.Dispose();
+        GameFiles.Source = _gameFiles;
         Directory.Delete(_folder, recursive: true);
     }
 

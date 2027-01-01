@@ -3,19 +3,21 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
-using CodeBrix.Platform.GameEngine.Input.Touch;
+using System.Runtime.CompilerServices;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Touch;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Touch;
+namespace CodeBrix.GameEngine.Host.Input.Touch;
 
 /// <summary>
 /// Provides a passive touch/pointer state adapter for CodeBrix.Platform applications, implementing
 /// <see cref="ITouchAdapter"/> by translating <see cref="UIElement.PointerPressed"/>,
 /// <see cref="UIElement.PointerMoved"/>, <see cref="UIElement.PointerReleased"/>, and
 /// <see cref="UIElement.PointerCaptureLost"/> events into engine touch state. Events are not raised
-/// directly; the <see cref="CodeBrix.Platform.GameEngine.Input.Touch.TouchEventPoller"/> polls this
+/// directly; the <see cref="CodeBrix.GameEngine.Input.Touch.TouchEventPoller"/> polls this
 /// adapter each engine frame to detect transitions and raise events.
 /// </summary>
 /// <remarks>
@@ -30,6 +32,8 @@ namespace CodeBrix.Platform.GameEngine.Host.Input.Touch;
 /// Every <see cref="TouchPoint.Position"/> is in logical Backbuffer ScreenPx, mapped from the
 /// element's own pixels through the render surface adapter's presentation transform; a contact on
 /// the letterbox or pillarbox margins keeps its outside coordinates rather than being clamped.
+/// The element can be any other one too, a 3D view for example: then the positions are in its own
+/// units, and <see cref="SurfaceSize"/> tells how large it is.
 /// </para>
 /// <para>
 /// The pointer events of the contacts this adapter tracks are marked handled
@@ -54,10 +58,18 @@ public sealed class CodeBrixTouchInputAdapter : ITouchAdapter, IDisposable
     private readonly PointerEventHandler _movedHandler;
     private readonly PointerEventHandler _releasedHandler;
     private readonly PointerEventHandler _captureLostHandler;
+    private StrongBox<SizeF>? _surfaceSize;
     private bool _isDisposed;
 
     /// <inheritdoc />
     public IReadOnlyList<TouchPoint> ActiveTouches => _activeTouchesSnapshot;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// It is <see langword="null"/> for a <see cref="GameSurfaceCanvas"/>, whose positions are converted to the picture of
+    /// the engine. Any other element reports its own size, as it was at the last touch.
+    /// </remarks>
+    public SizeF? SurfaceSize => _surfaceSize?.Value;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CodeBrixTouchInputAdapter"/> class,
@@ -109,6 +121,7 @@ public sealed class CodeBrixTouchInputAdapter : ITouchAdapter, IDisposable
         var id = GetTouchId(e);
         var touch = new TouchPoint(id, _coordinates.ToScreenPx(point.Position), TouchPhase.Began);
 
+        NoteSurfaceSize();
         _activeTouches[id] = touch;
         RebuildSnapshot();
         _pendingBegins.Enqueue(touch);
@@ -202,6 +215,13 @@ public sealed class CodeBrixTouchInputAdapter : ITouchAdapter, IDisposable
         while (_pendingEnds.TryDequeue(out var touch))
             snapshot.Add(touch);
         return snapshot;
+    }
+
+    // The element is asked on its own thread; the engine reads the answer on another.
+    private void NoteSurfaceSize()
+    {
+        if (_element is not GameSurfaceCanvas)
+            _surfaceSize = new StrongBox<SizeF>(new SizeF(_element.ActualSize.X, _element.ActualSize.Y));
     }
 
     private void RebuildSnapshot()

@@ -1,10 +1,10 @@
 using System;
 using System.Drawing;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Rendering;
 using Microsoft.UI.Xaml;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input; //CodeBrix (not from Gondwana)
+namespace CodeBrix.GameEngine.Host.Input; //CodeBrix (not from Gondwana)
 
 /// <summary>
 /// Normalizes pointer positions for the input adapters: a pointer event reports a position in its

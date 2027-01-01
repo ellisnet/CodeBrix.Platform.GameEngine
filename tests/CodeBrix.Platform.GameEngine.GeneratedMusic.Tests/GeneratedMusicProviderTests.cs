@@ -6,12 +6,12 @@ using CodeBrix.Audio.MusicGeneration;
 using CodeBrix.Audio.MusicGeneration.Generation;
 using CodeBrix.Audio.MusicGeneration.Presets;
 using CodeBrix.Audio.MusicGeneration.Replay;
-using CodeBrix.Platform.GameEngine.Audio;
+using CodeBrix.GameEngine.Audio;
 using Microsoft.Extensions.Logging;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.GeneratedMusic.Tests;
+namespace CodeBrix.GameEngine.GeneratedMusic.Tests;
 
 /// <summary>
 /// Covers <see cref="GeneratedMusicProvider"/> driven directly, the way the engine's fill thread

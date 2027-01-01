@@ -1,15 +1,15 @@
 using System.Collections;
 using System.Linq;
 using System.Reflection;
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Mouse;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SilverAssertions;
 using Xunit;
 using WuxPointerUpdateKind = Windows.UI.Input.PointerUpdateKind;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// The keyboard adapter's refocus-on-press must run on every press over the surface, including one the

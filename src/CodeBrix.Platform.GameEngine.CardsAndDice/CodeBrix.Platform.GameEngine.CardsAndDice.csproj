@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>CodeBrix.Platform.GameEngine.CardsAndDice</AssemblyName>
-    <RootNamespace>CodeBrix.Platform.GameEngine.CardsAndDice</RootNamespace>
+    <RootNamespace>CodeBrix.GameEngine.CardsAndDice</RootNamespace>
     <!-- NRT enabled to match every other project in this repo (the engine core, the host and the
          add-on packages). See MAINTAINER-README.txt (PORT EXCEPTIONS). -->
     <Nullable>enable</Nullable>
@@ -70,7 +70,12 @@
     <PackageIcon>icon-codebrix-128.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Copyright>Copyright (c) 2026 Jeremy Ellis and contributors</Copyright>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!--
+      GeneratePackageOnBuild makes `dotnet build` produce the .nupkg. It is left off while
+      `dotnet pack` runs (the CLI sets _IsPacking=true): NuGet's Pack target skips Build whenever
+      it is true, so `dotnet pack` would pack whatever dll is already in bin/.
+    -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' != 'true'">true</GeneratePackageOnBuild>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <IsPackable>true</IsPackable>
     <PackageTags>game-engine;cards;dice;tarot;svg;CodeBrix</PackageTags>
@@ -83,43 +88,10 @@
     <None Include="..\..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" />
   </ItemGroup>
 
-  <!--
-    The engine core is normally consumed as a PUBLISHED package rather than a ProjectReference. The
-    engine project in this repo is IsPackable=false - its dll is embedded into the Host project's
-    package - so a ProjectReference would compile locally but produce a package with an unsatisfied
-    runtime dependency: NuGet emits no dependency for a non-packable ProjectReference, and the
-    engine dll would not be inside this package either.
-
-    Take care that no local folder is configured as a NuGet source holding a freshly-built engine
-    package. Every engine build restamps its version, so a local source could shadow nuget.org and
-    this package would be built against an engine version that was never published.
-
-    LOCAL VERIFICATION ESCAPE HATCH (-p:UseLocalEngineProject=true):
-    it swaps the PackageReference for a ProjectReference so a local build compiles this project
-    against THIS repo's engine source, for developing an engine change and this
-    add-on together. Local mode can never be packed (the guard below) and forces
-    GeneratePackageOnBuild off, because a package built that way would carry no engine dependency
-    and no engine dll. The default is true for now, because no engine package
-    with the CodeBrix.GraphicsCore API is published yet. Once it is, set the default to false and the
-    version below to that package: this project cannot be packed before that.
-  -->
-  <PropertyGroup>
-    <UseLocalEngineProject Condition="'$(UseLocalEngineProject)' == ''">true</UseLocalEngineProject>
-    <GeneratePackageOnBuild Condition="'$(UseLocalEngineProject)' == 'true'">false</GeneratePackageOnBuild>
-  </PropertyGroup>
-
-  <ItemGroup Condition="'$(UseLocalEngineProject)' != 'true'">
-    <PackageReference Include="CodeBrix.Platform.GameEngine.MitLicenseForever" Version="1.0.281.62" />
+  <!-- The engine core is all this add-on needs, so it works wherever the engine does. -->
+  <ItemGroup>
+    <ProjectReference Include="..\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
   </ItemGroup>
-
-  <ItemGroup Condition="'$(UseLocalEngineProject)' == 'true'">
-    <ProjectReference Include="..\CodeBrix.Platform.GameEngine\CodeBrix.Platform.GameEngine.csproj" />
-  </ItemGroup>
-
-  <Target Name="_BlockPackWithLocalEngineProject" BeforeTargets="GenerateNuspec;Pack"
-          Condition="'$(UseLocalEngineProject)' == 'true'">
-    <Error Text="UseLocalEngineProject=true is for local development only. The resulting package would have no engine dependency and no engine dll. Publish the engine first, then flip the UseLocalEngineProject default in this project to false and pin the published engine version." />
-  </Target>
 
   <!--
     ONE PACKAGE, TWO ASSEMBLIES. The companion CodeBrix.Platform.GameEngine.CardsAndDice.Assets project
@@ -127,8 +99,7 @@
     IsPackable=false and is never published on its own: this project references it with
     PrivateAssets="all" (so NuGet emits no dependency on a package that does not exist) and the
     _IncludeCardsAndDiceAssets target below injects its dll and XML documentation into this package's
-    lib/<tfm> folder - the same shape the Host project uses to carry the engine core. A consumer adds
-    one PackageReference and receives both assemblies.
+    lib/<tfm> folder. A consumer adds one PackageReference and receives both assemblies.
   -->
   <ItemGroup>
     <ProjectReference Include="..\CodeBrix.Platform.GameEngine.CardsAndDice.Assets\CodeBrix.Platform.GameEngine.CardsAndDice.Assets.csproj" PrivateAssets="all" />

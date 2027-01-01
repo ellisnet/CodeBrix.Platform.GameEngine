@@ -1,5 +1,5 @@
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using Microsoft.Extensions.Logging;
 using Spot.Brix.Game;

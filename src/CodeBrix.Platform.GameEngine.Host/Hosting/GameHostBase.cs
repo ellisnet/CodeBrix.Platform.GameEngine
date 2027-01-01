@@ -1,11 +1,11 @@
 using System;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using CodeBrix.Platform.GameEngine.Logging;
-using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Logging;
+using CodeBrix.GameEngine.Scenes;
+using CodeBrix.GameEngine.Timers;
 
-namespace CodeBrix.Platform.GameEngine.Host.Hosting; //was previously: Gondwana.Hosting;
+namespace CodeBrix.GameEngine.Host.Hosting; //was previously: Gondwana.Hosting;
 
 /// <summary>
 /// Provides a base class for hosting and managing the lifecycle of a CodeBrix.Platform.GameEngine
@@ -104,7 +104,7 @@ public abstract class GameHostBase : IDisposable
     /// Called on the engine thread for every step of the engine's fixed-step update hook
     /// (<see cref="GameEngine.Engine.FixedUpdate"/>) - the place for deterministic game logic
     /// that must run at the same rate on every machine. The hook is off until the game sets
-    /// <see cref="CodeBrix.Platform.GameEngine.Configuration.EngineConfiguration.FixedUpdateRate"/>
+    /// <see cref="CodeBrix.GameEngine.Configuration.EngineConfiguration.FixedUpdateRate"/>
     /// above zero, typically in <see cref="OnEngineInitialized"/>
     /// (<c>Engine.Configuration.FixedUpdateRate = 60;</c>). Steps are frozen while the engine is
     /// paused. The base implementation does nothing.

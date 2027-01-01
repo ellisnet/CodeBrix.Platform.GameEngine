@@ -5,19 +5,21 @@ A Guide for AI Coding Agents — CONSUMING the CodeBrix.Platform.GameEngine.MitL
 
 OVERVIEW
 ========
-CodeBrix.Platform.GameEngine is a fully managed, cross-platform 2D / 2.5D game
-engine for .NET that draws with Skia through CodeBrix.GraphicsCore. It provides
-tile maps, tilesheets, sprites,
-layered scenes, camera/view systems, animation, physics/collision, input, audio,
-a save/load system, and a global pause system. Target: .NET 10 or later.
+CodeBrix.Platform.GameEngine is a fully managed, cross-platform game engine for
+.NET for 2D, 2.5D and 3D games. It draws through CodeBrix.GraphicsCore. It
+provides tile maps, tilesheets, sprites, layered scenes, camera/view systems,
+animation, physics/collision, 3D scenes with characters and effects, input,
+audio, a save/load system, and a global pause system. Target: .NET 10 or later.
 
-The package carries TWO assemblies that mirror the classic core/host split:
+The engine is split into TWO packages:
 
-  * CodeBrix.Platform.GameEngine        -- the platform-agnostic engine CORE.
-        No UI-framework dependency; headless-usable. Its rendering seam is a
+  * CodeBrix.GameEngine.Core.MitLicenseForever  -- the platform-agnostic engine
+        CORE (CodeBrix.GameEngine.dll). No UI-framework dependency and no native
+        library; headless-usable. Its rendering seam is a
         GfxImage plus the RenderSurfaceAdapterBase abstraction.
 
-  * CodeBrix.Platform.GameEngine.Host   -- the HOST layer that runs the engine
+  * CodeBrix.Platform.GameEngine.MitLicenseForever -- the HOST layer
+        (CodeBrix.Platform.GameEngine.Host.dll) that runs the engine
         on CodeBrix.Platform (every head: Linux, Windows, macOS and the Linux
         frame buffer). Contains the CpuRendering (CPU) and GpuRendering (GPU)
         render-surface adapters, keyboard/mouse/touch input adapters, the
@@ -26,7 +28,7 @@ The package carries TWO assemblies that mirror the classic core/host split:
 
 The engine core is a vendored port of an open-source, MIT-licensed game engine
 (MIT, (c) 2025 Michael Adkins). Its namespaces are
-CodeBrix.Platform.GameEngine[.*]; do not use the upstream namespaces. See
+CodeBrix.GameEngine[.*]; do not use the upstream namespaces. See
 THIRD-PARTY-NOTICES.txt (shipped in the package) for the notices, the upstream
 project name and the exact revision this port tracks.
 
@@ -64,21 +66,33 @@ NuGet package ID (note the license suffix):
 
     dotnet add package CodeBrix.Platform.GameEngine.MitLicenseForever
 
-This single package bundles BOTH assemblies -- the engine core
-(CodeBrix.Platform.GameEngine.dll) and the host layer
-(CodeBrix.Platform.GameEngine.Host.dll) -- so one reference gives you
-everything. There is no separate .Host package.
+This one reference gives you everything: the host layer, and the engine core
+(CodeBrix.GameEngine.Core.MitLicenseForever) as its dependency. A library that
+holds only game code, with no page and no window in it, can reference the core
+package by itself.
 
-The namespaces are CodeBrix.Platform.GameEngine[.*] and
-CodeBrix.Platform.GameEngine.Host[.*] (WITHOUT the license suffix).
+THE NAMESPACES HAVE NO "Platform" IN THEM. They are CodeBrix.GameEngine[.*], and
+CodeBrix.GameEngine.Host[.*] for the host layer, although that package and the
+add-on packages are called CodeBrix.Platform.GameEngine.*:
+
+    package CodeBrix.Platform.GameEngine.KenneyAssets.MitLicenseForever
+    using CodeBrix.GameEngine.KenneyAssets;
+
+The reason: a game is written once, and the same code is meant to run on every
+system that has a host layer. MOVING FROM AN OLDER VERSION: replace
+"CodeBrix.Platform.GameEngine" by "CodeBrix.GameEngine" in using lines and in
+xmlns:...="using:..." of the pages; leave package names as they are.
 
 License: MIT.
 
 NuGet dependencies (pulled in automatically, listed by id):
+    CodeBrix.GameEngine.Core.MitLicenseForever             -- the engine core
     CodeBrix.Platform.ApacheLicenseForever                 -- the UI platform
     CodeBrix.Platform.Svg.ApacheLicenseForever
+    CodeBrix.Platform.Graphics.ApacheLicenseForever        -- the 3D view
     CodeBrix.GraphicsCore.ApacheLicenseForever             -- all drawing (Gfx* types)
     CodeBrix.GraphicsCore.Svg.ApacheLicenseForever
+    CodeBrix.GraphicsCore.Graphics3D.ApacheLicenseForever  -- 3D drawing
     CodeBrix.Sdl3.ZlibLicenseForever                       -- gamepads
     CodeBrix.Compression.MitLicenseForever
     CodeBrix.Audio.MitLicenseForever                       -- device audio I/O
@@ -95,8 +109,8 @@ Requirements:
     renders into a XAML control.
   * The head package brings the native graphics library. A HEADLESS consumer (a
     test project driving the core directly) references the
-    CodeBrix.GraphicsCore.Native.<platform> packages it needs itself, for
-    example CodeBrix.GraphicsCore.Native.LinuxX64.ApacheLicenseForever.
+    CodeBrix.GraphicsCore.<platform> packages it needs itself, for
+    example CodeBrix.GraphicsCore.LinuxX64.ApacheLicenseForever.
   * No package that depends on SkiaSharp fits with this one. SkiaSharp's types
     are not the Gfx* types of this API, and there is no conversion.
   * Optional: CodeBrix.Audio.Opus.BsdLicenseForever for .opus assets (see
@@ -106,60 +120,71 @@ KEY NAMESPACES / USINGS
 =======================
     using CodeBrix.GraphicsCore.Skia;                   // GfxCanvas, GfxPaint, GfxImage,
                                                         //   GfxColor, GfxTypeface, ...
-    using CodeBrix.Platform.GameEngine;                 // Engine, EngineState, dispatchers,
+    using CodeBrix.GameEngine;                 // Engine, EngineState, dispatchers,
                                                         //   TypedValueBag, ValueKey<T>
-    using CodeBrix.Platform.GameEngine.Assets;          // AssetsFile
-    using CodeBrix.Platform.GameEngine.Audio;           // AudioSystem, SoundChannel, streams,
+    using CodeBrix.GameEngine.Assets;          // AssetsFile
+    using CodeBrix.GameEngine.Audio;           // AudioSystem, SoundChannel, streams,
                                                         //   MusicManager, SfxVoicePool,
-                                                        //   IStreamingMusicProvider
-    using CodeBrix.Platform.GameEngine.Configuration;   // EngineConfiguration[File]
-    using CodeBrix.Platform.GameEngine.Drawing;         // Tile, ImageFilterQuality, SvgResource
-    using CodeBrix.Platform.GameEngine.Drawing.Sprites; // Sprite, CompositeSprite, SpriteManager
-    using CodeBrix.Platform.GameEngine.Drawing.Direct;  // DirectImage, TextBlock, particles,
+                                                        //   IStreamingMusicProvider,
+                                                        //   SoundStage, PlacedSound
+    using CodeBrix.GameEngine.Configuration;   // EngineConfiguration[File]
+    using CodeBrix.GameEngine.Drawing;         // Tile, ImageFilterQuality, SvgResource
+    using CodeBrix.GameEngine.Drawing.Sprites; // Sprite, CompositeSprite, SpriteManager
+    using CodeBrix.GameEngine.Drawing.Direct;  // DirectImage, TextBlock, particles,
                                                         //   lighting, SplashOverlay, HealthBar
-    using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists; // DrawList, DrawListDrawing,
+    using CodeBrix.GameEngine.Drawing.Direct.DrawLists; // DrawList, DrawListDrawing,
                                                         //   DrawCommand, DrawImageLibrary
-    using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;     // Tilesheet, TilesheetRegistry
-    using CodeBrix.Platform.GameEngine.Drawing.Tilesheets.GTS; // TilesheetDefinition (.gts)
-    using CodeBrix.Platform.GameEngine.Drawing.Animation;      // Cycle, FrameSequence, Animator
-    using CodeBrix.Platform.GameEngine.Drawing.Collisions;     // TileCollider
-    using CodeBrix.Platform.GameEngine.Rendering;       // render-surface hosts, backbuffers,
+    using CodeBrix.GameEngine.Drawing.Tilesheets;     // Tilesheet, TilesheetRegistry
+    using CodeBrix.GameEngine.Drawing.Tilesheets.GTS; // TilesheetDefinition (.gts)
+    using CodeBrix.GameEngine.Drawing.Animation;      // Cycle, FrameSequence, Animator
+    using CodeBrix.GameEngine.Drawing.Collisions;     // TileCollider
+    using CodeBrix.GameEngine.Rendering;       // render-surface hosts, backbuffers,
                                                         //   PixelFramePresenter
-    using CodeBrix.Platform.GameEngine.Rendering.Views; // ViewManager, View, Camera, Viewport
-    using CodeBrix.Platform.GameEngine.Rendering.Text;  // FontManager
-    using CodeBrix.Platform.GameEngine.Scenes;          // Scene, SceneLayer, SceneLayerTile
-    using CodeBrix.Platform.GameEngine.Physics.Movement;       // MovementController, easing
-    using CodeBrix.Platform.GameEngine.Physics.Movement.Easing; // EasingFunctions, EasingKind
-    using CodeBrix.Platform.GameEngine.Navigation;      // NavigationGrid, NavigationSettings,
+    using CodeBrix.GameEngine.Rendering.Views; // ViewManager, View, Camera, Viewport
+    using CodeBrix.GameEngine.Rendering.Text;  // FontManager
+    using CodeBrix.GameEngine.Scenes;          // Scene, SceneLayer, SceneLayerTile
+    using CodeBrix.GameEngine.Physics.Movement;       // MovementController, easing
+    using CodeBrix.GameEngine.Physics.Movement.Easing; // EasingFunctions, EasingKind
+    using CodeBrix.GameEngine.Navigation;      // NavigationGrid, NavigationSettings,
                                                         //   NavigationProfile, DistanceField
-    using CodeBrix.Platform.GameEngine.Physics.Collisions;     // ICollider, Aabb, registries,
+    using CodeBrix.GameEngine.Physics.Collisions;     // ICollider, Aabb, registries,
                                                         //   CollisionAdjust, TileCollisionType,
                                                         //   CollisionProfile[Names|Registry]
-    using CodeBrix.Platform.GameEngine.Effects;         // EffectsManager, DisplayEffect, fades,
+    using CodeBrix.GameEngine.Effects;         // EffectsManager, DisplayEffect, fades,
                                                         //   wipes, slides, zooms, earthquake
-    using CodeBrix.Platform.GameEngine.Input;           // InputPump, InputEventConfigurationBase
-    using CodeBrix.Platform.GameEngine.Input.Keyboard;  // KeyboardEventPoller, KeyAction
-    using CodeBrix.Platform.GameEngine.Input.Mouse;     // MouseEventPoller, MouseButton
-    using CodeBrix.Platform.GameEngine.Input.Touch;     // TouchEventPoller, TouchPoint
-    using CodeBrix.Platform.GameEngine.Input.Touch.Gestures;   // Tap/Swipe/Pinch recognizers
-    using CodeBrix.Platform.GameEngine.Input.Gamepad;   // IGamepadAdapter, GamepadStickState
-    using CodeBrix.Platform.GameEngine.Host.Input.Gamepad; // InitializeSdlGamepadManager,
+    using CodeBrix.GameEngine.Files;           // GameFiles, GameStorage
+    using CodeBrix.GameEngine.Screens;         // GameScreens, GameScreen
+    using CodeBrix.GameEngine.Host.Screens;    // GameScreenView
+    using CodeBrix.GameEngine.Graphics3D;      // GameScene3D, SceneObject, Character3D,
+                                                        //   FollowCamera, GroundWorld
+    using CodeBrix.GameEngine.Graphics3D.Effects; // FireEffect, SmokeEffect, LightMood, ...
+    using CodeBrix.GameEngine.Host.Graphics3D; // Game3DView
+    using CodeBrix.GameEngine.Input;           // InputPump, InputEventConfigurationBase
+    using CodeBrix.GameEngine.Input.Keyboard;  // KeyboardEventPoller, KeyAction
+    using CodeBrix.GameEngine.Input.Mouse;     // MouseEventPoller, MouseButton
+    using CodeBrix.GameEngine.Input.Touch;     // TouchEventPoller, TouchPoint,
+                                                        //   VirtualControls
+    using CodeBrix.GameEngine.Input.Touch.Gestures;   // Tap/Swipe/Pinch recognizers
+    using CodeBrix.GameEngine.Input.Gamepad;   // IGamepadAdapter, GamepadStickState,
+                                                        //   GamepadButtons, GamepadLabels
+    using CodeBrix.GameEngine.Host.Input.Gamepad; // InitializeSdlGamepadManager,
                                                         //   SdlGamepadManager, SdlGamepadButtons
-    using CodeBrix.Platform.GameEngine.Input.Actions;   // InputActionMap, InputBindingProfile,
-                                                        //   InputBinding, InputRepeat
-    using CodeBrix.Platform.GameEngine.Timers;          // Timer, HighResTimer, FixedRateGameLoop
-    using CodeBrix.Platform.GameEngine.Extensibility;   // IEnginePlugin, EnginePluginRegistry
-    using CodeBrix.Platform.GameEngine.Logging;         // EngineLogger, EngineLoggingMode
-    using CodeBrix.Platform.GameEngine.Serialization;   // EngineSaveContractResolver
-    using CodeBrix.Platform.GameEngine.Host;            // EngineExtensions (adapter wiring)
-    using CodeBrix.Platform.GameEngine.Host.Hosting;    // CodeBrixGameHost,
+    using CodeBrix.GameEngine.Input.Actions;   // InputActionMap, InputBindingProfile,
+                                                        //   InputBinding, InputRepeat,
+                                                        //   StandardActions
+    using CodeBrix.GameEngine.Timers;          // Timer, HighResTimer, FixedRateGameLoop
+    using CodeBrix.GameEngine.Extensibility;   // IEnginePlugin, EnginePluginRegistry
+    using CodeBrix.GameEngine.Logging;         // EngineLogger, EngineLoggingMode
+    using CodeBrix.GameEngine.Serialization;   // EngineSaveContractResolver
+    using CodeBrix.GameEngine.Host;            // EngineExtensions (adapter wiring)
+    using CodeBrix.GameEngine.Host.Hosting;    // CodeBrixGameHost,
                                                         //   SoftwareRenderedGameHostBase
-    using CodeBrix.Platform.GameEngine.Host.Rendering;  // GameSurfaceCanvas
-    using CodeBrix.Platform.GameEngine.Host.Input.Keyboard; // CodeBrixKeyboardAdapter
-    using CodeBrix.Platform.GameEngine.Host.Input.Mouse;    // CodeBrixMouseAdapter,
+    using CodeBrix.GameEngine.Host.Rendering;  // GameSurfaceCanvas
+    using CodeBrix.GameEngine.Host.Input.Keyboard; // CodeBrixKeyboardAdapter
+    using CodeBrix.GameEngine.Host.Input.Mouse;    // CodeBrixMouseAdapter,
                                                             //   RelativeMouseSession
-    using CodeBrix.Platform.GameEngine.Host.Input.Touch;    // CodeBrixTouchInputAdapter
-    using CodeBrix.Platform.GameEngine.Host.Threading;      // CodeBrixPlatformUiDispatcher
+    using CodeBrix.GameEngine.Host.Input.Touch;    // CodeBrixTouchInputAdapter
+    using CodeBrix.GameEngine.Host.Threading;      // CodeBrixPlatformUiDispatcher
 
 CORE API REFERENCE
 ==================
@@ -566,7 +591,7 @@ The one control games render into is GameSurfaceCanvas (in the Host assembly; it
 draws straight on the window, a GfxCanvasElement subclass), placed in a XAML
 page:
 
-    xmlns:game="using:CodeBrix.Platform.GameEngine.Host.Rendering"
+    xmlns:game="using:CodeBrix.GameEngine.Host.Rendering"
     <game:GameSurfaceCanvas x:Name="GameCanvas" />
 
 Key members:
@@ -986,7 +1011,7 @@ PixelFramePresenter details:
 
 TIMERS AND THE PER-CYCLE EVENTS (Mode A)
 --------------------------------------------------------------------------------
-Timers (CodeBrix.Platform.GameEngine.Timers.Timer) fire on the engine thread
+Timers (CodeBrix.GameEngine.Timers.Timer) fire on the engine thread
 inside the cycle:
 
     var t = Timer.Add("spawner", TimerType.PreCycle, TimerCycles.Repeating, 2.5);
@@ -1140,7 +1165,7 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   support and everything specific to it: GAMEPADS below.
 
   INPUT ACTIONS (the layer most games want over the raw paths above):
-  InputActionMap in CodeBrix.Platform.GameEngine.Input.Actions turns keys,
+  InputActionMap in CodeBrix.GameEngine.Input.Actions turns keys,
   gamepad buttons, D-pad and stick directions into NAMED ACTIONS, for menu
   games and action games alike. It reads any IGamepadAdapter and leaves the raw
   pollers untouched.
@@ -1303,7 +1328,7 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   KeyboardEventPoller.AllKeyConfigs, MouseEventPoller.Configuration,
   TouchEventPoller.Configuration, GamepadEventPoller.AllButtonConfigsByGamepadId.
 
-  Wiring adapters (Host extension methods in CodeBrix.Platform.GameEngine.Host.
+  Wiring adapters (Host extension methods in CodeBrix.GameEngine.Host.
   EngineExtensions, canvas-based):
       Engine.Instance.InitializeCodeBrixKeyboardAdapter(UIElement element);
       Engine.Instance.InitializeCodeBrixMouseAdapter(UIElement element,
@@ -1383,7 +1408,7 @@ heads have their windows from, so there is nothing to install on any platform.
 One call starts it; from then on the engine refreshes the state every cycle
 (Mode A) or every tic (Mode B) and raises its gamepad events:
 
-    using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+    using CodeBrix.GameEngine.Host.Input.Gamepad;
 
     // Mode A (CodeBrixGameHost)
     protected override void OnConfigureGamepads()
@@ -1430,7 +1455,8 @@ SdlGamepadAdapter : IGamepadAdapter (made and owned by the manager)
     GamepadStickState? LeftStick / RightStick, float LeftTrigger / RightTrigger
     (0 to 1). All of it is a snapshot of the last refresh, so reading it is free.
 
-SdlGamepadButtons holds the button names: A (bottom), B (right), X (left), Y
+SdlGamepadButtons (and GamepadButtons in the core, with the same strings) holds
+the button names: A (bottom), B (right), X (left), Y
 (top), Back, Guide, Start, LeftStick, RightStick, LeftShoulder, RightShoulder,
 DPadUp, DPadDown, DPadLeft, DPadRight, and All. They mean POSITIONS in the Xbox
 layout, whatever is printed on the pad. Use the constants: a misspelled name
@@ -1500,13 +1526,96 @@ connected pad.
 
 MOVING FROM CodeBrix.Platform.GameEngine.Sdl2: remove that package, replace
 "using CodeBrix.Platform.GameEngine.Sdl2" and "...Sdl2.Gamepad" by "using
-CodeBrix.Platform.GameEngine.Host.Input.Gamepad", and drop the SDL2 installation
+CodeBrix.GameEngine.Host.Input.Gamepad", and drop the SDL2 installation
 from your Linux instructions. The type and member names are the same. The raw
 SDL2 functions of its Native namespace have no counterpart here.
 
+GAMEPADS: NAMES, LABELS, RUMBLE
+--------------------------------------------------------------------------------
+GamepadButtons (CodeBrix.GameEngine.Input.Gamepad) holds the button names for
+every system. SdlGamepadButtons has the same strings. They mean POSITIONS; what
+the player reads on the pad is a label:
+
+    GamepadLabels.GetLabel(pad, GamepadButtons.A)
+                              -- "A", "Cross" or, on a Nintendo pad, "B"
+    KeyNames.GetName(0x20)    -- "Space bar"
+    input.GetActionLabel("Jump")
+                              -- for the device used last: key, pad or screen
+
+    hint.Text = $"{input.GetActionLabel("Jump")}: jump";
+
+Set input.CountStickAsUse = true when sticks are read with GetAxis, GetStick or
+GetMove and the hints should change as soon as the player walks with the pad.
+
+The usual controls are ready to use, and a game changes what it wants:
+
+    var input = new InputActionMap(StandardActions.CreateProfile()
+        .Bind("Run", InputBinding.Key(0x10),
+              InputBinding.GamepadButton(GamepadButtons.RightShoulder)));
+    Vector2 walk = input.GetMove();   // WASD, D-pad, left stick; Y is ahead
+    Vector2 look = input.GetLook();   // arrows, right stick
+    if (input.WasPressed(StandardActions.Confirm)) ...
+
+Rumble, on the pad used last or on one by its id:
+
+    if (options.Rumble && input.LastDevice == InputDeviceKind.Gamepad)
+        Engine.Instance.Input.Rumble(low: 0.6f, high: 0.2f, seconds: 0.3);
+
+The strengths are 0 to 1 (low = the heavy motor, high = the light one) and the
+time is at most RumbleEffect.MaximumSeconds; values out of range are brought
+into it. No time, or both strengths 0, stops it. The result is Accepted,
+NotSupported, NoSuchPad or NotStarted, and a game can ignore it. A rumble stops
+when the engine pauses or ends and when the game loses the keyboard focus
+(unless AllowGamepadInputWithoutFocus is set); none starts while the engine is
+paused. Offer the player an option to switch it off: that is the game's part.
+
+An IGamepadAdapter of your own compiles without these members. Implement Style,
+GetButtonLabel, HasRumble and Rumble when the device has them.
+
+STICKS AND BUTTONS ON THE SCREEN
+--------------------------------------------------------------------------------
+VirtualControls (CodeBrix.GameEngine.Input.Touch) act like a gamepad for the
+same InputActionMap. The game reads its actions as before.
+
+    _controls = VirtualControls.CreateStandard();  // stick, A B X Y, Start
+    _controls.Look = _controls.Look with { FontKey = "menu" };
+    input.VirtualControls = _controls;
+
+    // one of your own, for an action bound to GamepadButtons.RightShoulder
+    _controls.Add(new VirtualButton(GamepadButtons.RightShoulder, "Run",
+        ScreenCorner.BottomRight, new Vector2(0.45f, 0.1f)));
+
+Offsets and radii are shares of the shorter side of the screen, measured from
+the corner. SmallestSide and LargestSide limit the sizes, Margin keeps the
+edges free.
+
+Showing them: over a 3D view they are an ISceneOverlay. Over the 2D surface:
+
+    new VirtualControlsDrawing(renderSurfaceHost, view, _controls)
+        { ZOrder = 1000 };
+
+  LABELS NEED A FONT. Load one into FontManager and give its key as FontKey.
+  Without it the buttons are drawn without text; system fonts are never used.
+
+Visibility is Auto (shown while the player used the screen last), Always or
+Never. In Auto the first touch only shows them. A game for phones sets
+input.LastDevice = InputDeviceKind.Touch at its start, so that they are there
+from the beginning. They do not react before they were drawn once or SetSize was
+called.
+
+Every finger has its own control, so stick and buttons work together. A button
+stays pressed when the finger slides off it, unless ReleasesWhenLeft is set. All
+of them are let go when the map is attached to the engine and the engine pauses,
+or when the window loses the focus (GameWindowLifecycle.Attach).
+
+The fingers come from the engine's touch adapter. It can listen to any element,
+a 3D view too. To try the controls with a mouse:
+
+    Engine.Instance.InitializeCodeBrixTouchAdapter(element, emulateMouse: true);
+
 AUDIO
 --------------------------------------------------------------------------------
-Two paths, matching the two modes (both from CodeBrix.Platform.GameEngine.Audio,
+Two paths, matching the two modes (both from CodeBrix.GameEngine.Audio,
 device I/O via CodeBrix.Audio; every voice mixes into ONE shared native output
 device, so overlapping sounds are cheap):
 
@@ -1625,6 +1734,123 @@ device, so overlapping sounds are cheap):
   override. MusicDuckMultiplier is read-only here and owned by MusicManager's
   ducking — duck through that, never by writing MusicVolume, so the player's
   own setting survives and can be restored.
+
+A COMPUTER WITHOUT A SOUND DEVICE needs no code in the game. The engine writes
+one line to the log and goes on in silence: loading and playing never throw for
+this reason, IsPlaying is true while a sound would be heard, music keeps its
+Position, and sounds come to their end as usual. So a game may wait for the end
+of a sound. A device that is connected later is used when the game is started
+again, or after AudioSystem.Shutdown().
+
+
+SOUND WITH A PLACE (both modes)
+--------------------------------------------------------------------------------
+SoundStage (CodeBrix.GameEngine.Audio) plays sounds at a place in the world.
+They become quieter with the distance from the listener and are heard from the
+side they are on. The units are those of the game.
+
+    _stage = new SoundStage { Falloff = SoundFalloff.Linear(near: 2, far: 40) };
+    _stage.Attach(Engine.Instance);      // or call _stage.Update() every step
+
+    AudioResourceManager.Instance.LoadFromGameFile("fire", "sounds/fire.ogg");
+    PlacedSound fire = _stage.Start("fire", new Vector3(0, 0, -5), 0.8f);
+
+    // every step
+    _stage.Listener.Position = player.Position;
+    _stage.Listener.Forward = camera.Forward;
+    fire.Place = torch.Position;         // follows smoothly, without clicks
+
+    _stage.TryPlay("step", friend.Position, 0.6f);   // short, stays in place
+
+A flat game passes Vector2: X is to the right and Y down the screen. The
+listener faces up the screen until Listener.Face is called.
+
+    SoundFalloff.Linear(near, far, rolloff, smallestVolume)
+                              -- full up to near, smallestVolume from far on
+    SoundFalloff.Inverse(rolloff, near, far, smallestVolume)
+                              -- as in nature: 1 / (1 + rolloff * distance)
+    SoundFalloff.Everywhere   -- the distance does not matter
+    smallestVolume keeps a voice audible that the player has to find.
+
+TryPlay uses the voices of SfxVoicePool and returns false when the sound is too
+far away to be heard. Start returns a PlacedSound that loops until Stop().
+MaximumVoices limits how many of them are heard at once: first by Priority, then
+by loudness. The others wait and come back by themselves. A sound nearer than
+PanSoftDistance moves to the middle. The buses of AudioMixer and the pause of
+the engine work as for every other sound. Dispose the stage with the scene.
+A sound that cannot be played is written to the log and has IsPlaying false;
+Start and Update do not throw.
+
+3D SOUND (opt-in). With one switch the same stage plays its sounds as ears hear
+them: in front, behind and above too, and not only left and right.
+
+    _stage.Use3DSound = true;
+
+Nothing else changes: the same Start, TryPlay, Listener and Falloff, the same
+volumes, limits, sliders and pause. It is off at first.
+
+OFFER IT TO THE PLAYER. 3D sound is meant for HEADPHONES; on loudspeakers the
+simple way is usually better. So give the player a choice, as for "Rumble", and
+keep it with the other settings of the game. The switch can be used at any time,
+also while sounds play and in the pause of the engine:
+
+    // in the settings or on the pause screen: "Use 3D sound: on / off"
+    _settings.Use3DSound = !_settings.Use3DSound;
+    _stage.Use3DSound = _settings.Use3DSound;    // heard at once, without a click
+    SaveSettings();                              // the game's own, with GameStorage
+
+Started sounds go over from the same point. Short sounds that play already end as
+they began.
+
+WHAT IS DIFFERENT WITH IT ON
+  - Set Listener.Forward (and Up, if the head tilts) as well as Position: front
+    and back are heard now. In a flat game up on the screen is ahead, until
+    Listener.Face is called.
+  - A short sound keeps its loudness, but also its place when the listener turns
+    (if the stage is updated or attached).
+  - Every sound is one point. A sound with two sides loses its width, so keep
+    music and wide background sounds out of it.
+  - PanSoftDistance is not used: a sound nearer than a metre moves to the front.
+  - PanWidth counts only when it is 0: such a stage plays in the middle, with both
+    sides of its sounds and without 3D and echo. Use one for the sounds that
+    belong to no place.
+  - The loudness comes from Falloff as before. A sound straight behind is a little
+    quieter and one at the side a little louder, as for real ears.
+
+THE SETTINGS, SoundStage.Spatial. None of them is needed, and all can be changed
+while sounds play:
+
+    Location             -- the place around the listener, for its echo, such as
+                            AcousticLocations.Forest or Cathedral; null is none.
+                            Set it while a level loads: it is built at once.
+    Echo                 -- how strong that echo is: 1 as the place has it
+    Output               -- Headphones; Speakers for two loudspeakers;
+                            AmbisonicHeadphones for a great many sounds at once
+    MaximumShortSounds   -- of TryPlay; further ones play the simple way
+    MetresPerUnit        -- for Doppler, Air and very near sounds: a flat game
+                            that measures in pixels sets it, for example 0.03
+    Air, Perspective, HeadModel
+                         -- objects of CodeBrix.Audio, see its guide
+
+    using CodeBrix.Audio.Engine.Acoustics;       // AcousticLocations
+    _stage.Spatial.Location = AcousticLocations.Forest;
+    _stage.Spatial.Echo = 0.6f;
+
+ON A PlacedSound:
+
+    sound.Occlusion = wallBetween ? 1f : 0f;     // the game finds it out
+    sound.Transmission = new ThreeBandGains(0.3f, 0.08f, 0.02f);   // low, mid, high
+    car.Doppler = true;                          // higher when it comes nearer
+
+Occlusion works without 3D too, but then only makes the sound quieter. Doppler
+works only in 3D. Do not use it for something that jumps from place to place.
+
+COST. The echo of a Location costs the most, and it costs for each sound. Without
+one, 3D is cheap. AmbisonicHeadphones has a high price for the first sound and a
+low one for each further sound, so it pays only with very many.
+
+The pause of the engine stops the echo too, as soon as the short sounds that ring
+out are over. Without the pause an echo rings out after its sound has ended.
 
 MUSIC (MusicManager)
 --------------------------------------------------------------------------------
@@ -3021,7 +3247,7 @@ DRAW LISTS (Mode A, immediate-mode)
 For games that draw many short-lived things (shots, HUD text, menus, a whole
 screen from game state) without creating a retained object for each: build a
 list of draw commands every frame, publish it, and let one drawing paint the
-last published copy. Namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists.
+last published copy. Namespace CodeBrix.GameEngine.Drawing.Direct.DrawLists.
 
     var images = new DrawImageLibrary();            // shared by several lists
     var world = new DrawList(images);               // one list per drawing
@@ -3103,7 +3329,7 @@ last published copy. Namespace CodeBrix.Platform.GameEngine.Drawing.Direct.DrawL
   * Unit tests that build draw lists (a game's painter tests) need the native
     Skia library, because image and text commands carry real GfxImage and
     GfxTypeface objects: a test project references the
-    CodeBrix.GraphicsCore.Native.<platform> package of its machine, since only an
+    CodeBrix.GraphicsCore.<platform> package of its machine, since only an
     application head brings the native library with it.
 
 LIGHTING (Mode A)
@@ -3263,7 +3489,7 @@ world objects, alter collision geometry, or change a layer's origin.
     host.Effects.Run(hudView, new FadeInEffect(0.4f));
     host.Effects.Run(mapLayer, new EraseEffect(EffectDirection.FromLeftToRight, 0.8f));
 
-The effect types (namespace CodeBrix.Platform.GameEngine.Effects):
+The effect types (namespace CodeBrix.GameEngine.Effects):
     FadeInEffect(float durationSeconds, EasingKind easing = Linear)      view or layer
     FadeOutEffect(float durationSeconds, EasingKind easing = Linear)     view or layer
     SlideInEffect(EffectDirection, float durationSeconds,
@@ -3322,6 +3548,83 @@ RULES WORTH KNOWING:
   * ZoomInEffect / ZoomOutEffect delegate the animation to
     Viewport.ZoomToOverDuration; the effect owns lifecycle only, and View.Update
     still drives the zoom.
+
+INTRODUCTION, PAUSE AND END SCREENS (both modes)
+--------------------------------------------------------------------------------
+    using CodeBrix.GameEngine.Screens;         // the screens, in the core
+    using CodeBrix.GameEngine.Host.Screens;    // GameScreenView, the control
+
+Three kinds of screens every game needs, ready to use with the controller, the
+keyboard, the mouse and touch. They are opt-in. Put the view over the picture
+of the game, in the same cell of the page:
+
+    xmlns:screens="using:CodeBrix.GameEngine.Host.Screens"
+    <Grid>
+        <rendering:GameSurfaceCanvas x:Name="Surface" />
+        <screens:GameScreenView x:Name="ScreenView" />
+    </Grid>
+
+    var screens = new GameScreens(Engine.Instance);
+    ScreenView.Screens = screens;
+
+    var controls = new GameControlsTable()
+        .AddActions("Walk", map.Profile, "Left", "Right", "Ahead", "Back")
+        .AddActions("Call your friends", map.Profile, "Call")
+        .Add("Look around", "Right stick", "Arrow keys");
+
+    var introduction = new GameScreen("My Game")
+        {
+            Subtitle = "A walk in the forest",
+            ButtonsHint = "Click the button, press A, or press Enter.",
+        }
+        .AddText("It is night, and your friends are lost.")
+        .AddSection("How to play", "Find them.", "Keep the fire alive.")
+        .AddControls(controls)
+        .AddButton("Start the game", game.Begin);
+    screens.Open(introduction);
+
+    GameScreen pause = GameScreen.CreatePause("My Game", game.Begin);
+    GameScreen end = GameScreen.CreateEnd("Everyone is home!",
+        "You needed four minutes.", game.Begin);
+
+  * Open and Close can be called on any thread, so a fixed step may open the
+    pause screen when the player presses Menu. Changed comes on the thread that
+    made the change; the action of a button runs on the thread of the page.
+  * While a screen is open the engine is paused (PausesEngine). It goes on
+    when the last screen closes, but only if the pause came from the screens:
+    a game that was paused before stays paused. A window that is minimized and
+    restored behind an open screen does not let the game go on.
+  * Controller: left and right select, A presses, B goes back, Menu goes back
+    or presses the first button, the right stick and up and down scroll.
+    Keyboard: arrow keys, Enter or the space bar, Escape, page up and down.
+    With ButtonsInColumn up and down select.
+  * B and Escape do something only when the screen has a BackButton;
+    CreatePause sets it to "Go on".
+  * A press acts when it ends and only once. The press that opens a screen does
+    nothing in it, and the one that closes it does not reach the game. If the
+    game reads its InputActionMap while a screen is open (PausesEngine off),
+    put the map into GameScreens.GameControls.
+  * The action of a button runs before the screen closes, while the engine is
+    paused. Do not wait for the engine thread in it.
+  * A screen opened over another one (KeepsScreenOpen on the button) gives the
+    other one back when it closes.
+  * Long texts scroll, the buttons stay in view, and a row of buttons becomes a
+    column in a narrow window. The buttons never take the keyboard focus.
+  * GameScreens.Style (or GameScreen.Style) has the font, colours, sizes and
+    corners; GameScreen.MaxWidth the width.
+  * The table names the buttons of an Xbox controller. For the connected one set
+    Names = binding => GameControlsTable.NameOf(binding, pad.Style) before the
+    lines are added; Names can also give them in another language.
+  * After a change of an open screen call GameScreens.Refresh.
+  * The title and the line under it stand on the left. GameScreenStyle
+    .CentersTitle puts them in the middle; at the bottom of the page the title
+    is always in the middle.
+  * GameScreenView.Screens can be bound: Screens="{Binding Screens}".
+  * To change the texts of an open screen, for example when another controller
+    is used, change its Parts on the thread of the page and call Refresh. Do not
+    open a new screen for it: a button held down at that moment would not count.
+
+There are no screens for settings, saves or high scores.
 
 SPLASH AND HUD COMPONENTS (Mode A)
 --------------------------------------------------------------------------------
@@ -3394,6 +3697,272 @@ HEALTHBAR — a world-space bar that tracks a sprite:
     or pass a Func<PointF> provider: the bar reads it once at construction and
     then once per RENDERED frame on the engine thread (keep it cheap), and
     repositions only when the point moved. SetAnchor drops a provider.
+
+3D SCENES (both packages; needs neither mode A nor mode B)
+--------------------------------------------------------------------------------
+A game can show a real 3D world with lights, shadows, animated characters and
+a sky. The parts are in two namespaces:
+
+    using CodeBrix.GameEngine.Graphics3D;       // scene, models, camera, ground
+    using CodeBrix.GameEngine.Host.Graphics3D;  // Game3DView, the XAML control
+
+Everything but the control is in the engine core, without a UI type: write the
+scene there, in the library of the game, and only the page belongs to the
+platform. A 3D scene needs no render surface and no 2D Scene; the engine runs
+with Engine.Start() and gives the fixed steps, input, sound and saves.
+
+THE PAGE
+    xmlns:game3d="using:CodeBrix.GameEngine.Host.Graphics3D"
+    <game3d:Game3DView Scene="{Binding Scene}" />
+
+Game3DView draws one picture with each frame of the page, so movement is even.
+Elements inside it are shown over the picture. IsPaused stops drawing and keeps
+the last picture; TargetFrameRate limits the rate (0 = every frame of the page).
+
+THE SCENE
+Derive from GameScene3D. Put things into Objects once and move them in OnUpdate:
+
+    public sealed class RaceScene : GameScene3D
+    {
+        private readonly StepFeed<RaceState> _feed;
+        private readonly Character3D _hero =
+            new("Models/hero.glb") { Height = 1.2f };
+
+        public RaceScene(StepFeed<RaceState> feed)
+        {
+            _feed = feed;
+            Sky = new ProceduralSkyOptions();
+            FollowCamera = new FollowCamera { Distance = 7f };
+            Objects.Add(_hero);
+            Objects.Add(new SceneObject("Models/tree.glb")
+            {
+                Place = new Vector2(3f, 8f), Height = 5f,
+                Clearance = CameraClearance.Fade,
+            });
+        }
+
+        protected override void OnUpdate(float seconds)
+        {
+            if (_feed.Newest is not { } steps)
+                return;
+            float amount = steps.AmountNow();
+            _hero.MoveBetween(
+                steps.Previous.Hero, steps.Current.Hero, amount);
+            FollowCamera!.Target = _hero.Position;
+        }
+    }
+
+  * The order of one picture: OnUpdate, the camera and what it fades,
+    OnPrepare, SceneEffect.Update, then the pass: OnDrawFirst, OnDrawModels and
+    the Objects, the sky, OnDrawBlended, SceneEffect.Draw. Bloom and tone
+    mapping follow. ISceneOverlay draws last, in 2D, in the full size of the
+    window.
+  * OnPrepare knows the camera: move a light that goes with the camera there.
+  * Settings: Lighting, Sky, ShowsSky, BackColor, Bloom (null = off), Exposure,
+    ToneMapping, Samples (4 or 1), SunShadows, PictureScale.
+  * Mood = a LightMood (see READY-MADE 3D EFFECTS) sets the sky, the main light,
+    Exposure and the bloom for each picture, and a SkyLightsEffect of the scene
+    follows it. Blend two moods with SetBetween in OnUpdate for an evening.
+  * PictureScale draws fewer pixels on a slow machine and more on a fast one.
+    Lowest and Highest limit it; IsAdaptive = false gives always Highest.
+  * SunShadows moves the shadowed box with Camera.Target. Make Reach as small as
+    the game allows: a smaller box has sharper shadows.
+  * IsPaused = true stands the 3D world still (characters, effects, camera) and
+    goes on drawing it. OnUpdate is still called, with 0 seconds.
+
+COORDINATES. Y is up and the ground is X/Z; the unit is the metre. A place on
+the ground is a Vector2 (X, Z). Heading 0 looks along +Z and heading pi/2 along
++X; Headings converts (Direction, Right, Of, Turn, Between, At, Under). A model
+is expected to look along +Z.
+
+THE DEVICE CAN GO AT ANY TIME
+A driver restart, and also a page that leaves the window, takes the graphics
+device away. When there is a device again, these come back BY THEMSELVES: every
+SceneObject and Character3D in Objects, their models from a file, a stream or
+ModelSource.Create, Sky, the effects, and every setting of the scene. These do
+NOT: what the game made itself in OnLoad (OnLoad is called again, make it
+there), and a model given with ModelSource.FromModel, which belongs to the game.
+Never keep a Model or ModelInstance in a field over a loss; ask Models.Get.
+
+MOVEMENT BETWEEN THE FIXED STEPS
+Rules run in Engine.FixedUpdate, pictures are drawn in between. StepFeed<T>
+hands the last two states over, also from one thread to another:
+
+    private void OnFixedUpdate(FixedUpdateStep step)
+    {
+        _state = _rules.Step(_state, step.DeltaSeconds);
+        _feed.Publish(_state, step);
+    }
+
+  * T must be a class that does not change any more (a record). Publish a new
+    one for each step.
+  * After a teleport, a respawn or a new level: Publish(state, step,
+    isJump: true). Nothing is drawn between the old place and the new one.
+  * A state outside the steps (in a menu or a pause): Show(state).
+  * GroundPose is a position with heading, speed and height. GroundPose.Between
+    takes the shorter way round, and can refuse to go over a large distance.
+
+MODELS
+A SceneObject takes the name of a game file (see GameFiles), a stream, code or a
+Model. Each file is loaded once, however many things show it.
+
+    new SceneObject("Models/rock.glb") { Height = 1.5f }
+    new SceneObject(ModelSource.FromStream("rock", OpenRock)) { Size = 2f }
+
+  * .glb and .gltf. Pictures and buffers in files of their own are read through
+    GameFiles too, from beside the model, and models of a kit share them.
+  * Height is the wanted height in metres, Size the wanted largest side; the
+    foot of the model stands at Position. Transform replaces all of that.
+  * The first use loads the model, which takes a moment. Call
+    Models.Preload(...) in OnLoad for what appears during the game.
+  * A model that is missing throws FileNotFoundException with the missing name.
+  * IsBackground = true is for the ground: it is drawn last, where nothing else
+    is. NeverCull = true is for what is always in the picture.
+
+CHARACTERS
+Character3D plays the clips of its model by name and fades between them:
+
+    hero.Moves = new CharacterMoves("Idle", "Walking", "Running");
+    hero.Speed = 2.5f;                  // MoveTo and MoveBetween set it too
+    hero.PlayOnce("jump");              // then back to the moves
+    hero.Clip = "dance";                // until Clip = null
+    hero.Carry(lamp, new Vector3(0.4f, 0.5f, 0.7f));  // right, up, ahead
+
+  * Standing, walking and running follow from Speed, and the pace of the feet
+    too. Set the strides of CharacterMoves (metres in one second of the clip)
+    when the feet slide. IsRunning chooses between walking and running by hand.
+  * A clip the model does not have is no error: the character goes on with what
+    it has. Set Moves = null for a model without moves.
+  * A carried thing is drawn with its character; do not put it into Objects.
+
+THE FOLLOWING CAMERA
+FollowCamera stays behind Target. The game sets Target, Heading, Pitch and
+Distance; the limits are Lowest/HighestPitch and Nearest/FarthestDistance.
+
+  * SmoothSeconds makes it softer; call Jump() after a teleport. Leave it at 0
+    when Target is already drawn between two steps.
+  * IsOrbiting goes slowly round the target, for a title or an end screen.
+  * Things with Clearance = Fade become transparent where they hide the target
+    and disappear near the camera. HideWhenNear is for grass. Both are off by
+    default. NearClearance, HideWidth, FadeWidth and FadedAlpha adjust it.
+
+THE GROUND: WALLS, FREE PLACES AND WAYS
+GroundWorld needs no graphics device, and the same calls give the same results,
+so rules with it can be tested and repeated:
+
+    GroundWorld world = GroundWorld.Round(30f);      // or Rectangle(size)
+    world.Add(GroundObstacle.Circle(new Vector2(3f, 8f), 0.5f));
+    world.Add(GroundObstacle.Box(at, new Vector2(4f, 2f), heading));
+
+    position = world.Walk(position, way, radius: 0.35f);
+
+    var rules = new GroundPlaceRules
+    {
+        Radius = 0.6f, Nearest = 8f, Others = places, DistanceToOthers = 4f,
+    };
+    var random = new Random(7);
+    if (world.TryFindPlace(random, rules, out Vector2 place))
+        places.Add(place);
+
+    IReadOnlyList<Vector2> path = world.FindPath(position, goal, radius: 0.35f);
+
+  * Walk slides along what is in the way and never jumps over a thin wall.
+    PushOut brings somebody who stands in a thing to a free place.
+  * FindPath gives the corners of the way, from the start to the goal, or an
+    empty list. Each call is a search, and the first one after a change of the
+    obstacles takes longer: do not call it for everybody in each step.
+    PathCellSize must be smaller than the narrow ways of the world.
+  * IsWayFree answers whether something stands between two places.
+  * WalkedTrail lets followers walk where their leader walked: Add(position) in
+    each step, then Behind(leader, distance).
+  * GroundModel.Disc and GroundModel.Rectangle make the ground itself, with a
+    colour for each place; Noise and SmoothStep help with the colours.
+
+TESTING A SCENE WITHOUT A WINDOW
+GameScene3D has the entry points a view uses: Load(context), Render(frame,
+target, seconds), DrawOverlays(canvas, size) and Unload(context). With
+GraphicsContext.TryCreate, CreateHeadlessTarget and ReadRgba a test can draw a
+scene and look at its pixels. Unload(context) does nothing for a context the
+scene has already left.
+
+READY-MADE 3D EFFECTS (namespace CodeBrix.GameEngine.Graphics3D.Effects)
+--------------------------------------------------------------------------------
+Fire, smoke, bursts, explosions of sparks, fireflies, pillars of light, rain,
+snow, stars and the light of a time of day. Each effect is a SceneEffect: create it, add it to the
+3D scene, change its settings at any time. The scene calls Load, Update, Draw
+and Unload. Lengths are metres, colours are LINEAR (1 is white). Settings
+outlive the graphics device. While the game stands still nothing moves.
+
+    var fire = FireEffect.Campfire(new Vector3(0f, 0f, 0f));
+    var torches = FireEffect.Torches(leftFlame, rightFlame);
+    var smoke = SmokeEffect.Smoke(new Vector3(6f, 3f, 0f));   // a chimney
+    fire.Strength = 0.4f;      // 0 = out; follows softly
+    fire.ThrowSparks();        // wood was put on it
+
+ORDER: effects are drawn in the order they were added. Add the sky lights
+first, then smoke that belongs to no fire, then fires, then rain or snow.
+
+FireEffect       Flames, sparks, a glow and a flickering light. Burns at all its
+                 Places with one size and strength. WeakLook and FullLook hold
+                 every number for a fire nearly out and a full one. SetColor
+                 changes the whole fire (magic fire). Smoke gives it smoke of
+                 its own, which rises behind the flames and stays dark there:
+                 new FireEffect(place) { Smoke = new SmokeEffect(above) }.
+                 Do not add that smoke to the scene as well.
+SmokeEffect      Smoke(place) or Steam(place). Strength, Wind, Opacity. Lit by
+                 the sun or moon and SceneLighting.AmbientColor; not by lamps.
+BurstEffect      Add it once, call Burst(place) whenever something is found or
+                 hit. Up to 32 at once, each with a flash that lights the scene.
+SparkExplosionEffect
+                 A bang that harms nothing. Add it once, call Explode(place).
+                 A flash and a ball of fire, sparks that shoot out (Reach,
+                 Force), hang in the air (HangSeconds) and then float up in
+                 swirls (RiseSpeed, Swirl, Sway, Twinkle). FloatingPart = 0
+                 leaves only sparks that fall and go out; SetColor makes it
+                 magic. Set GroundHeight so that sparks bounce on flat ground.
+                 An explosion keeps the settings it began with. It moves no
+                 object and makes no sound: that is up to the game.
+DriftingLightsEffect
+                 Fireflies around its Places. They glow but light nothing.
+LightPillarEffect
+                 Shows the way from far away, also through trees. HiddenWithin
+                 and FullFrom hide it when the camera is near the place.
+RainEffect, SnowEffect
+                 Follow the camera. Strength 0..1, Wind, Count. Set
+                 GroundHeight for splashes of the rain on flat ground. It rains
+                 under roofs too: set Strength to 0 inside a house.
+SkyLightsEffect  Stars, and the sun or the moon. Use(mood) takes them from a
+                 LightMood.
+
+PLACES: Places (EffectPlaces) may change for each picture: Add, Set, Clear, or
+places[i] = newPlace. Lights and flames belong to the INDEX of a place. To take
+one out and leave the others as they are, set it to new Vector3(float.NaN).
+
+COST: flames are cheap, LIGHTS are not: every light makes the whole picture
+slower. FireEffect.MostLights limits them to the places nearest to the camera,
+and they come and go softly. Use ONE FireEffect with many places for torches,
+not one effect for each torch.
+
+LIGHT MOODS: LightMood.Day, Sunset, Night and Overcast each give a NEW mood whose
+values may all be changed. From one to another, for each picture:
+
+    Mood = _mood;                                // once, in the scene
+    _mood.SetBetween(_sunset, _night, amount);   // 0..1, allocates nothing
+
+Between sun and moon (IsMoon differs) the sun goes out before the moon comes up.
+
+GameScene3D.Mood does the rest. WITHOUT the scene class, drawing by hand: call
+Use(mood) of the sky lights, keep one MoodSky for each graphics
+device, call Update(mood, realSeconds) before the passes, then set
+lighting.Environment = sky.Environment and call mood.ApplyTo(lighting). Exposure,
+BloomThreshold and BloomIntensity are for the tone mapper and the bloom. Making a
+sky is slow, so MoodSky does it only when the mood has changed visibly and at
+most every SecondsBetweenBuilds.
+
+COMMON MISTAKES
+  * A new LightMood.Night for each picture: it allocates. Keep the mood.
+  * Overcast suits rain and snow; Day has a blue sky and a sun.
+  * Seed of fire, smoke and burst is read when the effect is loaded.
 
 SAVE / LOAD: EngineState (Mode A)
 --------------------------------------------------------------------------------
@@ -3469,7 +4038,7 @@ MECHANICS AND RULES:
     paused), never mid-cycle from another thread.
   * EngineState.SerializerOptions is the options template (public, settable).
     It carries the EngineSaveContractResolver (namespace
-    CodeBrix.Platform.GameEngine.Serialization) — the piece that makes the
+    CodeBrix.GameEngine.Serialization) — the piece that makes the
     engine's model types round-trip under System.Text.Json (object contracts
     for the referenceable types, non-public-member access, deserialization
     constructors) — plus leaf converters for Frame, FrameSequence, the
@@ -3491,6 +4060,87 @@ MECHANICS AND RULES:
     a subclass should keep its persistent data in engine-visible members and
     rebuild the subclass wiring itself after load (or serialize its own data
     alongside the engine save).
+
+FILES OF THE GAME AND FILES OF THE PLAYER (both modes)
+--------------------------------------------------------------------------------
+    using CodeBrix.GameEngine.Files;
+
+GameFiles opens what the game brings with it, GameStorage keeps what the game
+writes. The same code works on every system. Do not use
+AppContext.BaseDirectory or File.* for either: an application package has no
+folder for its files on every system.
+
+GAMEFILES
+    using var stream = GameFiles.OpenRead("Assets/sounds/step.ogg");
+    byte[] level = GameFiles.ReadAllBytes("Assets/levels/1.bin");
+    string text = GameFiles.ReadAllText("Assets/story.txt");
+    foreach (string name in GameFiles.ListFiles("Assets/levels")) { ... }
+
+  * A name starts at the folder of the application and has forward slashes.
+  * Upper and lower case count on EVERY system, so a wrong name fails on the
+    computer of the author and not first at the player. The error says when the
+    same name in another case is there.
+  * "..", a backslash, a drive, a name Windows reserves (CON, NUL ...) and a
+    part that ends with a dot or a space are refused (ArgumentException).
+  * ListFiles does not look into folders below. Its names can be opened.
+  * GameFiles.Source can be replaced, for tests or for files from elsewhere.
+
+GAMESTORAGE
+    GameStorage storage = GameStorage.Open("My Game");
+    storage.WriteJson("settings.json", settings);
+    if (!storage.TryReadJson("settings.json", out Settings? settings))
+        settings = new Settings();
+    storage.Write("saves/1.bin", stream => world.Save(stream));
+    foreach (string name in storage.ListFiles("saves")) { ... }
+
+  * Open uses the folder the system has for the data of applications.
+    OpenBesideApplication uses the folder of the program instead, as far as
+    the system has such a folder. Open("My Game", folder) is for tests.
+  * A write is complete or does not happen: the old file stays when writing
+    fails.
+  * TryReadText and TryReadJson give false for a missing AND for a damaged
+    file; a damaged one is also in the log. Start with defaults then.
+  * For trimmed applications use the overloads that take a JsonTypeInfo.
+  * Nothing is created before the first write.
+
+LOADING FROM STREAMS
+The loaders that take a path have one that takes a stream (the exceptions are at
+the end). The stream stays open and need not be able to seek:
+
+    AudioResourceManager.Instance.LoadFromStream("step", stream, ".ogg");
+    CachedSound.FromStream(stream, ".ogg");
+    MusicStemSet.FromGameFiles("battle", GameFiles.Source,
+        "Assets/drums.ogg", "Assets/bass.ogg");
+    MidiMusicTrack.FromMidiStream("theme", soundFont, stream);
+    MusicTimeline.FromMidiStream(stream);
+    TilesheetRegistry.Instance.LoadFromStream("tiles", imageStream);
+    TilesheetRegistry.Instance.LoadFromDefinitionFile(
+        GameFiles.Source, "Assets/tiles.gts");
+    SvgResource.Load(stream);
+    FontManager.Instance.LoadFromStream("title", stream);
+    AssetsFile.Load(stream);          AssetsFile.Validate(stream);
+    EngineConfigurationFile.Load(stream);
+
+A definition that names other files finds them from its own folder
+(LoadFromDefinitionFile), or through a function of the game:
+
+    TilesheetRegistry.Instance.LoadFromDefinitionStream(
+        gts, name => GameFiles.OpenRead("Assets/" + name));
+
+A saved state works in the same way:
+
+    storage.Write("save.json", file => new EngineState().SaveToStream(file));
+    using var saved = storage.OpenRead("save.json");
+    EngineState.LoadFromStream(saved, GameFiles.OpenRead);
+
+  * The function gets the path as it is written in the state. What it opened
+    is saved under the same name the next time.
+  * A tilesheet made from a bitmap or from an image stream has no name to load
+    it from, so such a state cannot be saved to a stream
+    (InvalidOperationException). Use a .gts definition.
+  * SFZ and DecentSampler instruments and stems downloads are folders or
+    archives that CodeBrix.Audio reads from the disk only. A SoundFont can
+    come from a stream that can seek.
 
 ASSETS: AssetsFile
 --------------------------------------------------------------------------------
@@ -3600,10 +4250,11 @@ in the engine.
     (degrees clockwise), Visible, Properties, and Tile — a TiledTileInfo naming
     the tile set, the global and local tile id, the tile and tile-set properties
     and the flip flags — for a TILE OBJECT, null for a shape, point or text one.
-  * 3D MODELS, TWO ROUTES. The engine draws no 3D, so a provider offers a model
-    either way, or both:
+  * 3D MODELS, TWO ROUTES for a model of a provider. (A 3D scene of the engine
+    does not need them: it loads .glb files itself, see 3D SCENES.) A provider
+    offers a model either way, or both:
       - MODEL DATA through IModelAssetSource / LoadModel: the format-neutral
-        GameModel family in CodeBrix.Platform.GameEngine.Assets.Models
+        GameModel family in CodeBrix.GameEngine.Assets.Models
         (GameModel, GameModelMesh, GameModelMaterial, GameModelAlphaMode,
         GameModelAnimationClip, GameModelAnimationFrame, GameModelFrameMesh),
         built on System.Numerics alone — flat float arrays, uint indices, texture
@@ -3751,7 +4402,8 @@ defaults. The shipped file looks like this:
     necessarily where the executable lives. Pass an absolute path for a
     predictable location:
 
-        var configPath = Path.Combine(AppContext.BaseDirectory, "gameengine.json");
+        var configPath = GameStorage.OpenBesideApplication("My Game")
+            .GetFullPath("gameengine.json");
         host.Initialize(configPath: configPath, autoSaveConfig: true);
 
   * THE FILE IS READ ONCE. Load materialises the settings and releases the
@@ -3878,15 +4530,15 @@ mouse click. Every call is a verified engine signature.
 
     using System.Drawing;
     using System.Numerics;
-    using CodeBrix.Platform.GameEngine;
-    using CodeBrix.Platform.GameEngine.Drawing;
-    using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-    using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-    using CodeBrix.Platform.GameEngine.Host.Hosting;
-    using CodeBrix.Platform.GameEngine.Host.Rendering;
-    using CodeBrix.Platform.GameEngine.Input.Keyboard;
-    using CodeBrix.Platform.GameEngine.Physics.Movement.Easing;
-    using CodeBrix.Platform.GameEngine.Scenes;
+    using CodeBrix.GameEngine;
+    using CodeBrix.GameEngine.Drawing;
+    using CodeBrix.GameEngine.Drawing.Sprites;
+    using CodeBrix.GameEngine.Drawing.Tilesheets;
+    using CodeBrix.GameEngine.Host.Hosting;
+    using CodeBrix.GameEngine.Host.Rendering;
+    using CodeBrix.GameEngine.Input.Keyboard;
+    using CodeBrix.GameEngine.Physics.Movement.Easing;
+    using CodeBrix.GameEngine.Scenes;
     using Microsoft.Extensions.Logging;
     using Windows.System;
 
@@ -4098,7 +4750,7 @@ MyGame.UI/Views/MainPage.xaml  (the canvas is the whole page)
         x:Class="MyGame.Views.MainPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:game="using:CodeBrix.Platform.GameEngine.Host.Rendering"
+        xmlns:game="using:CodeBrix.GameEngine.Host.Rendering"
         FontFamily="{StaticResource OpenSansFont}">
         <Grid Background="#FF222222">
             <game:GameSurfaceCanvas x:Name="GameCanvas" />
@@ -4317,8 +4969,8 @@ changes. Behaviour that is not listed is the same.
     CodeBrix.GraphicsCore.Skia: SKCanvas -> GfxCanvas, SKPaint -> GfxPaint,
     SKImage -> GfxImage, SKRect -> GfxRect, SKColor -> GfxColor, SKTypeface ->
     GfxTypeface. Replace "using SkiaSharp;" by "using CodeBrix.GraphicsCore.Skia;".
-  * EXTENSIONS: the namespace CodeBrix.Platform.GameEngine.SkiaSharp is now
-    CodeBrix.Platform.GameEngine.Skia; ToSKColor() is ToGfxColor(), ToSKRect() is
+  * EXTENSIONS: the namespace CodeBrix.GameEngine.SkiaSharp is now
+    CodeBrix.GameEngine.Skia; ToSKColor() is ToGfxColor(), ToSKRect() is
     ToGfxRect(), and so on.
   * PACKAGES: remove every SkiaSharp package and SkiaSharp.NativeAssets.* package,
     also from the test projects (see INSTALLATION for what a headless project
@@ -4345,18 +4997,14 @@ changes. Behaviour that is not listed is the same.
 
 WHAT THIS PACKAGE DOES NOT DO
 =============================
-  * No rumble, LEDs, gyro, touchpad or battery level of a gamepad, and no raw
+  * No LEDs, gyro, touchpad or battery level of a gamepad, and no raw
     joysticks: a device SDL does not know as a gamepad is not reported.
-  * No 3D rendering. GpuRendering rasterises the same 2D/2.5D scene on the
-    GPU; it is not a 3D pipeline.
-    A 3D MODEL ASSET STILL HAS TWO ROUTES, both through an asset provider
-    (see ASSET PROVIDERS): LoadModel / LoadModelAnimation hand the model to the
-    game as data for a renderer of its own, and LoadTilesheet with
-    TilesheetMaterializeOptions.ModelRender asks the provider to pre-render the
-    model into ordinary sprite frames the 2D engine draws.
-    A 3D PICTURE BESIDE THE ENGINE is possible without a render surface: the
-    engine runs clock, input, sound and pause, and another renderer draws. See
-    samples/Campfire.Brix in WORKING EXAMPLES.
+  * 2D and 3D are separate pictures. GpuRendering draws the 2D/2.5D scene on the
+    GPU; a 3D world is a GameScene3D in a Game3DView (see 3D SCENES). A 3D model
+    does not stand among the sprites of a 2D Scene: ask an asset provider to
+    pre-render it into sprite frames (see ASSET PROVIDERS).
+  * The 3D part has no physics engine and no networking; GroundWorld knows
+    obstacles on flat ground.
   * Mode B (presenter mode) shows pixels the game computed on the CPU; it has no
     way to draw a frame on the GPU.
   * The engine singleton is not restartable after Engine.Dispose(): one game
@@ -4377,7 +5025,7 @@ WHAT THIS PACKAGE DOES NOT DO
     CodeBrix.Audio.Opus.BsdLicenseForever yourself.
   * It brings no native graphics library of its own — the CodeBrix.Platform head
     package does; a headless consumer references a
-    CodeBrix.GraphicsCore.Native.<platform> package.
+    CodeBrix.GraphicsCore.<platform> package.
   * No lock around the scene: a game that changes it from another thread than the
     engine's races with the drawing, on both tiers.
 
@@ -4402,8 +5050,8 @@ consumer for the subsystems it exercises. None of them is in the repository
       Engine.EngineDispatcher.Post; a second one with the rules (How to Play);
       a pause while a dialog is open that resumes only what it paused itself
       (src/libs/Spot.Brix.Game/GameDialogGate.cs); option persistence (music, sound effects,
-      jiggle, clouds, GPU) in the "spot" section of a gameengine.json pinned to
-      AppContext.BaseDirectory; and EngineState.SaveToFile("savegame.json") when
+      jiggle, clouds, GPU) in the "spot" section of a gameengine.json kept with
+      GameStorage; and EngineState.SaveToFile("savegame.json") when
       a game ends.
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/Platformer.Brix
       Mode A via CodeBrixGameHost, at a pinned 960x576 render resolution
@@ -4432,13 +5080,28 @@ consumer for the subsystems it exercises. None of them is in the repository
       CPSCalculated (GpuFps ?? NetCPS). SPACEDUEL_USE_CPU=1 runs the identical
       game on CpuRendering. All of its art is generated in code.
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/Campfire.Brix
-      Direct Engine without a canvas, a 3D picture beside it: Engine.FixedUpdate
-      runs plain rule classes, an InputActionMap reads controller and keyboard,
-      TryPlaySfx plays with volume and pan
-      (src/Campfire.Brix.Core/Hosting/CampfireSession.cs). Each step publishes a
-      snapshot that never changes; a GraphicsSceneRenderer on a WebGpuRenderView
-      (package CodeBrix.Platform.Graphics.ApacheLicenseForever, not a dependency
-      of the engine) draws between the last two.
+      Direct Engine without a canvas, with a GameScene3D in a Game3DView.
+      Engine.FixedUpdate runs plain rule classes and a StepFeed hands each step
+      to the scene (src/Campfire.Brix.Core/Hosting/CampfireSession.cs). Two
+      SoundStages, one around the player and one for the fire, with 3D sound in
+      a forest as a setting of the player (Audio/GameSounds.cs). GameScreens with PausesEngine off, opened by the
+      phase of the game and renamed in place for another controller
+      (Hosting/CampfireScreens.cs). Names of keys and buttons from the bindings
+      (Hosting/GameControls.cs), rumble (Hosting/GameRumble.cs), a setting in a
+      GameStorage (Hosting/GameSettings.cs), and models out of a Kenney zip with
+      OpenModelAsGlb (Rendering/GameModels.cs).
+  https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/EffectsDemo
+      The reference for 3D scenes: a Game3DView on a page shows a GameScene3D
+      with every ready-made effect (FireEffect, SmokeEffect, BurstEffect,
+      SparkExplosionEffect, DriftingLightsEffect, LightPillarEffect,
+      RainEffect, SnowEffect, SkyLightsEffect) and a LightMood that blends from
+      one hour to another (src/libs/EffectsDemo.Game/Scene/EffectsScene.cs).
+      Sounds made in code come from a SoundStage. Plain rule classes run
+      in Engine.FixedUpdate, a StepFeed hands their states to the scene, and a
+      FollowCamera keeps the view free. All of it is in a library that uses the
+      core of the engine only, so that it is written once for every platform;
+      the page and its view model are the rest. Its tests draw each picture of
+      the tour without a window.
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/StarSiege.Brix
       Mode A via CodeBrixGameHost on the GPU tier: game rules at a fixed rate
       in OnFixedUpdate (FixedUpdateRate, MaxFixedUpdateSteps) with the HUD in
@@ -4509,7 +5172,7 @@ consumer for the subsystems it exercises. None of them is in the repository
 TESTS — headless unit tests that double as usage references, in an engine core
 suite and a host suite:
 
-  https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/tests/CodeBrix.Platform.GameEngine.Tests
+  https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/tests/CodeBrix.GameEngine.Tests
       EngineStateRoundTripTests.cs / EngineStateSaveTests.cs — populated-graph
           save/load round-trips (scenes/layers/tile grids, shared sprite
           references, cycles, loose-file and asset-pack audio, compression,
@@ -4663,7 +5326,7 @@ LIFECYCLE (Engine.Instance)
     EngineConfiguration Configuration;  EngineState State;  EngineInputSystems Input
     static ILogger<Engine> Logger
 
-HOST (CodeBrix.Platform.GameEngine.Host.*)
+HOST (CodeBrix.GameEngine.Host.*)
     class GameSurfaceCanvas : GfxCanvasElement
         event FirstStartedEventHandler FirstStarted   (FirstStartedEventArgs.NewSize)
         RenderSurfaceHost<BackbufferBase> Host;  RenderSurfaceAdapterBase RenderSurfaceAdapter

@@ -5,23 +5,24 @@ using System.IO;
 using System.Linq;
 using Windows.System;
 using Microsoft.Extensions.Logging;
+using CodeBrix.GameEngine.Files;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.Particles;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.Skia;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Direct.Particles;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Scenes;
+using CodeBrix.GameEngine.Skia;
+using CodeBrix.GameEngine.Timers;
 using Spot.Brix.Game;
 
-using EngineTimer = CodeBrix.Platform.GameEngine.Timers.Timer;
+using EngineTimer = CodeBrix.GameEngine.Timers.Timer;
 
 namespace Spot.Brix;
 
@@ -103,8 +104,19 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     {
     }
 
-    private static string GetAssetPath(string fileName)
-        => Path.Combine(AppContext.BaseDirectory, "assets", fileName);
+    private static string AssetName(string fileName) => $"assets/{fileName}";
+
+    private AudioResource LoadSound(string key, string fileName)
+    {
+        using var file = GameFiles.OpenRead(AssetName(fileName));
+        return Engine.Managers.AudioResources.LoadFromStream(key, file, Path.GetExtension(fileName));
+    }
+
+    private static Tilesheet LoadTilesheet(string name, string fileName)
+    {
+        using var image = GameFiles.OpenRead(AssetName(fileName));
+        return TilesheetRegistry.Instance.LoadFromStream(name, image);
+    }
 
     #region CodeBrixGameHost overrides
 
@@ -123,26 +135,27 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
         AudioSystem.Initialize(48000, 2);
 
         // load standalone audio files
-        _music = Engine.Managers.AudioResources.LoadFromFile("music", GetAssetPath("sounovamusic-puzzle-amp-casual-game-music-460543.mp3"));
+        _music = LoadSound("music", "sounovamusic-puzzle-amp-casual-game-music-460543.mp3");
         _music.IsLooping = true;
 
-        _spotSelected = Engine.Managers.AudioResources.LoadFromFile("spotSelected", GetAssetPath("universfield-bubble-pop-293342.mp3"));
+        _spotSelected = LoadSound("spotSelected", "universfield-bubble-pop-293342.mp3");
         _spotSelected.Volume = 0.4f;
 
-        _spotDeselected = Engine.Managers.AudioResources.LoadFromFile("spotDeselected", GetAssetPath("universfield-bubble-pop-293342.mp3"));
+        _spotDeselected = LoadSound("spotDeselected", "universfield-bubble-pop-293342.mp3");
         _spotDeselected.Volume = 0.15f;
 
-        _velcro = Engine.Managers.AudioResources.LoadFromFile("velcro", GetAssetPath("freesound_community-velcro_fast-91558.mp3"));
-        _drop = Engine.Managers.AudioResources.LoadFromFile("drop", GetAssetPath("freesound_community-water-drip-45622.mp3"));
-        _gameWin = Engine.Managers.AudioResources.LoadFromFile("gameWin", GetAssetPath("peekaboolabcreative-11l-victory_sound_with_t-1749487402950-357606.mp3"));
-        _gameLose = Engine.Managers.AudioResources.LoadFromFile("gameLose", GetAssetPath("freesound_community-080047_lose_funny_retro_video-game-80925.mp3"));
-        _bump = Engine.Managers.AudioResources.LoadFromFile("bump", GetAssetPath("freesound_community-bump-7-92964.mp3"));
-        _knock = Engine.Managers.AudioResources.LoadFromFile("knock", GetAssetPath("rohhsadotcom-knock-on-wood-02-421991.mp3"));
+        _velcro = LoadSound("velcro", "freesound_community-velcro_fast-91558.mp3");
+        _drop = LoadSound("drop", "freesound_community-water-drip-45622.mp3");
+        _gameWin = LoadSound("gameWin", "peekaboolabcreative-11l-victory_sound_with_t-1749487402950-357606.mp3");
+        _gameLose = LoadSound("gameLose", "freesound_community-080047_lose_funny_retro_video-game-80925.mp3");
+        _bump = LoadSound("bump", "freesound_community-bump-7-92964.mp3");
+        _knock = LoadSound("knock", "rohhsadotcom-knock-on-wood-02-421991.mp3");
 
         // load standalone video files
 
         // load standalone font files
-        _font = Engine.Managers.Fonts.LoadFromFile("main", GetAssetPath("ArchitectsDaughter-Regular.ttf"));
+        using var font = GameFiles.OpenRead(AssetName("ArchitectsDaughter-Regular.ttf"));
+        _font = Engine.Managers.Fonts.LoadFromStream("main", font);
 
         // load standalone cursor files
     }
@@ -150,16 +163,16 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     protected override void LoadTilesheets()
     {
         // splash logo
-        var splash = TilesheetRegistry.Instance.LoadFromImageFile("splash", GetAssetPath("spot.png"));
+        var splash = LoadTilesheet("splash", "spot.png");
         splash.ApplyMask(Color.Black.ToGfxColor());
 
-        _spotSheetDefault = TilesheetRegistry.Instance.LoadFromImageFile("spots", GetAssetPath("spot_defaults.png"));
+        _spotSheetDefault = LoadTilesheet("spots", "spot_defaults.png");
         _spotSheetDefault.DefaultRegion.TileSize = new Size(93, 96);
 
-        _spotSheetSelected = TilesheetRegistry.Instance.LoadFromImageFile("selected", GetAssetPath("spot_selected.png"));
+        _spotSheetSelected = LoadTilesheet("selected", "spot_selected.png");
         _spotSheetSelected.DefaultRegion.TileSize = new Size(64, 64);
 
-        _clouds = TilesheetRegistry.Instance.LoadFromImageFile("clouds", GetAssetPath("clouds.png"));
+        _clouds = LoadTilesheet("clouds", "clouds.png");
     }
 
     protected override Scene CreateInitialScene()
@@ -294,12 +307,13 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     /// <returns>A PNG stream the caller owns, or <see langword="null"/> when the icon file is missing.</returns>
     private Stream? CreateSplashImageStream()
     {
-        var iconPath = GetAssetPath(SplashIconFileName);
+        string iconName = AssetName(SplashIconFileName);
 
-        if (!File.Exists(iconPath))
+        if (!GameFiles.Exists(iconName))
             return null;
 
-        using var icon = GfxBitmap.Decode(iconPath);
+        using var iconFile = GameFiles.OpenRead(iconName);
+        using var icon = GfxBitmap.Decode(iconFile);
 
         if (icon is null)
             return null;
@@ -591,7 +605,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
             SetScoreVisible(!_showScores);
     }
 
-    private void MouseEventPoller_MouseEvent(CodeBrix.Platform.GameEngine.Input.Mouse.MouseEventArgs args)
+    private void MouseEventPoller_MouseEvent(CodeBrix.GameEngine.Input.Mouse.MouseEventArgs args)
     {
         // While the opening screen is showing, the first click is the invitation to set a game up.
         if (!_initialGameStarted && args.LeftButtonJustPressed)
@@ -1316,7 +1330,7 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     /// </summary>
     private void SaveFinishedGame()
     {
-        var savePath = Path.Combine(AppContext.BaseDirectory, SaveGameFileName);
+        string savePath = SpotSettings.Storage.GetFullPath(SaveGameFileName);
 
         try
         {

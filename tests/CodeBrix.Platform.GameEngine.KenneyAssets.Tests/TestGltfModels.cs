@@ -6,10 +6,10 @@ using CodeBrix.Graphics3D.Gltf2.Geometry.VertexTypes;
 using CodeBrix.Graphics3D.Gltf2.Materials;
 using CodeBrix.Graphics3D.Gltf2.Scenes;
 using CodeBrix.Graphics3D.Gltf2.Schema2;
-using CodeBrix.Platform.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Models;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Tests;
+namespace CodeBrix.GameEngine.KenneyAssets.Tests;
 
 /// <summary>
 /// Synthetic models the model tests need and no Kenney bundle provides: hand-built

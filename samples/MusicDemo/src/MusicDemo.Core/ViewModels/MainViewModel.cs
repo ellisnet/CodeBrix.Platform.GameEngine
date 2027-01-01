@@ -1,9 +1,8 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using MusicDemo.Game;
 using System;
 using System.Diagnostics;
-using System.IO;
 
 namespace MusicDemo.ViewModels;
 
@@ -43,7 +42,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     {
         Demo = new MusicDemoGame(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
         Demo.Start();
     }
 

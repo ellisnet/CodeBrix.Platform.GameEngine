@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Keyboard;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,11 +10,11 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
+namespace CodeBrix.GameEngine.Host.Input.Keyboard;
 
 /// <summary>
 /// CodeBrix.Platform key-state collector that feeds the
-/// <see cref="CodeBrix.Platform.GameEngine.Input.Keyboard.KeyboardEventPoller"/>.
+/// <see cref="CodeBrix.GameEngine.Input.Keyboard.KeyboardEventPoller"/>.
 /// Tracks key up/down state and the active modifier keys on a focusable
 /// <see cref="UIElement"/> (typically the game surface canvas). Key codes are
 /// <see cref="VirtualKey"/> values cast to <see cref="int"/>; because <see cref="VirtualKey"/>
@@ -41,13 +41,13 @@ namespace CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
 /// other key passes through unhandled, so application shortcuts keep working while the game has focus.
 /// Set <see cref="MarkUsedKeysHandled"/> to <see langword="false"/> to leave every key unhandled.
 /// The claim methods implement <see cref="IKeyClaimingAdapter"/>, through which an
-/// <see cref="CodeBrix.Platform.GameEngine.Input.Actions.InputActionMap"/> claims the keys of its binding profile.
+/// <see cref="CodeBrix.GameEngine.Input.Actions.InputActionMap"/> claims the keys of its binding profile.
 /// </para>
 /// <para>
 /// Losing keyboard focus releases every held key: a key released while focus is elsewhere (in a menu, a
 /// dialog) never sends its KeyUp here and would otherwise stay down. When the whole window loses the keyboard
 /// (Alt+Tab), the surface stays the focused element of its page, so the adapter hears nothing;
-/// <see cref="CodeBrix.Platform.GameEngine.Host.Hosting.GameWindowLifecycle"/> releases the held keys then.
+/// <see cref="CodeBrix.GameEngine.Host.Hosting.GameWindowLifecycle"/> releases the held keys then.
 /// </para>
 /// </remarks>
 public sealed class CodeBrixKeyboardAdapter : IKeyboardAdapter, IKeyClaimingAdapter, IDisposable

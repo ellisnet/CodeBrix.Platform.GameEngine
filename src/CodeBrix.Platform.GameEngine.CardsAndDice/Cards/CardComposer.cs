@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
+namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>Composes self-contained SVG card faces using embedded glyphs and customizable colors.</summary>
 public static class CardComposer

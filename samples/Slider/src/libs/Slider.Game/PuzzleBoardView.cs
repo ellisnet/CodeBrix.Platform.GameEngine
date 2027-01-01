@@ -2,11 +2,11 @@ using System;
 using System.Drawing;
 using System.Numerics;
 using CodeBrix.GraphicsCore.Skia;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Scenes;
 
 namespace Slider.Game; //was previously: Gondwana.Games.Slider;
 

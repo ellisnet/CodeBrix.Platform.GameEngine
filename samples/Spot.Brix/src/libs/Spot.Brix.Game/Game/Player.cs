@@ -1,5 +1,5 @@
 using Spot.Brix;
-using CodeBrix.Platform.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing;
 
 namespace Spot.Brix.Game;
 

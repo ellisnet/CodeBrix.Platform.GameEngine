@@ -1,9 +1,9 @@
-using CodeBrix.Platform.GameEngine.Input.Gamepad;
-using CodeBrix.Platform.GameEngine.Host.Input.Gamepad;
+using CodeBrix.GameEngine.Input.Gamepad;
+using CodeBrix.GameEngine.Host.Input.Gamepad;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// Validates the conversion of raw SDL axis readings into engine gamepad values.

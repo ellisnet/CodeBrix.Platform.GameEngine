@@ -4,19 +4,20 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Coordinates;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Drawing.Sprites;
-using CodeBrix.Platform.GameEngine.Drawing.Tilesheets;
-using CodeBrix.Platform.GameEngine.Host.Hosting;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Physics.Collisions;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.GameEngine.Scenes;
-using CodeBrix.Platform.GameEngine.Timers;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Coordinates;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Files;
+using CodeBrix.GameEngine.Host.Hosting;
+using CodeBrix.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Physics.Collisions;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Scenes;
+using CodeBrix.GameEngine.Timers;
 using Platformer.Brix.Game.Art;
 using CodeBrix.GraphicsCore.Skia;
 using Windows.System;
@@ -97,12 +98,12 @@ public sealed class PlatformerGameHost : CodeBrixGameHost
     /// Initializes a new instance of the <see cref="PlatformerGameHost"/> class.
     /// </summary>
     /// <param name="renderSurface">The render surface to draw into.</param>
-    /// <param name="fontPath">The font file for everything the game writes.</param>
-    public PlatformerGameHost(GameSurfaceCanvas renderSurface, string fontPath)
+    /// <param name="fontFile">The font file for everything the game writes, by its name in <see cref="GameFiles"/>.</param>
+    public PlatformerGameHost(GameSurfaceCanvas renderSurface, string fontFile)
         : base(renderSurface)
     {
-        _font = GfxTypeface.FromFile(fontPath)
-            ?? throw new FileNotFoundException("The font of the game is missing.", fontPath);
+        _font = GfxTypeface.FromData(GfxData.CreateCopy(GameFiles.ReadAllBytes(fontFile)))
+            ?? throw new InvalidDataException($"The font of the game cannot be read: {fontFile}");
     }
 
     /// <summary>

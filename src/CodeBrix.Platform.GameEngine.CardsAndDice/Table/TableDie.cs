@@ -1,7 +1,7 @@
 using System.Numerics;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Dice;
+using CodeBrix.GameEngine.CardsAndDice.Dice;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>A die's table placement.</summary>
 public sealed class TableDie

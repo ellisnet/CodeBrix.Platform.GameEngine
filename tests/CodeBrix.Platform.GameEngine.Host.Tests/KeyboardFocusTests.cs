@@ -1,6 +1,6 @@
 using System;
 using System.Reflection;
-using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
+using CodeBrix.GameEngine.Host.Input.Keyboard;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// For the tests of the focus: they lend the process an application and a visual tree, which no other test

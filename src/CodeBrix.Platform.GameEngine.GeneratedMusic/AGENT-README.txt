@@ -19,7 +19,7 @@ its own: the engine pulls the music through its one audio output.
 
     using CodeBrix.Audio.ModestSynth;                    // the instruments
     using CodeBrix.Audio.MusicGeneration.SkyTNT;         // a model
-    using CodeBrix.Platform.GameEngine.GeneratedMusic;   // this package
+    using CodeBrix.GameEngine.GeneratedMusic;   // this package
 
     GeneralMidiInstrumentLibrary.Register();             // once, at start-up
     SkyTNTModel.Register();                              // once, at start-up
@@ -63,13 +63,14 @@ NuGet package ID (note the license suffix):
 
     dotnet add package CodeBrix.Platform.GameEngine.GeneratedMusic.MitLicenseForever
 
-The assembly and namespace are CodeBrix.Platform.GameEngine.GeneratedMusic
-(WITHOUT the license suffix).
+The assembly is CodeBrix.Platform.GameEngine.GeneratedMusic. The namespace is
+CodeBrix.GameEngine.GeneratedMusic, with no "Platform" in it, as everywhere in this
+engine: the same game code is meant to run on every system that has a host.
 
 License: MIT.
 
 NuGet dependencies (pulled in automatically, listed by id):
-    CodeBrix.Platform.GameEngine.MitLicenseForever     -- the engine + host
+    CodeBrix.GameEngine.Core.MitLicenseForever       -- the engine core
     CodeBrix.Audio.MusicGeneration.MitLicenseForever   -- the music generation
         (which brings CodeBrix.Audio, CodeBrix.Audio.ModestSynth - the
         synthesized General MIDI instrument library - and the model runner)
@@ -100,20 +101,21 @@ And ALWAYS one instrument library - the synthesized one needs no extra package:
 Every Register() is idempotent and LOADS NOTHING: a model loads when the music
 first asks for it (in the background - the game never waits for it).
 
-The engine dependency is an ORDINARY PackageReference on a published version:
-this package is versioned and published independently of the engine package,
-and the two do NOT share a version number. Take the latest of each.
+The engine core comes with this package. A game also references the package that
+runs the engine on its system: CodeBrix.Platform.GameEngine.MitLicenseForever for
+a desktop application. Take the packages of this repository from the same release:
+they are published together.
 
 KEY NAMESPACES / USINGS
 =======================
-    using CodeBrix.Platform.GameEngine.GeneratedMusic;   // UseGeneratedMusic,
+    using CodeBrix.GameEngine.GeneratedMusic;   // UseGeneratedMusic,
                                                          // GeneratedMusicOptions,
                                                          // GeneratedMusicProvider,
                                                          // IGeneratedMusicSession,
                                                          // IGeneratedMusicStarter,
                                                          // EngineGeneratedMusicStarter,
                                                          // GeneratedMusicSourceInfo
-    using CodeBrix.Platform.GameEngine.Audio;            // MusicManager,
+    using CodeBrix.GameEngine.Audio;            // MusicManager,
                                                          // StreamingMusicState,
                                                          // StreamingMusicTrack
     using CodeBrix.Audio.ModestSynth;                    // GeneralMidiInstrumentLibrary
@@ -458,7 +460,7 @@ TESTING THE GAME'S MUSIC POLICY - THE SESSION SEAMS
                               reads Engine.Instance when Start is called, so it
                               can be created before the engine starts;
                               new EngineGeneratedMusicStarter(engine) pins one).
-    IMusicManager             (engine core, CodeBrix.Platform.GameEngine.Audio)
+    IMusicManager             (engine core, CodeBrix.GameEngine.Audio)
                               the duck/stinger/music-slider surface;
                               MusicManager.Instance implements it.
 

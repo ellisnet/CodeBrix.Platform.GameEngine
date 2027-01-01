@@ -1,8 +1,8 @@
-using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
+using CodeBrix.GameEngine.CardsAndDice.Layout;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Tests;
+namespace CodeBrix.GameEngine.CardsAndDice.Tests;
 
 public class CardLayoutsTests
 {

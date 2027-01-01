@@ -6,11 +6,11 @@ using CodeBrix.Graphics3D.Gltf2.Geometry;
 using CodeBrix.Graphics3D.Gltf2.Geometry.VertexTypes;
 using CodeBrix.Graphics3D.Gltf2.Schema2;
 using CodeBrix.Graphics3D.Gltf2.Validation;
-using CodeBrix.Platform.GameEngine.Assets.Models;
-using CodeBrix.Platform.GameEngine.Assets.Providers;
-using CodeBrix.Platform.GameEngine.KenneyAssets.Sources;
+using CodeBrix.GameEngine.Assets.Models;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.KenneyAssets.Sources;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Models;
+namespace CodeBrix.GameEngine.KenneyAssets.Models;
 
 /// <summary>
 /// Reads the glTF models of a Kenney pack - <c>.glb</c> and <c>.gltf</c> - into the engine's
@@ -164,6 +164,49 @@ internal sealed class GltfModelReader : IDisposable
         CachedDocument document = LoadDocument(entry);
 
         return BakeClipCore(document, entry, animationName, framesPerSecond);
+    }
+
+    /// <summary>
+    /// Packs a glTF asset with everything it needs - buffers, textures, materials, skins and all
+    /// animations - into one binary glTF file (<c>.glb</c>).
+    /// </summary>
+    /// <param name="entry">The catalogued asset to pack.</param>
+    /// <returns>A readable, seekable stream at its start, which refers to no other file.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="entry"/> is null.</exception>
+    /// <exception cref="UnsupportedGameAssetException">Thrown when the asset is not a glTF model.</exception>
+    /// <exception cref="FileNotFoundException">Thrown when the model references a buffer or texture
+    /// that does not resolve inside the pack; the message names the unresolved path.</exception>
+    /// <exception cref="InvalidDataException">Thrown when the asset is not a loadable glTF document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the reader has been disposed.</exception>
+    internal Stream Pack(KenneyAssetEntry entry)
+    {
+        EnsureGltfModel(entry);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+        }
+
+        //The document is read afresh: a static model's document is not kept, and writing prepares the
+        //  buffers of the document it writes, which a cached one that is being baked from must not see
+        ModelRoot root = ReadRoot(entry);
+        MemoryStream packed = new();
+
+        try
+        {
+            //What the exporter got wrong was repaired or let through when reading; it must not stop the writing
+            root.WriteGLB(packed, new WriteSettings { Validation = ValidationMode.TryFix });
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            throw new InvalidDataException(
+                $"'{entry.Path}' in '{entry.Pack.SourcePath}' cannot be written as one binary glTF file.",
+                exception);
+        }
+
+        packed.Position = 0;
+
+        return packed;
     }
 
     /// <summary>

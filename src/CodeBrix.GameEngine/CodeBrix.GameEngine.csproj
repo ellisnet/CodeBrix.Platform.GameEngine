@@ -1,0 +1,126 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>CodeBrix.GameEngine</AssemblyName>
+    <RootNamespace>CodeBrix.GameEngine</RootNamespace>
+    <!-- NRT is left enabled for this vendored port (upstream repo relies on
+         nullable reference annotations throughout). See MAINTAINER-README.txt. -->
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!--
+      Scoped warning suppression for this vendored port (documented port exception,
+      like CodeBrix.AssemblyTools). These categories are inherent to
+      the 31k-line upstream and NOT introduced by the port:
+        * 1591              - undocumented public members (upstream set NoWarn 1591).
+        * 1573/1574/1572/1587/0419 - upstream XML-doc <param>/cref issues (unresolved/ambiguous crefs).
+        * 8618/8603/8625/8602/8604 - nullable-reference FLOW warnings, a direct consequence of keeping
+                                     <Nullable>enable</Nullable> for fidelity (the sanctioned NRT-on
+                                     port exception). Reference-type '?'/'!' are permitted here.
+      A dedicated warning-cleanup pass (especially fixing the doc crefs) is a recommended follow-up.
+    -->
+    <NoWarn>$(NoWarn);1591;1573;1574;1572;1587;0419;8618;8603;8625;8602;8604</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Package / assembly version: date-stamped and auto-incrementing.
+
+    Format:  1.<x>.<y>.<z>   (every field is derived from UTC "now")
+
+      1  (major)     Always 1 for this library.
+      x  (minor)     Whole years since $(_VersionBaseYear).
+                     With base 2026: 2026=0, 2027=1, 2028=2, ...
+      y  (build)     Day of year, 1-based inclusive, UTC.
+                     Jan 1 = 1, Feb 1 = 32, Dec 31 = 365 (366 in a leap year).
+      z  (revision)  Minute of day, UTC, range 0 to 1439.
+                     00:00 = 0, 23:59 = 1439.
+
+    The version is always strictly increasing over time:
+      * within a day, z grows;
+      * at a day boundary, y increments and outranks z resetting to 0;
+      * at a (UTC) year boundary, x increments and outranks y and z resetting.
+
+    Notes / caveats:
+      * All fields read from System.DateTime.UtcNow, so a local dev build and a
+        UTC CI build agree on the value. Math.Floor on the minutes keeps z in
+        0..1439 (plain rounding could land on 1440 late in the day).
+      * Because the value depends on the clock, every build produces a NEW
+        version. With GeneratePackageOnBuild=true that means a fresh .nupkg on
+        each build, and two builds in the SAME UTC minute produce the SAME
+        version (so do not publish two packages from within one minute).
+      * This is date-stamp versioning, not SemVer: minor encodes the year and
+        major is pinned to 1, so major/minor do not signal API compatibility.
+      * To re-baseline the minor number, change _VersionBaseYear below.
+  -->
+  <PropertyGroup>
+    <_VersionBaseYear>2026</_VersionBaseYear>
+    <_VersionYears>$([MSBuild]::Subtract($([System.DateTime]::UtcNow.Year), $(_VersionBaseYear)))</_VersionYears>
+    <_VersionDayOfYear>$([System.DateTime]::UtcNow.DayOfYear)</_VersionDayOfYear>
+    <_VersionMinuteOfDay>$([System.Convert]::ToInt32($([System.Math]::Floor($([System.DateTime]::UtcNow.TimeOfDay.TotalMinutes)))))</_VersionMinuteOfDay>
+    <BuildVersion>1.$(_VersionYears).$(_VersionDayOfYear).$(_VersionMinuteOfDay)</BuildVersion>
+    <Version>$(BuildVersion)</Version>
+    <AssemblyVersion>$(BuildVersion)</AssemblyVersion>
+    <FileVersion>$(BuildVersion)</FileVersion>
+  </PropertyGroup>
+
+  <!--
+    The engine CORE: everything that is the same on every system, with no CodeBrix.Platform type and
+    no native library. The package with the Host (CodeBrix.Platform.GameEngine.MitLicenseForever) and
+    the add-on packages of this repository depend on it, through plain project references. An
+    application for the desktop adds the Host package and gets this one with it.
+  -->
+  <PropertyGroup>
+    <PackageId>CodeBrix.GameEngine.Core.MitLicenseForever</PackageId>
+    <Product>CodeBrix.GameEngine</Product>
+    <Title>CodeBrix.GameEngine.Core</Title>
+    <Authors>Jeremy Ellis</Authors>
+    <Description>The platform-neutral core of the CodeBrix game engine: scenes, tile maps, sprites, animation, physics and collision, path finding, input, audio and rendering for 2D, 2.5D and 3D games, with no desktop or mobile part. A desktop application adds CodeBrix.Platform.GameEngine.MitLicenseForever, which brings this package with it.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/ellisnet/CodeBrix.Platform.GameEngine</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ellisnet/CodeBrix.Platform.GameEngine</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>icon-codebrix-128.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Copyright>Copyright (c) 2026 Jeremy Ellis and contributors</Copyright>
+    <!--
+      GeneratePackageOnBuild makes `dotnet build` produce the .nupkg. It is left off while
+      `dotnet pack` runs (the CLI sets _IsPacking=true): NuGet's Pack target skips Build whenever
+      it is true, so `dotnet pack` would pack whatever dll is already in bin/.
+    -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' != 'true'">true</GeneratePackageOnBuild>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IsPackable>true</IsPackable>
+    <PackageTags>game-engine;gamedev;2d;2.5d;3d;tilemap;sprites;scenes;gamepad;skia;CodeBrix</PackageTags>
+  </PropertyGroup>
+
+  <!-- README.md is this package's own, beside this file: the one in the repository root is the page of
+       the desktop package. AGENT-README.txt is the one in the root; it documents both assemblies. -->
+  <ItemGroup>
+    <None Include="..\..\icon-codebrix-128.png" Pack="true" PackagePath="" />
+    <None Update="README.md" Pack="true" PackagePath="" />
+    <None Include="..\..\AGENT-README.txt" Pack="true" PackagePath="" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="gameengine.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+    <PackageReference Include="CodeBrix.GraphicsCore.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.Svg.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.GraphicsCore.Graphics3D.ApacheLicenseForever" Version="1.0.365.278" />
+    <PackageReference Include="CodeBrix.Compression.MitLicenseForever" Version="1.0.284.1022" />
+    <!-- The managed part only: the native audio library comes with the Host package. -->
+    <PackageReference Include="CodeBrix.Audio.Core.MitLicenseForever" Version="1.0.361.211" />
+    <PackageReference Include="CodeBrix.Json.Extensions.MitLicenseForever" Version="1.0.275.121" />
+  </ItemGroup>
+
+</Project>

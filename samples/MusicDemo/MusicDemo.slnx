@@ -6,7 +6,7 @@
   <Project Path="src/libs/MusicDemo.Game/MusicDemo.Game.csproj" />
   <Folder Name="/GameEngine/">
     <Project Path="../../src/CodeBrix.Platform.GameEngine.Host/CodeBrix.Platform.GameEngine.Host.csproj" />
-    <Project Path="../../src/CodeBrix.Platform.GameEngine/CodeBrix.Platform.GameEngine.csproj" />
+    <Project Path="../../src/CodeBrix.GameEngine/CodeBrix.GameEngine.csproj" />
   </Folder>
   <Project Path="src/MusicDemo.Core/MusicDemo.Core.csproj" />
   <Project Path="src/MusicDemo.Linux/MusicDemo.Linux.csproj" />

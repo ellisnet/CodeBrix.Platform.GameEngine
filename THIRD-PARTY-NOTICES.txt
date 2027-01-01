@@ -55,9 +55,9 @@ third-party notices; their source is not incorporated into these assemblies.
    port: its widget toolkit, its Blazor / WebGL rendering path, its NAudio-backed
    audio backend packages, and its command-line and tilesheet-authoring tooling.
 
-   The core library CodeBrix.Platform.GameEngine is a port of the Gondwana
+   The core library CodeBrix.GameEngine is a port of the Gondwana
    engine's core project. Source files were copied and adapted: namespaces were
-   rewritten from "Gondwana.*" to "CodeBrix.Platform.GameEngine.*" (each ported
+   rewritten from "Gondwana.*" to "CodeBrix.GameEngine.*" (each ported
    file carries a "//was previously: Gondwana.*" provenance comment on its
    namespace line), the target framework was moved to net10.0, and the following
    dependency substitutions were made during the port:
@@ -125,10 +125,15 @@ third-party notices; their source is not incorporated into these assemblies.
 
    The files under samples/Campfire.Brix/src/Campfire.Brix.Core/Assets/ are
    Kenney's too, under CC0, unmodified: the animals of "Cube Pets" (cube-pets/),
-   things of the "Survival Kit" (survival-kit/) and sounds of "Impact Sounds"
+   the "Survival Kit" as the zip file Kenney offers
+   (survival-kit/kenney_survival-kit.zip) and sounds of "Impact Sounds"
    (sounds/). Kenney's licence text for each is in its folder, as
    LICENSE-Kenney-cube-pets.txt, LICENSE-Kenney-survival-kit.txt and
    LICENSE-Kenney-impact-sounds.txt.
+
+   The files under samples/EffectsDemo/src/EffectsDemo.Core/Assets/ are Kenney's
+   too, under CC0, unmodified: things of the "Survival Kit" (survival-kit/).
+   Kenney's licence text is beside them, as LICENSE-Kenney-survival-kit.txt.
 
    CC0 content may be used in personal, educational and commercial projects and
    REQUIRES NO ATTRIBUTION. Kenney is credited here anyway, because crediting

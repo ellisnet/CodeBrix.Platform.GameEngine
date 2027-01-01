@@ -1,0 +1,698 @@
+using CodeBrix.GameEngine.Logging;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Timers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CodeBrix.GameEngine.Configuration; //was previously: Gondwana.Configuration;
+/// <summary>
+/// Settings used by the engine when cycling
+/// </summary>
+public partial class EngineConfiguration
+{
+    private float _renderScale = 1f;
+
+    /// <summary>
+    /// Gets or sets the factor that establishes logical Backbuffer dimensions from the current
+    /// render surface dimensions.
+    /// </summary>
+    /// <value>
+    /// A finite, positive scale. The default is <c>1</c>; values above one enable supersampling,
+    /// values below one render fewer pixels than the surface presents.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// Later adapter resizes affect presentation only — the complete image is fitted into the
+    /// surface and centred, so the Backbuffer keeps its identity, its logical dimensions, its views
+    /// and its camera zoom. Setting this property is the way to ask for a new resolution: every
+    /// registered surface re-establishes its logical size from its CURRENT surface dimensions, on
+    /// the thread that owns its rendering.
+    /// </para>
+    /// <para>
+    /// Every surface's scaled dimensions are validated before any of them are changed, so a value
+    /// that would overflow one surface changes none of them.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The value is not finite, or is not greater than zero.
+    /// </exception>
+    public float RenderScale
+    {
+        get => _renderScale;
+        set
+        {
+            if (!float.IsFinite(value) || value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "RenderScale must be finite and positive.");
+
+            if (_renderScale == value)
+                return;
+
+            var surfaces = RenderSurfaceHostRegistry.Snapshot();
+
+            // Validate every dimension before publishing intent or queuing any changes.
+            foreach (var surface in surfaces)
+            {
+                if (surface.RenderSurfaceAdapter is { } adapter)
+                {
+                    PresentationTransform.ScaleDimension(adapter.Width, value);
+                    PresentationTransform.ScaleDimension(adapter.Height, value);
+                }
+            }
+
+            _renderScale = value;
+
+            foreach (var surface in surfaces)
+                surface.RequestRenderScale(value);
+        }
+    }
+
+    private RenderScalingFilter _renderScalingFilter = RenderScalingFilter.Linear;
+
+    /// <summary>
+    /// Gets or sets the filtering applied when the finished Backbuffer image is presented on a
+    /// render surface.
+    /// </summary>
+    /// <value>
+    /// <see cref="RenderScalingFilter.Linear"/> (the default) or
+    /// <see cref="RenderScalingFilter.NearestNeighbor"/> for pixel art.
+    /// </value>
+    /// <remarks>
+    /// This is independent of <see cref="CodeBrix.GameEngine.Rendering.Views.Viewport.Zoom"/>
+    /// and of per-tile filtering: it applies only to the presentation step. Setting it re-presents
+    /// every registered surface in full on its next frame.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined enumeration member.</exception>
+    public RenderScalingFilter RenderScalingFilter
+    {
+        get => _renderScalingFilter;
+        set
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+
+            _renderScalingFilter = value;
+
+            foreach (var surface in RenderSurfaceHostRegistry.Snapshot())
+                surface.InvalidatePresentation();
+        }
+    }
+
+    private int _targetFPS = 60;
+
+    /// <summary>
+    /// Target screen refresh rate for the Engine. Setting the number
+    /// lower allows more time for the processor to perform background
+    /// Engine tasks. Set the value to 0 for no upper limit.
+    /// Default is 60 FPS.
+    /// </summary>
+    /// <remarks>
+    /// A GPU surface shows at most one frame per picture of its display. With 0, its frames are recorded
+    /// only as fast as the window takes them; with a target rate every frame is recorded.
+    /// Setting this property also updates <see cref="CodeBrix.GameEngine.Rendering.Backbuffers.GpuBackbuffer.TargetFps"/>
+    /// on all currently registered GPU surfaces to keep that value consistent.  It also serves as
+    /// the default value for any new <see cref="GpuBackbuffer"/> instances created after this
+    /// property is set.
+    /// </remarks>
+    public int TargetFPS
+    {
+        get => _targetFPS;
+        set
+        {
+            _targetFPS = value < 0 ? 0 : value;
+
+            // Propagate to all active GPU backbuffers so their TargetFps stays in sync.
+            foreach (var surface in RenderSurfaceHostRegistry.Snapshot())
+            {
+                if (surface.Backbuffer is GpuBackbuffer gpuBb)
+                    gpuBb.TargetFps = _targetFPS;
+            }
+        }
+    }
+
+    private int _timerDrivenSimulationRate = 120;
+
+    /// <summary>
+    /// Gets or sets the number of fixed simulation updates performed per second in timer-driven
+    /// mode. The presentation cadence remains controlled independently by <see cref="TargetFPS"/>.
+    /// </summary>
+    /// <value>The fixed update rate in hertz. Values below one are clamped to one. The default is 120.</value>
+    public int TimerDrivenSimulationRate
+    {
+        get => _timerDrivenSimulationRate;
+        set => _timerDrivenSimulationRate = Math.Max(1, value);
+    }
+
+    private int _maxTimerDrivenSimulationSteps = 8;
+
+    /// <summary>
+    /// Gets or sets the maximum number of fixed simulation updates that one externally driven
+    /// <see cref="Engine.Tick"/> call may perform. Excess accumulated time is discarded to keep a
+    /// delayed frame from entering an unbounded catch-up loop.
+    /// </summary>
+    /// <value>The maximum updates per tick. Values below one are clamped to one. The default is 8.</value>
+    public int MaxTimerDrivenSimulationSteps
+    {
+        get => _maxTimerDrivenSimulationSteps;
+        set => _maxTimerDrivenSimulationSteps = Math.Max(1, value);
+    }
+
+    private int _fixedUpdateRate;
+
+    /// <summary>
+    /// Gets or sets the rate, in hertz, of the engine's fixed-step update hook
+    /// (<see cref="Engine.FixedUpdate"/> and <see cref="Engine.AfterFixedUpdates"/>). Zero turns
+    /// the hook off, which is the default: the engine then raises neither event and its cycle is
+    /// exactly what it was without the hook.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// With a positive rate, every engine cycle (after input polling and the rest of the
+    /// background tasks, before any render) converts the time elapsed since the previous cycle
+    /// into zero or more fixed steps of <c>1 / FixedUpdateRate</c> seconds, capped by
+    /// <see cref="MaxFixedUpdateSteps"/>. Steps are frozen across <see cref="Engine.Pause"/>: the
+    /// paused interval is never replayed as a burst of steps.
+    /// </para>
+    /// <para>
+    /// The rate may be changed while the engine runs; a change (including switching the hook on)
+    /// restarts the step clock from the current cycle, so no backlog is carried over.
+    /// </para>
+    /// </remarks>
+    /// <value>The fixed update rate in hertz, or zero for off. Negative values are clamped to zero.</value>
+    public int FixedUpdateRate
+    {
+        get => _fixedUpdateRate;
+        set => _fixedUpdateRate = Math.Max(0, value);
+    }
+
+    private int _maxFixedUpdateSteps = 5;
+
+    /// <summary>
+    /// Gets or sets the maximum number of fixed steps (see <see cref="FixedUpdateRate"/>) one
+    /// engine cycle may run. Time beyond the cap is discarded, so a stall (a debugger break, a
+    /// slow frame, a suspended process) never turns into a long catch-up sequence.
+    /// </summary>
+    /// <value>The maximum steps per cycle. Values below one are clamped to one. The default is 5.</value>
+    public int MaxFixedUpdateSteps
+    {
+        get => _maxFixedUpdateSteps;
+        set => _maxFixedUpdateSteps = Math.Max(1, value);
+    }
+
+    private bool _vSync = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether vertical synchronisation (vsync) is enabled.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This setting only applies to <see cref="GpuBackbuffer"/>; other backbuffer types ignore it.
+    /// </para>
+    /// <para>
+    /// Setting this property propagates the value to
+    /// <see cref="CodeBrix.GameEngine.Rendering.Backbuffers.GpuBackbuffer.VSync"/> on all currently registered
+    /// GPU surfaces.  It also serves as the default value for any new <see cref="GpuBackbuffer"/>
+    /// instances created after this property is set.  It is a request to the adapter that presents
+    /// the surface; an adapter whose window is presented by the platform has no use for it.
+    /// </para>
+    /// </remarks>
+    /// <value>
+    /// <see langword="true"/> to synchronise presentation with the monitor refresh; otherwise
+    /// <see langword="false"/>.  The default is <see langword="true"/>.
+    /// </value>
+    public bool VSync
+    {
+        get => _vSync;
+        set
+        {
+            _vSync = value;
+
+            // Propagate to all active GPU backbuffers so their VSync stays in sync.
+            foreach (var surface in RenderSurfaceHostRegistry.Snapshot())
+            {
+                if (surface.Backbuffer is GpuBackbuffer gpuBb)
+                    gpuBb.VSync = _vSync;
+            }
+        }
+    }
+
+    private double _samplingTimeForCPS = 1.5;
+
+    /// <summary>
+    /// Total number of seconds between Cycles Per Second (CPS) calculation.
+    /// Default is 1.5 seconds.
+    /// </summary>
+    public double SamplingTimeForCPS
+    {
+        get => _samplingTimeForCPS;
+        set => _samplingTimeForCPS = value < 0 ? 0 : value;
+    }
+
+    /// <summary>
+    /// Total number of system ticks between each CPS sampling.
+    /// </summary>
+    [JsonIgnore]
+    public long SamplingTimeForCPSTicks => (long)(SamplingTimeForCPS * HighResTimer.TicksPerSecond);
+
+    // (float)TimeSpan.MaxValue.TotalSeconds rounds UP past TimeSpan.MaxValue (single precision has
+    // a 65,536-second step at that magnitude), so clamping to it would still make
+    // TimeSpan.FromSeconds throw. Step down to the largest float that a TimeSpan can express.
+    private static readonly float _maxWaitTimeoutSeconds = MathF.BitDecrement((float)TimeSpan.MaxValue.TotalSeconds);
+
+    private float _startInitializationWaitTimeout = 30f;
+
+    /// <summary>
+    /// Gets or sets how long <see cref="Engine.Start(SynchronizationContext)"/> waits when
+    /// another thread is already running <see cref="Engine.Initialize"/>.
+    /// </summary>
+    /// <value>
+    /// A positive timeout in seconds. Values that are not finite, or less than or equal to
+    /// <c>0</c>, are clamped to <c>0.001</c> seconds (1 millisecond); larger values are capped at
+    /// the largest timeout a <see cref="TimeSpan"/> can express. The default is 30 seconds.
+    /// </value>
+    /// <remarks>
+    /// The wait is bounded so a failed or hung initialization on another thread surfaces as an
+    /// <see cref="InvalidOperationException"/> instead of blocking the starting thread forever.
+    /// </remarks>
+    public float StartInitializationWaitTimeout
+    {
+        get => _startInitializationWaitTimeout;
+        set => _startInitializationWaitTimeout =
+            !float.IsFinite(value) || value <= 0f
+                ? 0.001f
+                : Math.Min(value, _maxWaitTimeoutSeconds);
+    }
+
+    /// <summary>
+    /// Minimum time (in seconds) allowed between Keyboard events.
+    /// Use this to prevent flooding the system with too many events at once (holding down a key, etc).
+    /// Default is 0.03 seconds (30 milliseconds).
+    /// </summary>
+    public double TimeBetweenKeyboardEvents { get; set; } = 0.03;
+
+    /// <summary>
+    /// Minimum time (in seconds) allowed between Gamepad events.
+    /// Use this to prevent flooding the system with too many events at once (holding down a button, etc).
+    /// Default is 0.03 seconds (30 milliseconds).
+    /// </summary>
+    public double TimeBetweenGamepadEvents { get; set; } = 0.03;
+
+    /// <summary>
+    /// Minimum time (in seconds) allowed between refreshes of gamepad STATE - the sticks, triggers,
+    /// and pressed buttons read from the connected devices, plus hotplug detection.
+    /// Default is 0.008 seconds (125 refreshes per second); 0 refreshes on every poll.
+    /// </summary>
+    /// <remarks>
+    /// This is distinct from <see cref="TimeBetweenGamepadEvents"/>, which throttles how often a HELD
+    /// button re-raises its event. This value throttles the underlying device read, and exists because
+    /// the two things that drive it run at very different rates: the engine cycle (Mode A) spins as
+    /// fast as its thread allows, while a game-owned loop (Mode B) calls
+    /// <see cref="CodeBrix.GameEngine.Input.InputPump.PollNow"/> at its fixed tic rate. The
+    /// throttle bounds the native device polling in both, so gamepad responsiveness no longer depends
+    /// on which mode the game runs in. The default sits well above every practical tic rate (a 70 Hz
+    /// game refreshes on every tic), so it costs nothing but caps a runaway caller.
+    /// </remarks>
+    public double TimeBetweenGamepadStateUpdates { get; set; } = 0.008;
+
+    /// <summary>
+    /// Gets or sets whether gamepads keep working while no window of the game has the keyboard focus.
+    /// Default is <see langword="false"/>: a gamepad reports nothing until the player comes back to the game.
+    /// </summary>
+    /// <remarks>
+    /// The setting can be changed while the game runs and applies from the next refresh of the gamepad state.
+    /// When the focus goes away with a button held or a stick pushed, the gamepad reports it as released. It
+    /// has no effect where the game has no windows, as on the Linux frame buffer: gamepads always work there.
+    /// </remarks>
+    public bool AllowGamepadInputWithoutFocus { get; set; }
+
+    /// <summary>
+    /// Minimum time (in seconds) allowed between Mouse events.
+    /// Use this to prevent flooding the system with too many events at once (holding down a button, dragging, etc).
+    /// Default is 0.03 seconds (30 milliseconds).
+    /// </summary>
+    public double TimeBetweenMouseEvents { get; set; } = 0.03;
+
+    /// <summary>
+    /// Minimum time (in seconds) allowed between Touch events.
+    /// Use this to prevent flooding the system with too many events at once (fast drags, multi-touch, etc).
+    /// Default is 0.03 seconds (30 milliseconds).
+    /// </summary>
+    public double TimeBetweenTouchEvents { get; set; } = 0.03;
+
+    /// <summary>
+    /// Controls whether engine logging operations are performed synchronously or asynchronously.
+    /// </summary>
+    /// <remarks>
+    /// When set to <see cref="EngineLoggingMode.Asynchronous"/>, log entries are enqueued and
+    /// processed on a background thread as a fire-and-forget operation. This avoids blocking
+    /// the engine's main loop but may drop log records if the queue is saturated.
+    ///
+    /// When set to <see cref="EngineLoggingMode.Synchronous"/>, log entries are written immediately
+    /// on the calling thread. This guarantees ordering and delivery but may negatively impact
+    /// engine performance, especially when logging to the console.
+    /// </remarks>
+    /// <value>
+    /// The logging execution mode. The default value is <see cref="EngineLoggingMode.Asynchronous"/>.
+    /// </value>
+    public EngineLoggingMode LoggingMode { get; set; } = EngineLoggingMode.Asynchronous;
+
+    private int _loggingQueueCapacity = 8192;
+
+    /// <summary>
+    /// Maximum number of queued log events when <see cref="LoggingMode"/> is
+    /// <see cref="EngineLoggingMode.Asynchronous"/>.
+    /// When full, log events are dropped (fire-and-forget).
+    /// Default is 8192.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when attempting to set a value less than or equal to 0.
+    /// </exception>
+    public int LoggingQueueCapacity
+    {
+        get => _loggingQueueCapacity;
+        set
+        {
+            if (value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "Capacity must be > 0.");
+            _loggingQueueCapacity = value;
+        }
+    }
+
+    /// <summary>
+    /// If true, the engine will attempt to flush queued async log events during shutdown.
+    /// Default is true.
+    /// </summary>
+    public bool FlushAsyncLogsOnShutdown { get; set; } = true;
+
+    /// <summary>
+    /// If true (the default), the global engine pause (<see cref="Engine.Pause"/>) also
+    /// suspends playing game audio, resuming exactly those voices on <see cref="Engine.Resume"/>.
+    /// Short fire-and-forget sound effects are exempt — see
+    /// <see cref="PauseShortSoundEffectSeconds"/>.
+    /// </summary>
+    public bool PauseSuspendsAudio { get; set; } = true;
+
+    /// <summary>
+    /// The short-sound-effect exemption threshold for the global engine pause, in seconds:
+    /// a playing voice whose material has a known finite duration of this value or less is
+    /// treated as a fire-and-forget effect — it rings out naturally instead of being
+    /// suspended, and is not resumed on <see cref="Engine.Resume"/>. Endless or looping
+    /// material always suspends. Default is 1.0.
+    /// </summary>
+    public double PauseShortSoundEffectSeconds { get; set; } = 1.0;
+
+    /// <summary>
+    /// Optional collection of serialized <see cref="EngineState"/>s to mount at initialization.
+    /// </summary>
+    public List<StateFileMount>? StateFiles { get; set; }
+
+    #region ConfigurationSections
+
+    /// <summary>
+    /// Gets or sets a collection of structured configuration values organized into named sections.
+    /// <para>
+    /// Each top-level key represents a logical configuration section (for example, <c>"graphics"</c>, 
+    /// <c>"audio"</c>, or <c>"input"</c>). Each section contains a set of string-based key/value pairs 
+    /// that define configurable aspects of the engine or application.
+    /// </para>
+    /// <para>
+    /// This property is intended for persistent configuration data such as user preferences, engine 
+    /// tuning parameters, or feature flags. It is fully serialized and restored as part of the 
+    /// <see cref="EngineConfiguration"/> lifecycle.
+    /// </para>
+    /// <para>
+    /// Unlike runtime state containers (such as <c>EngineState</c> or <c>ValueBag</c>), values stored here 
+    /// are expected to be stable, portable, and environment-agnostic. They should not represent transient 
+    /// gameplay state or frequently mutating runtime data.
+    /// </para>
+    /// <para>
+    /// The structure is intentionally string-based to ensure compatibility with serialization formats 
+    /// and external tooling, while still allowing flexible organization without requiring changes to 
+    /// the core configuration schema.
+    /// </para>
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// // Set values
+    /// engineConfiguration.ConfigurationSections["audio"]["volume"] = "0.8";
+    /// engineConfiguration.ConfigurationSections["graphics"]["resolution"] = "1920x1080";
+    ///
+    /// // Read values
+    /// var volume = engineConfiguration.ConfigurationSections["audio"]["volume"];
+    /// var resolution = engineConfiguration.ConfigurationSections["graphics"]["resolution"];
+    /// </code>
+    /// </example>
+    [JsonInclude]
+    public Dictionary<string, Dictionary<string, string>> ConfigurationSections { get; set; } = new();
+
+    /// <summary>
+    /// Determines whether the specified configuration section exists.
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <returns>
+    /// <see langword="true"/> if the section exists; otherwise, <see langword="false"/>.
+    /// </returns>
+    public bool HasConfigurationSection(string section)
+    {
+        return ConfigurationSections.ContainsKey(section);
+    }
+
+    /// <summary>
+    /// Creates a configuration section if it does not already exist.
+    /// </summary>
+    /// <param name="section">The name of the configuration section to create.</param>
+    /// <returns>
+    /// The existing or newly created dictionary for the specified section.
+    /// </returns>
+    public Dictionary<string, string> CreateConfigurationSection(string section)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+        if (!ConfigurationSections.TryGetValue(section, out var values))
+        {
+            values = new Dictionary<string, string>();
+            ConfigurationSections[section] = values;
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// Removes the specified configuration section and all key/value pairs contained within it.
+    /// </summary>
+    /// <param name="section">The name of the configuration section to remove.</param>
+    /// <returns>
+    /// <see langword="true"/> if the section was removed; otherwise, <see langword="false"/>.
+    /// </returns>
+    public bool RemoveConfigurationSection(string section)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+        return ConfigurationSections.Remove(section);
+    }
+
+    /// <summary>
+    /// Gets a read-only view of all key/value pairs in the specified configuration section.
+    /// </summary>
+    /// <param name="section">The name of the configuration section to retrieve.</param>
+    /// <returns>
+    /// A read-only dictionary containing the section values, or <see langword="null"/> if the section does not exist.
+    /// </returns>
+    public IReadOnlyDictionary<string, string>? GetConfigurationSection(string section)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+        return ConfigurationSections.TryGetValue(section, out var values)
+            ? values
+            : null;
+    }
+
+    /// <summary>
+    /// Determines whether a configuration value exists in the specified section.
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <param name="key">The configuration key to check.</param>
+    /// <returns>
+    /// <see langword="true"/> if the section and key exist; otherwise, <see langword="false"/>.
+    /// </returns>
+    public bool HasConfigurationValue(string section, string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        return ConfigurationSections.TryGetValue(section, out var values)
+            && values.ContainsKey(key);
+    }
+
+    /// <summary>
+    /// Gets a configuration value from the specified section.
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <param name="key">The configuration key to retrieve.</param>
+    /// <param name="defaultValue">The value to return if the section or key does not exist.</param>
+    /// <returns>
+    /// The stored configuration value, or <paramref name="defaultValue"/> if no value exists.
+    /// </returns>
+    public string? GetConfigurationValue(string section, string key, string? defaultValue = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        return ConfigurationSections.TryGetValue(section, out var values)
+            && values.TryGetValue(key, out var value)
+                ? value
+                : defaultValue;
+    }
+
+    /// <summary>
+    /// Sets a configuration value in the specified section, creating the section if necessary.
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <param name="key">The configuration key to set.</param>
+    /// <param name="value">The string value to store.</param>
+    public void SetConfigurationValue(string section, string key, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        var values = CreateConfigurationSection(section);
+        values[key] = value;
+    }
+
+    /// <summary>
+    /// Removes a configuration value from the specified section.
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <param name="key">The configuration key to remove.</param>
+    /// <returns>
+    /// <see langword="true"/> if the value was removed; otherwise, <see langword="false"/>.
+    /// </returns>
+    public bool RemoveConfigurationValue(string section, string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        return ConfigurationSections.TryGetValue(section, out var values)
+            && values.Remove(key);
+    }
+
+    /// <summary>
+    /// Clears all key/value pairs from the specified configuration section without removing the section itself.
+    /// </summary>
+    /// <param name="section">The name of the configuration section to clear.</param>
+    /// <returns>
+    /// <see langword="true"/> if the section existed and was cleared; otherwise, <see langword="false"/>.
+    /// </returns>
+    public bool ClearConfigurationSection(string section)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+        if (!ConfigurationSections.TryGetValue(section, out var values))
+            return false;
+
+        values.Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Removes all configuration sections and all contained key/value pairs.
+    /// </summary>
+    public void ClearConfigurationSections()
+    {
+        ConfigurationSections.Clear();
+    }
+
+    /// <summary>
+    /// Gets or sets a configuration section by name.
+    /// <para>
+    /// When getting, returns the existing section if present; otherwise <see langword="null"/>.
+    /// When setting, replaces the entire section with the provided dictionary.
+    /// </para>
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <returns>
+    /// The dictionary of key/value pairs for the section, or <see langword="null"/> if the section does not exist.
+    /// </returns>
+    public Dictionary<string, string>? this[string section]
+    {
+        get
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+            return ConfigurationSections.TryGetValue(section, out var values)
+                ? values
+                : null;
+        }
+        set
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+            if (value == null)
+            {
+                ConfigurationSections.Remove(section);
+            }
+            else
+            {
+                ConfigurationSections[section] = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a configuration value using section and key.
+    /// <para>
+    /// When getting, returns the value if found; otherwise <see langword="null"/>.
+    /// When setting, creates the section if necessary and stores the value.
+    /// </para>
+    /// </summary>
+    /// <param name="section">The name of the configuration section.</param>
+    /// <param name="key">The configuration key within the section.</param>
+    /// <returns>
+    /// The stored configuration value, or <see langword="null"/> if not found.
+    /// </returns>
+    public string? this[string section, string key]
+    {
+        get
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(section);
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            return ConfigurationSections.TryGetValue(section, out var values)
+                && values.TryGetValue(key, out var value)
+                    ? value
+                    : null;
+        }
+        set
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(section);
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            if (value == null)
+            {
+                if (ConfigurationSections.TryGetValue(section, out var values))
+                {
+                    values.Remove(key);
+                }
+                return;
+            }
+
+            if (!ConfigurationSections.TryGetValue(section, out var sectionValues))
+            {
+                sectionValues = new Dictionary<string, string>();
+                ConfigurationSections[section] = sectionValues;
+            }
+
+            sectionValues[key] = value;
+        }
+    }
+
+    #endregion ConfigurationSections
+}

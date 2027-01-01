@@ -1,5 +1,5 @@
-using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Host.Input.Touch;
+using CodeBrix.GameEngine.Host.Input.Mouse;
+using CodeBrix.GameEngine.Host.Input.Touch;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SilverAssertions;
@@ -7,7 +7,7 @@ using Windows.Devices.Input;
 using Xunit;
 using WuxPointerUpdateKind = Windows.UI.Input.PointerUpdateKind;
 
-namespace CodeBrix.Platform.GameEngine.Host.Tests;
+namespace CodeBrix.GameEngine.Host.Tests;
 
 /// <summary>
 /// The touch adapter keeps the contacts it tracks (marked handled, so a parent of the surface does not
@@ -89,5 +89,25 @@ public class CodeBrixTouchInputAdapterTests
         args.Handled.Should().BeTrue();
         touch.ActiveTouches.Should().ContainSingle().Which.Id.Should().Be(0);
         _parentPressedCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void An_element_that_is_not_the_2D_surface_tells_its_own_size()
+    {
+        //Arrange
+        _surface.Width = 320;
+        _surface.Height = 200;
+        _surface.Measure(new Windows.Foundation.Size(320, 200));
+        _surface.Arrange(new Windows.Foundation.Rect(0, 0, 320, 200));
+        using var adapter = new CodeBrixTouchInputAdapter(_surface);
+        var before = adapter.SurfaceSize;
+
+        //Act
+        TestPointerEvents.Raise(_surface, UIElement.PointerPressedEvent, TestPointerEvents.Create(_surface,
+            WuxPointerUpdateKind.LeftButtonPressed, leftPressed: true, deviceType: PointerDeviceType.Touch, pointerId: 7));
+
+        //Assert
+        before.Should().BeNull();
+        adapter.SurfaceSize.Should().Be(new System.Drawing.SizeF(320f, 200f));
     }
 }

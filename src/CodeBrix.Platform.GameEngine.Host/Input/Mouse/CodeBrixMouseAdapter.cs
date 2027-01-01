@@ -3,13 +3,13 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Input.Keyboard;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Mouse;
+namespace CodeBrix.GameEngine.Host.Input.Mouse;
 
 /// <summary>
 /// Provides a mouse/pointer input adapter for CodeBrix.Platform applications, tracking pointer

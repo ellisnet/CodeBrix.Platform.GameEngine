@@ -5,21 +5,21 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Text;
-using CodeBrix.Platform.GameEngine.Audio;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Cards;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Dice;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Layout;
-using CodeBrix.Platform.GameEngine.Drawing;
-using CodeBrix.Platform.GameEngine.Drawing.Direct.DrawLists;
-using CodeBrix.Platform.GameEngine.Input.Mouse;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.Scenes;
+using CodeBrix.GameEngine.Audio;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.CardsAndDice.Cards;
+using CodeBrix.GameEngine.CardsAndDice.Dice;
+using CodeBrix.GameEngine.CardsAndDice.Layout;
+using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Direct.DrawLists;
+using CodeBrix.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Views;
+using CodeBrix.GameEngine.Scenes;
 using Microsoft.Extensions.Logging;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Table;
+namespace CodeBrix.GameEngine.CardsAndDice.Table;
 
 /// <summary>
 /// Animated cards and dice with optional engine wiring. Mutate on the engine thread, or before start.

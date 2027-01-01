@@ -2,12 +2,12 @@ using System;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Xml.Linq;
-using CodeBrix.Platform.GameEngine.CardsAndDice.Assets;
-using CodeBrix.Platform.GameEngine.Drawing;
+using CodeBrix.GameEngine.CardsAndDice.Assets;
+using CodeBrix.GameEngine.Drawing;
 using SilverAssertions;
 using Xunit;
 
-namespace CodeBrix.Platform.GameEngine.CardsAndDice.Tests;
+namespace CodeBrix.GameEngine.CardsAndDice.Tests;
 
 public class AssetCatalogTests
 {

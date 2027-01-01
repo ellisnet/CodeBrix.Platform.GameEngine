@@ -1,11 +1,11 @@
 using System;
 using System.Drawing;
-using CodeBrix.Platform.GameEngine;
-using CodeBrix.Platform.GameEngine.Drawing.Direct;
-using CodeBrix.Platform.GameEngine.Rendering;
-using CodeBrix.Platform.GameEngine.Rendering.Backbuffers;
-using CodeBrix.Platform.GameEngine.Rendering.Views;
-using CodeBrix.Platform.GameEngine.Skia;
+using CodeBrix.GameEngine;
+using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Rendering;
+using CodeBrix.GameEngine.Rendering.Backbuffers;
+using CodeBrix.GameEngine.Rendering.Views;
+using CodeBrix.GameEngine.Skia;
 using CodeBrix.GraphicsCore.Skia;
 
 namespace GpuRender.Game;

@@ -4,7 +4,7 @@ using System.IO;
 using CodeBrix.GraphicsCore.Svg;
 using CodeBrix.GraphicsCore.Skia;
 
-namespace CodeBrix.Platform.GameEngine.KenneyAssets.Materialize;
+namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
 /// Turns the SVG vector art in a Kenney bundle into a bitmap, which is the only form the engine's

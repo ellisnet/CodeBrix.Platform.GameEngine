@@ -1,11 +1,11 @@
 using System;
 using System.Threading;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using Microsoft.Extensions.Logging;
 using Windows.Devices.Input;
 using Windows.Foundation;
 
-namespace CodeBrix.Platform.GameEngine.Host.Input.Mouse;
+namespace CodeBrix.GameEngine.Host.Input.Mouse;
 
 /// <summary>
 /// An FPS-style relative mouse session ("mouse look") for software-rendered games:

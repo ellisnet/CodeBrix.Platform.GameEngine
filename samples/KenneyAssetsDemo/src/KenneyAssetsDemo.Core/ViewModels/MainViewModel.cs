@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
-using System.IO;
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using KenneyAssetsDemo.Game;
 using Microsoft.Extensions.Logging;
@@ -51,7 +50,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         _host = new KenneyAssetsDemoGameHost(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
 
         // Information keeps the demo's own start-up report and the engine's milestones on the console
         // without the per-cycle detail the engine logs at Debug. The report itself is written straight

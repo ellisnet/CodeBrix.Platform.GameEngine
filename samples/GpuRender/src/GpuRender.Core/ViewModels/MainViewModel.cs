@@ -1,9 +1,8 @@
-using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.Platform.Simple;
 using GpuRender.Game;
 using System;
 using System.Diagnostics;
-using System.IO;
 
 namespace GpuRender.ViewModels;
 
@@ -47,7 +46,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         _game = new GpuRenderGame(
             canvas,
-            Path.Combine(AppContext.BaseDirectory, "CodeBrix.Platform.Fonts.OpenSans", "Fonts", "OpenSans.ttf"));
+            "CodeBrix.Platform.Fonts.OpenSans/Fonts/OpenSans.ttf");
         _game.Start();
     }
 

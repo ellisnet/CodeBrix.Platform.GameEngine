@@ -1,7 +1,7 @@
 # padcheck
 
 Interactive hardware check for the gamepad support of the engine's host layer
-(`CodeBrix.Platform.GameEngine.Host.Input.Gamepad`).
+(`CodeBrix.GameEngine.Host.Input.Gamepad`).
 
 **Nothing in this folder runs as part of the library build, the test run, or the
 NuGet packaging.** It is a run-by-hand utility, and it is deliberately NOT
@@ -22,6 +22,8 @@ What they cannot cover is the part most likely to be wrong in practice:
 * whether a controller that **sleeps and wakes** is picked back up
 * whether its sticks stay **centered** until it is touched for the first time
 * whether the **keyboard focus** rule works on a real desktop
+* whether the **labels** are the ones printed on the buttons
+* whether it **rumbles**, with the right motor, and stops when it should
 
 Those need a person with a controller. This tool is how that is checked.
 
@@ -52,6 +54,8 @@ dotnet run -- 45                  # direct mode; seconds to poll, defaults to 30
 dotnet run -- 45 --pump           # InputPump (Mode-B) path
 dotnet run -- 120 --window        # with a window, to check the keyboard focus rule
 dotnet run -- 120 --window --without-focus   # starts with input allowed without focus
+dotnet run -- 60 --rumble         # the face buttons let the controller rumble
+dotnet run -- 120 --window --rumble          # and a long rumble ends with the focus
 ```
 
 There is nothing to install. It compiles against the engine source in this
@@ -90,6 +94,21 @@ visible.
    allowed), click into the other window, press **B**: it is reported, marked
    `WITHOUT FOCUS`.
 
+### Labels and rumble (`--rumble`)
+
+1. Read the `Labels` line and compare it with the controller. Every `BUTTON DOWN`
+   line repeats what should be printed on that button.
+2. Press the **bottom** face button: a heavy, slow rumble for one second. The
+   **right** one: a light, quick one. The **left** one: both.
+3. Press the **top** one (five seconds), then the **left shoulder**: it stops at
+   once.
+4. With `--window`, press the **top** one and click into another window: it stops.
+   Pressing buttons there does not start it again.
+5. Press the **top** one and close padcheck or let its time run out: it stops.
+
+Run it with `--pump` too: then the request goes through the engine, to the
+controller used last.
+
 ## What to look for
 
 | Check | Expected |
@@ -104,6 +123,8 @@ visible.
 | Before the first touch | `STICKS CENTERED`, and no stick direction |
 | `Resting-glitch seen` | `False` |
 | Another window has the focus | nothing, unless it is allowed |
+| `Labels` | what is printed on the controller |
+| `RUMBLE ...` | `Accepted` on a controller whose `Rumble` line says yes |
 
 The face-button order check is the important one. Controller mappings are not
 sequential — an Xbox pad over Bluetooth reports A, B, X, Y as buttons `b0`,
