@@ -33,7 +33,7 @@
     the embedded replay, and only register the model generators, which loads nothing.
   -->
   <ItemGroup>
-    <PackageReference Include="CodeBrix.Audio.ModestSynth.MitLicenseForever" Version="1.0.361.211" />
+    <PackageReference Include="CodeBrix.Audio.ModestSynth.MitLicenseForever" Version="1.1.1.1210" />
     <PackageReference Include="CodeBrix.Audio.MusicGeneration.SkyTNT.ApacheLicenseForever" Version="1.0.281.1184" />
     <PackageReference Include="CodeBrix.Audio.MusicGeneration.MuPT.ApacheLicenseForever" Version="1.0.281.1179" />
     <PackageReference Include="CodeBrix.Audio.Samples.FluidR3Gm.MitLicenseForever" Version="1.0.281.1190" />

@@ -119,7 +119,7 @@
     <PackageReference Include="CodeBrix.GraphicsCore.Graphics3D.ApacheLicenseForever" Version="1.0.365.278" />
     <PackageReference Include="CodeBrix.Compression.MitLicenseForever" Version="1.0.284.1022" />
     <!-- The managed part only: the native audio library comes with the Host package. -->
-    <PackageReference Include="CodeBrix.Audio.Core.MitLicenseForever" Version="1.0.361.211" />
+    <PackageReference Include="CodeBrix.Audio.Core.MitLicenseForever" Version="1.1.1.1210" />
     <PackageReference Include="CodeBrix.Json.Extensions.MitLicenseForever" Version="1.0.275.121" />
   </ItemGroup>
 

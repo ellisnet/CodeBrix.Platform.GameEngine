@@ -99,7 +99,7 @@
     <PackageReference Include="CodeBrix.Platform.Graphics.ApacheLicenseForever" Version="1.0.365.1555" />
     <PackageReference Include="CodeBrix.GraphicsCore.ApacheLicenseForever" Version="1.0.365.278" />
     <!-- The native audio library of the desktop systems; the engine core brings only the managed part. -->
-    <PackageReference Include="CodeBrix.Audio.MitLicenseForever" Version="1.0.361.211" />
+    <PackageReference Include="CodeBrix.Audio.MitLicenseForever" Version="1.1.1.1210" />
     <!-- Gamepads (Input/Gamepad). The CodeBrix.Platform heads run on the same library, so an
          application does not get anything new through this reference. -->
     <PackageReference Include="CodeBrix.Sdl3.ZlibLicenseForever" Version="1.0.361.225" />
