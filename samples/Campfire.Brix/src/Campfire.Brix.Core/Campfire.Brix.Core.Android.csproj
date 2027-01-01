@@ -1,0 +1,38 @@
+<Project>
+  <!-- Its own obj/bin folders: this project sits beside Campfire.Brix.Core.csproj, which builds the same sources -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj.android\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin.android\</BaseOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-android37.1</TargetFramework>
+    <SupportedOSPlatformVersion>33</SupportedOSPlatformVersion>
+    <AssemblyName>Campfire.Brix.Core</AssemblyName>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+
+    <!-- Match the namespace used by the app code -->
+    <RootNamespace>Campfire.Brix</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+    <PackageReference Include="CodeBrix.Android.ApacheLicenseForever" Version="1.1.1.638" />
+    <PackageReference Include="CodeBrix.Android.GameEngine.ApacheLicenseForever" Version="1.1.1.638" />
+    <PackageReference Include="CodeBrix.Platform.Fonts.OpenSans.ApacheLicenseForever" Version="1.0.248.1181" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\libs\Campfire.Brix.Game\Campfire.Brix.Game.csproj" />
+    <ProjectReference Include="..\..\..\..\src\CodeBrix.GameEngine\CodeBrix.GameEngine.csproj" />
+    <ProjectReference Include="..\..\..\..\src\CodeBrix.Platform.GameEngine.KenneyAssets\CodeBrix.Platform.GameEngine.KenneyAssets.csproj" />
+  </ItemGroup>
+
+  <!-- The models and the sounds, with the licence files that belong to them. -->
+  <ItemGroup>
+    <None Update="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

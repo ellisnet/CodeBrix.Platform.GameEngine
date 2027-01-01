@@ -103,7 +103,9 @@ rules are plain classes in src/libs/Campfire.Brix.Game with unit tests that play
 whole games. Models and some sounds are Kenney's (CC0), the other sounds are
 made in code; the Survival Kit is read out of its original zip file with the
 KenneyAssets package. samples/Campfire.Brix/README.md explains the controls and
-how the parts work together.
+how the parts work together. It also has an Android head (Campfire.Brix.Android,
+Campfire.Brix.WithAndroid.slnx) that builds the same sources: the example of how
+a game comes to Android.
 
 samples/EffectsDemo
 -------------------

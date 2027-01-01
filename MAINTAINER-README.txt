@@ -90,7 +90,7 @@ REPOSITORY LAYOUT
     samples/                                   complete games/demos
     tools/padcheck/                            hand-run gamepad hardware check
     tools/cards-and-dice/                      CardsAndDice asset import/notices
-    global.json                                selects the test runner; pins no SDK
+    global.json                                selects the test runner and the .NET 10 SDK
     CodeBrix.Platform.GameEngine.slnx          product projects + tests only
 
 Engine-core source is grouped into sub-folders that mirror the sub-namespaces
@@ -123,6 +123,16 @@ Neither samples/ nor tools/ is in the .slnx, deliberately: the solution holds
 only product projects and their tests. Each sample carries its own .slnx.
 Where a sample has tests (samples/<Name>/tests/libs/), they are in the sample's
 .slnx too, so a run over the repository's solution does not include them.
+
+samples/Campfire.Brix has an Android head. It uses the package
+CodeBrix.Android.GameEngine, which is built in the CodeBrix.Android repository
+from a published CodeBrix.GameEngine.Core; the head itself takes the engine and
+KenneyAssets from source like every sample (NuGet prefers the project to the
+package of the same id). So after a change of the engine's internals the head
+runs again only with a CodeBrix.Android.GameEngine built for it. The sample has a
+global.json of its own, without an SDK, because Android needs the .NET 11 SDK,
+and a second solution, Campfire.Brix.WithAndroid.slnx, so that Campfire.Brix.slnx
+builds without the android workload.
 The C# tool under tools/ (padcheck) follows the family's tools/<name>/<name>.csproj
 shape: an Exe with IsPackable=false that ships in no package and is built and
 run by hand.

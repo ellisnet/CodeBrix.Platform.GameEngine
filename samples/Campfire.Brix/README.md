@@ -33,7 +33,7 @@ button there.
 
 The controller rumbles when something important happens: wood on the fire, a friend found or home, a low fire, and the
 end. `Rumble: on` on the instructions switches it off; the choice is kept in
-`settings.json` beside the program.
+`settings.json` beside the program (on Android in the folder of the application).
 
 With headphones the friends and the fire are heard all around the fox: in front, behind, left and right, with the light
 echo of a forest. So the ears help to find a friend, and the way back to the camp. On loudspeakers `3D sound: on`, beside
@@ -46,6 +46,20 @@ dotnet run --project src/Campfire.Brix.Linux   -c Release     # Linux
 dotnet run --project src/Campfire.Brix.MacOS   -c Release     # macOS
 dotnet run --project src/Campfire.Brix.Windows -c Release     # Windows
 ```
+
+On Android, with the .NET 11 SDK, its `android` workload and a connected device:
+
+```
+dotnet build src/Campfire.Brix.Android -c Release -t:Install
+```
+
+The game has no controls on the screen: play it with a controller or a keyboard.
+
+The Android head is the same game. Nothing in the code of the game knows about it: `Campfire.Brix.Core.Android.csproj`
+builds the sources of `Campfire.Brix.Core` with the CodeBrix.Android packages in the place of the CodeBrix.Platform
+packages, and `Campfire.Brix.Android` holds the two classes every Android application has. `Campfire.Brix.WithAndroid.slnx`
+has everything; `Campfire.Brix.slnx` needs no Android workload. The `global.json` of this folder is there for the .NET 11
+SDK, because the one of the repository selects .NET 10.
 
 ## What the sample exercises
 
@@ -99,12 +113,14 @@ change: they check that every forest can be won with wood, and that nobody wins 
 
 ```
 Campfire.Brix.slnx
+Campfire.Brix.WithAndroid.slnx          the same and the Android head
 src/libs/Campfire.Brix.Game/            the rules: Forest/, Play/, Texts/ and GameBalance
 src/Campfire.Brix.Core/                 Hosting/ (engine, input, screens), Rendering/ (3D), Audio/, ViewModels/, Assets/
 src/Campfire.Brix.UI/                   shared App.xaml and Views/MainPage.xaml
 src/Campfire.Brix.Linux/                platform heads - exactly one head package each
 src/Campfire.Brix.MacOS/
 src/Campfire.Brix.Windows/
+src/Campfire.Brix.Android/
 tests/libs/Campfire.Brix.Game.Tests/    tests of the rules
 ```
 
