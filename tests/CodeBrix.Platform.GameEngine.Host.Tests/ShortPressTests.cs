@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using CodeBrix.Platform.GameEngine.Host.Hosting;
 using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
 using CodeBrix.Platform.GameEngine.Host.Input.Mouse;
 using CodeBrix.Platform.GameEngine.Input.Keyboard;
@@ -163,6 +164,42 @@ public class ShortPressTests : IDisposable
 
         //Assert
         _events.Should().Equal("Pressed", "Released");
+    }
+
+    [Fact]
+    public void A_key_held_while_the_window_loses_the_keyboard_is_released()
+    {
+        //Arrange - the KeyUp goes to the other window.
+        using var adapter = new CodeBrixKeyboardAdapter(_surface);
+        KeyboardEventPoller.Initialize(adapter);
+        RaiseKey(UIElement.KeyDownEvent);
+        bool wasDown = adapter.IsDown((int)VirtualKey.Space);
+
+        //Act
+        GameWindowLifecycle.ReleaseHeldKeys(null);
+        FinishReleases(adapter);
+
+        //Assert
+        wasDown.Should().BeTrue();
+        adapter.IsDown((int)VirtualKey.Space).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_key_pressed_again_after_the_window_has_lost_the_keyboard_is_down()
+    {
+        //Arrange
+        using var adapter = new CodeBrixKeyboardAdapter(_surface);
+        KeyboardEventPoller.Initialize(adapter);
+        RaiseKey(UIElement.KeyDownEvent);
+        GameWindowLifecycle.ReleaseHeldKeys(null);
+        FinishReleases(adapter);
+
+        //Act
+        RaiseKey(UIElement.KeyDownEvent);
+
+        //Assert
+        adapter.IsDown((int)VirtualKey.Space).Should().BeTrue();
+        adapter.GetPressCount((int)VirtualKey.Space).Should().Be(2);
     }
 
     // A release is shown on a later pass of the dispatcher, which does not run in this test.

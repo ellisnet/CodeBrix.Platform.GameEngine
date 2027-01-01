@@ -45,7 +45,9 @@ namespace CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
 /// </para>
 /// <para>
 /// Losing keyboard focus releases every held key: a key released while focus is elsewhere (in a menu, a
-/// dialog, another window) never sends its KeyUp here and would otherwise stay down.
+/// dialog) never sends its KeyUp here and would otherwise stay down. When the whole window loses the keyboard
+/// (Alt+Tab), the surface stays the focused element of its page, so the adapter hears nothing;
+/// <see cref="CodeBrix.Platform.GameEngine.Host.Hosting.GameWindowLifecycle"/> releases the held keys then.
 /// </para>
 /// </remarks>
 public sealed class CodeBrixKeyboardAdapter : IKeyboardAdapter, IKeyClaimingAdapter, IDisposable
@@ -219,11 +221,18 @@ public sealed class CodeBrixKeyboardAdapter : IKeyboardAdapter, IKeyClaimingAdap
             _element.Focus(FocusState.Programmatic);
     }
 
-    // A key released after focus has moved away (into a menu, a dialog, another window) never sends its
+    // A key released after focus has moved away (into a menu, a dialog) never sends its
     // KeyUp to this element, so it would stay down for good - a stuck Alt, a stuck movement key. Losing
     // focus releases every held key, through the same deferred release as OnKeyUp, so a KeyDown for a
     // key still physically held (focus coming straight back) keeps it down.
-    private void OnLostFocus(object sender, RoutedEventArgs e)
+    private void OnLostFocus(object sender, RoutedEventArgs e) => ReleaseHeldKeys();
+
+    // The element whose keys are read, for GameWindowLifecycle.
+    internal UIElement Element => _element;
+
+    // Also called by GameWindowLifecycle when the window loses the keyboard: the surface keeps the focus
+    // inside its page then, and no KeyUp comes either.
+    internal void ReleaseHeldKeys()
     {
         if (_isDisposed) return;
 

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using CodeBrix.Platform.GameEngine.Host.Input.Keyboard;
 using CodeBrix.Platform.GameEngine.Host.Rendering;
+using CodeBrix.Platform.GameEngine.Input.Keyboard;
 using Microsoft.UI.Xaml;
 
 namespace CodeBrix.Platform.GameEngine.Host.Hosting;
@@ -29,8 +31,8 @@ namespace CodeBrix.Platform.GameEngine.Host.Hosting;
 /// Activated: the hosts' canvases take keyboard focus (deferred to the dispatcher, so it lands after
 /// whatever moved focus finishes) and their <c>OnWindowActivated</c> hooks run. Without this, alt-tabbing
 /// away and back leaves keys going to whatever else held focus, and the keyboard seems dead until the canvas
-/// is clicked. Deactivated: the hosts' <c>OnWindowDeactivated</c> hooks run. Keys held while focus leaves
-/// the canvas are already released by the keyboard adapter itself.
+/// is clicked. Deactivated: every held key is released, because its KeyUp goes to the other window and the
+/// key would stay down for the game, and the hosts' <c>OnWindowDeactivated</c> hooks run.
 /// </para>
 /// <para>
 /// Every hook runs on the UI thread. Dispose the returned object to detach from the window.
@@ -125,9 +127,28 @@ public sealed class GameWindowLifecycle : IDisposable
     private void OnVisibilityChanged(object sender, Windows.UI.Core.VisibilityChangedEventArgs e) =>
         _coordinator.OnVisibilityChanged(e.Visible);
 
-    private void OnActivated(object sender, WindowActivatedEventArgs e) =>
-        _coordinator.OnActivationChanged(
-            e.WindowActivationState != Windows.UI.Core.CoreWindowActivationState.Deactivated);
+    private void OnActivated(object sender, WindowActivatedEventArgs e)
+    {
+        bool isActive = e.WindowActivationState != Windows.UI.Core.CoreWindowActivationState.Deactivated;
+        if (!isActive)
+            ReleaseHeldKeys(Window.Content?.XamlRoot);
+
+        _coordinator.OnActivationChanged(isActive);
+    }
+
+    /// <summary>
+    /// Releases the keys the player holds, if the game surface the keyboard is read from is in the window.
+    /// </summary>
+    /// <param name="windowRoot">The root of the window; <see langword="null"/> if it is not known.</param>
+    internal static void ReleaseHeldKeys(XamlRoot? windowRoot)
+    {
+        if (KeyboardEventPoller.Instance?.Adapter is not CodeBrixKeyboardAdapter adapter)
+            return;
+
+        var surfaceRoot = adapter.Element.XamlRoot;
+        if (windowRoot is null || surfaceRoot is null || ReferenceEquals(windowRoot, surfaceRoot))
+            adapter.ReleaseHeldKeys();
+    }
 
     private IReadOnlyList<IWindowLifecycleParticipant> ParticipantsInWindow()
     {

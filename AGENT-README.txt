@@ -540,8 +540,9 @@ canvas whenever the window is activated.
     Workspace switches are not visibility changes and do not pause.
   * Activated -> the canvas takes focus through its dispatcher (after whatever
     moved focus finishes). Without this, alt-tab away and back leaves the
-    keyboard silently dead until the canvas is clicked. Keys held while focus
-    leaves the canvas are released by CodeBrixKeyboardAdapter itself (see INPUT).
+    keyboard silently dead until the canvas is clicked.
+  * Deactivated -> every held key is released (its KeyUp goes to the other
+    window). Without this, a key held during alt-tab stays down for the game.
   * Replaces the hand-wired Window.VisibilityChanged / Window.Activated
     handlers, and the page and view-model plumbing that carried them to the
     host.
@@ -1095,7 +1096,9 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   EVERY key (1-255) with a focused game, Tab and F-keys included.
   When the game surface loses keyboard focus the adapter releases every held
   key (a KeyUp that happens while focus is elsewhere never reaches it), so
-  IsDown never reports a key stuck down after a menu, dialog or alt-tab.
+  IsDown never reports a key stuck down after a menu or a dialog. For alt-tab
+  the window needs GameWindowLifecycle.Attach: the canvas keeps the focus inside
+  its page then, so the adapter alone does not notice.
 
   THE MOUSE THROTTLE IS REAL (it silently did nothing in earlier versions).
   With the 0.03 s default, at most one mouse event per 30 ms reaches the game.
