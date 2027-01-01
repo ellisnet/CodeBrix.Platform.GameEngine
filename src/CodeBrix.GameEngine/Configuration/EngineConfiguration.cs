@@ -105,6 +105,36 @@ public partial class EngineConfiguration
         }
     }
 
+    private bool _integerScaling;
+
+    /// <summary>
+    /// Gets or sets whether the finished Backbuffer image is only ever shown at a whole number of times its size, so
+    /// that every pixel of pixel art is equally large. The rest of the surface is filled with bars. The default is
+    /// <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The number counts pixels of the display and is rounded down. A surface smaller than the image shows the whole
+    /// image at a smaller scale. Mouse and touch positions follow the picture.
+    /// </para>
+    /// <para>
+    /// Use it with a pinned render resolution and with <see cref="RenderScalingFilter"/> set to
+    /// <see cref="RenderScalingFilter.NearestNeighbor"/>. Setting it presents every registered surface in full on
+    /// its next frame.
+    /// </para>
+    /// </remarks>
+    public bool IntegerScaling
+    {
+        get => _integerScaling;
+        set
+        {
+            _integerScaling = value;
+
+            foreach (var surface in RenderSurfaceHostRegistry.Snapshot())
+                surface.InvalidatePresentation();
+        }
+    }
+
     private int _targetFPS = 60;
 
     /// <summary>

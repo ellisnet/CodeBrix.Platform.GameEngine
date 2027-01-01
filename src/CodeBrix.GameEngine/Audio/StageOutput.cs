@@ -299,7 +299,7 @@ internal sealed class StageOutput : ISampleProvider, IEnginePausableAudio, IMixe
     // The whole volume belongs to the scene, so that a slider at zero is silent at once, echoes too.
     void IMixerVoice.ApplyMixerVolume()
     {
-        float volume = AudioMixer.MasterVolume;
+        float volume = AudioMixer.HeardMasterVolume;
         foreach (SceneSlot slot in _slots)
             slot.Scene.MasterGain = volume;
     }

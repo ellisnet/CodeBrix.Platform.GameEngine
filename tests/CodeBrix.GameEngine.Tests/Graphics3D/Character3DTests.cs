@@ -183,6 +183,28 @@ public class Character3DTests
     }
 
     [Fact]
+    public void a_clip_played_once_goes_on_when_it_is_also_the_next_one()
+    {
+        //Arrange
+        using var gpu = new TestGraphics();
+        (TestScene scene, Character3D character) = SceneWith(gpu, "idle", "walk", "jump");
+        character.Clip = "jump";
+        character.PlayOnce("jump");
+
+        //Act
+        Draw(gpu, scene, 18);
+        bool isPlayingOnce = character.IsPlayingOnce;
+        float time = character.Instance!.Animation.FindState(2).Time;
+        Draw(gpu, scene, 1);
+
+        //Assert
+        isPlayingOnce.Should().BeFalse();
+        character.PlayingClip.Should().Be("jump");
+        character.Instance!.Animation.FindState(2).Time.Should().NotBe(time);
+        scene.Unload(gpu.Context);
+    }
+
+    [Fact]
     public void carried_things_go_and_turn_and_disappear_with_the_character()
     {
         //Arrange

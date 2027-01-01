@@ -82,12 +82,16 @@ KEY NAMESPACES / USINGS
 Which type lives where:
     .CardsAndDice          EngineCardsAndDiceExtensions (UseCardsAndDice)
     .CardsAndDice.Cards    CardDefinition, Card, CardPile, Deck, BuiltInDecks,
-                           CardComposer
+                           PlayingCardData, PlayingCardSuit, CardComposer,
+                           CardFace, ComposedCard, CardTextBox, CardTextAlign,
+                           TextOverflow, TextSvg, CardParagraph, CardTextLine,
+                           CardGlyph
     .CardsAndDice.Dice     Die, DieFace
     .CardsAndDice.Layout   CardLayout, CardLayouts, CardPose, OccupiedDropRule
     .CardsAndDice.Table    CardsAndDiceTable, TableArea, TableDie,
                            CardSelectionMode, DealStyle, DealAnimation,
-                           DealSequence, ArtworkPreparation
+                           DealSequence, QueuedStep, DieRollResult, TableStyle,
+                           ArtworkPreparation
     .CardsAndDice.Assets   AssetCatalog, AssetEntry (in the Assets assembly)
 
 A game that never touches the engine (rules code, tests) needs only .Cards,
@@ -156,11 +160,72 @@ from table.LabelTypeface (without one, the default typeface of the computer);
 keep it alive until the table is disposed. Bundled faces and symbols are
 self-contained vector art, and the simple cards' lettering is vector paths.
 
+BuiltInDecks.PlayingCardDefinitions and TarotDefinitions give the definitions
+alone, for a deck with fewer or other cards. Every bundled playing card has a
+PlayingCardData (Suit, Rank, IsRed) in Definition.Data; a joker has no Suit and
+Rank 0:
+
+    var piquet = new Deck(BuiltInDecks.PlayingCardDefinitions()
+        .Where(d => d.Data is PlayingCardData { Rank: 1 or >= 7 }));
+
+TEXT ON CARDS
+=============
+Give CardComposer.Compose a CardFace instead of single values when the texts must
+fit, when they are not centered, or when players write them:
+
+    // font: a GfxTypeface the game loaded from its own font file
+    var card = CardComposer.Compose(font, new CardFace("Fire", 6)
+    {
+        SymbolSvg = AssetCatalog.ReadSvg("symbols/original/fire.svg"),
+        Description = text, DescriptionAlign = CardTextAlign.Left,
+        Accent = "#e69a70",
+    });
+    table.RegisterSvg("my/fire", card.Svg);
+    if (card.IsDescriptionCut) { /* the text is too long for the card */ }
+    if (card.Missing.Count > 0) { /* characters the font does not have */ }
+
+Each text is measured and set in its own box (CardComposer.TitleBox, ValueBox,
+DescriptionBox), and the symbol in SymbolBox. The title shrinks to fit two lines
+and the number to fit one. The description shrinks to DescriptionMinSize; what does
+not fit then is cut, and IsDescriptionCut tells it. DescriptionOverflow changes
+that: TextOverflow.ShrinkTo(size) or TextOverflow.Cut. SymbolSvg is an SVG document,
+bundled or the game's own, drawn in the accent color; without one there is no
+symbol, and without a Value no number. The Compose calls that take single values
+place their texts a little differently, always centered, and do not measure them.
+
+ComposeTextSvg sets a text in any box, for card artwork of the game's own:
+
+    var rules = CardComposer.ComposeTextSvg(font, text,
+        new CardTextBox(20, 250, 210, 14)    // left, top, width, size of the text
+        {
+            Height = 120, Align = CardTextAlign.Left, Fill = "#2b1d0e",
+            Overflow = TextOverflow.ShrinkTo(8),
+        });
+    string svg = myArtwork.Replace("</svg>", rules.Element + "</svg>");
+
+TextSvg.Size is the size it was written at, IsCut tells that it did not fit, Missing
+lists the characters the font does not have, and Layout gives every line and glyph,
+counted from the top left corner of the box. The rules:
+  - Lines end at a line break in the text and after spaces, never at a no-break
+    space. BreakAnywhere also lets them end between any two characters, for scripts
+    written without spaces.
+  - Spaces at the end of a line do not count for its width and its alignment.
+  - A word wider than the box is broken inside, and IsCut is true.
+  - There is no hyphenation and no justification, and text of both writing
+    directions on one line is not reordered.
+  - A character the font does not have is drawn as the font's own "missing
+    character" sign, which is a mere gap in some fonts. No other font is searched.
+  - Colors are #rgb, #rgba, #rrggbb or #rrggbbaa; others are refused, as are boxes
+    with a width or size that is not positive.
+
 PILE AND DECK RULES
 ===================
-CardPile.Cards is top-first and read-only. Add transfers ownership, Draw removes
-the top or returns null when empty, Collect transfers all, Cut rotates the top
-N under the remainder, Shuffle uses unbiased Fisher-Yates. Deck.Draw/Deal can
+CardPile.Cards is top-first and read-only. Add transfers ownership, Insert does
+so to a position, Remove takes out one card, Draw removes the top or returns null
+when empty, Collect transfers all, Cut rotates the top N under the remainder,
+SortBy sorts by a key, Reverse turns the order round, Shuffle uses unbiased
+Fisher-Yates, and ApplyOrder puts the pile in an order decided elsewhere (entry k
+is the present index of the card that goes to position k). Deck.Draw/Deal can
 place cards into any target pile (Deal forbids the deck's own draw pile).
 Deal returns however many remain; it does not silently recycle discards.
 Deck.Discard checks deck ownership. Deck.Random and optional seeds support
@@ -194,13 +259,19 @@ wiring handles mouse; a custom touch/controller adapter can call Pointer.
 Click raises CardClicked; right-click raises InspectRequested. Games supply their
 own inspection UI. Dice clicks toggle IsHeld and raise DieClicked. Drag preserves
 the grab offset; CancelDrag returns the visual without transferring ownership.
-InputEnabled disables interactions for modal UI; DragEnabled leaves clicks active.
+InputEnabled disables interactions for modal UI, and turning it off ends a drag at
+once; DragEnabled leaves clicks active. The topmost card under the pointer, the
+dragged card and selected cards are outlined.
 TableArea.ShowFrame = false leaves out the faint box around an area; the cards are
 still drawn, and the highlighted box still appears while a card can be dropped
 there. TableArea.Visible = false hides the box and the cards and ignores the
 pointer there; the pile stays in play and can still be dealt from and to.
 RemoveArea takes an area off the table: the pile keeps its cards and can be added
-again, and deal sequences that still need the area are canceled.
+again, and deal sequences that still need the area are canceled. RemoveDie takes a
+die off. Bounds, card sizes, and the center and size of a die are checked when they
+are set.
+table.Style holds the colors and sizes of the boxes, shadows, outlines and labels,
+and the text below a held die (Style.HeldLabel).
 TableArea.AcceptsDrops and CanDrop control acceptance. For SingleCard areas,
 OccupiedRule chooses Reject, Stack, Swap, or Displace into DisplacementPile.
 CardDropped fires after successful transfer. AnimationsCompleted fires when the
@@ -224,6 +295,77 @@ released center and angle, including a move within that same area. Other layouts
 arrange the card automatically. Selection highlights are built in. Multiple
 selection toggles cards independently; a drag moves the grabbed card. None (the
 default selection mode) leaves CardClicked behavior entirely to the game.
+
+WHAT IS UNDER THE POINTER
+-------------------------
+    table.CardAt(point), table.DieAt(point), table.AreaAt(point)   // table coordinates
+    table.PointerPosition, table.HoveredCard
+    table.DraggedCard     // from the press on
+    table.IsDragging      // once it has moved
+    table.DropTarget      // the highlighted area; its rules are asked on release
+
+CardAt finds the topmost card as it is drawn now, rotation and the lift of a
+selected card included. Hidden and shuffling areas, cards deeper in a Stack, and
+the card in flight are not found. Call PointerLeave when the pointer has gone (a
+touch that ended): otherwise the last card stays hovered. AreaOf(pile) gives the
+area of a pile; GetCardPose and GetCardTargetPose tell where a card is drawn and
+where it is going, for drawing something of your own on it.
+
+ACTIONS OF THE GAME: GATHER, PLACE, DECIDED RESULTS
+===================================================
+These move cards at once and animate afterwards. They do not ask drop rules:
+
+    table.Gather(area, new[] { p1.Pile, p2.Pile }, faceUp: false);
+    table.GatherDeck(deck);
+    table.PlaceCard(card, board, new CardPose(new Vector2(640, 300), -15));
+
+Gather moves all cards of the piles to the bottom of the area's pile, keeping
+their order, and can turn them to one side. GatherDeck does what
+Deck.Reset(shuffle: false) does, seen on the table: every card of the deck comes
+home face down, unselected and unrotated. PlaceCard moves one card, which may lie
+in no pile; a pose needs a Manual area. A card the player is dragging is let go,
+and taking the card that is in flight cancels the queued deals.
+
+Results decided elsewhere (a rules engine, a server, a replay) are shown without
+drawing a random number:
+
+    table.ShuffleToOrder(deck.DrawPile, order);          // order as in CardPile.ApplyOrder
+    table.RollTo(new[] { (die, die.Die.FaceIndexOfValue(4)!.Value) });   // die: a TableDie
+
+Both refuse wrong data and then change nothing. RollTo rolls the listed dice, held
+or not. ShuffleToOrder also applies while that pile is still riffling (Shuffle is
+ignored then), and the riffle goes on to its end. RollDie(die) rolls one die of the
+table with its random source, held or not. Every roll raises DiceRolled with the
+faces and RollDecided with the dice and faces.
+
+QUEUED STEPS
+============
+The queue of the deals takes other steps too. They run in order, each after the
+one before it has finished, between and after deals:
+
+    table.QueueStep(new QueuedStep.GatherDeck(deck));
+    table.QueueWait(.3);
+    table.QueueShuffle(deck.DrawPile);
+    table.DealRoundRobin(deck, new[] { p1, p2 }, 5);
+    table.QueueMarker(1);
+    table.StepReached += id => { if (id == 1) StartTurn(); };
+
+Kinds: Wait, Shuffle, ShuffleToOrder, Flip, Rotate, Roll, RollTo, Gather,
+GatherDeck, Marker. QueueWait, QueueShuffle, QueueFlip, QueueRoll and QueueMarker
+are short forms. Waits follow AnimationSpeed. Random numbers are drawn when the step
+runs. QueueStep refuses a step that is not valid; one that has become impossible
+when its turn comes (its area or die is gone, the pile of a ShuffleToOrder has
+another size) is skipped. Steps wait for a shuffle started outside the queue, and
+direct calls such as Flip or Roll do not wait for the queue.
+
+QueuedSteps lists what has not started, CardInFlight is the card of a deal on its
+way, IsAnimating includes the queue, IsDealing only the deals. CancelSteps cancels
+everything, CancelDeals only the deals; what has started finishes on its own. Clear
+cancels both. ReducedMotion and CompleteAnimations run the whole queue at once.
+
+Events are raised inside Update, at the same point of the queue at any frame rate
+and speed. Steps (not deals) that a handler queues start with the next Update, so a
+handler of StepReached may queue the next round for ever.
 
 SEQUENTIAL DEALS AND FREE PLACEMENT
 ===================================
@@ -270,8 +412,11 @@ layout. These are scripted game actions and bypass drag/drop acceptance rules.
 Cards are not reserved; exhaustion finishes remaining requests without
 recycling discards. CancelDeals, Clear and Dispose cancel pending work,
 retaining launched cards in their destination and leaving unlaunched cards in
-the deck. Deal remains an immediate logical batch with simultaneous motion; use
-the queued APIs for dealer-style cadence.
+the deck. When the game itself moves the card that is on its way, for example with
+Deck.Reset, the queued deals are canceled and the game's place and facing stay. A
+deal that takes the card the player is dragging ends the drag. Deal remains an
+immediate logical batch with simultaneous motion; use the queued APIs for
+dealer-style cadence.
 
 To leave each player's middle card hidden until clicked, queue three one-round
 DealRoundRobin calls with faceUp true, false, true, and add a CardClicked
@@ -283,6 +428,8 @@ Die.Traditional() supplies a six-sided die with ivory SVG faces and dark pips.
 It tumbles through dotted faces while rolling and settles on its logical result.
 new Die(n) keeps numbered faces and supports n >= 2. Custom DieFace values,
 labels and optional SVG keys support symbolic or weighted-by-repeated-face dice.
+A face's artwork is a symbol drawn on the die; with HasPips = true it is a picture
+of the whole die. Die.SetResult sets or clears a result without a roll.
 Held dice are skipped. PercentileTens()/PercentileUnits() and PercentileResult
 implement 01..100 with 00+0 interpreted as 100. Standard d4/d6/d8/d10/d12/d20
 artwork is supplied; other side counts use generic numbered artwork. These are
@@ -343,8 +490,26 @@ samples/CardsAndDiceDemo in the repository is a complete game and asset gallery
 with Linux, Windows and macOS heads; its README.md describes the
 tables and controls. The test project
 tests/CodeBrix.Platform.GameEngine.CardsAndDice.Tests covers ownership, seeded
-rules, layout, input and animation, dealing, every embedded asset's hash, and
+rules, layout, input and animation, dealing, queued steps, every embedded asset's hash, and
 rendering every embedded SVG.
+
+COMING FROM THE WEB ENGINE'S CARDS AND DICE
+===========================================
+The names are the same in C# casing. What differs:
+  - Objects (Card, CardPile, Deck, TableArea, TableDie) take the place of ids; there
+    is no CardWorld.
+  - Events are C# events raised inside Update, not a queue to drain: there is no
+    event hold, and nothing stalls when nobody listens.
+  - Shuffle on a pile that is still riffling is ignored; ShuffleToOrder is not. A
+    queued Shuffle waits for the riffle and always runs.
+  - A flipping card can be clicked in its full width, and the card in flight does not
+    cover the cards below it.
+  - RemoveArea cancels only the deals that need the area.
+  - The same seed gives other cards and dice than on the web. Share orders and face
+    indexes as data (ShuffleToOrder, RollTo), not seeds.
+  - CardComposer is static and takes the GfxTypeface in each call; a CardFont is not
+    needed. Places in a text (TextStart, TextEnd) count C# characters, and a cut text
+    is told by IsCut, IsDescriptionCut and IsTruncated.
 
 ================================================================================
 END OF AGENT-README

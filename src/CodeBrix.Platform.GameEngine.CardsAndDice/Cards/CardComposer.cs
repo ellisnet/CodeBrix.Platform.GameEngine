@@ -9,7 +9,7 @@ using CodeBrix.GraphicsCore.Skia;
 namespace CodeBrix.GameEngine.CardsAndDice.Cards;
 
 /// <summary>Composes self-contained SVG card faces using embedded glyphs and customizable colors.</summary>
-public static class CardComposer
+public static partial class CardComposer
 {
     /// <summary>Creates a card with title, central symbol, description and value badge. Text is XML-escaped.</summary>
     /// <remarks>

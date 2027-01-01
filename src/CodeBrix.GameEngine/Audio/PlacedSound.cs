@@ -52,7 +52,10 @@ public sealed class PlacedSound
     /// <summary>Gets or sets how the sound becomes quieter with the distance; <see langword="null"/> takes the stage's.</summary>
     public SoundFalloff? Falloff { get; set; }
 
-    /// <summary>Gets or sets the mixer bus, and with it the volume slider of the player that applies.</summary>
+    /// <summary>
+    /// Gets or sets the mixer bus, and with it the volume slider of the player that applies. A bus of the game's own
+    /// (<see cref="AudioMixer.GetBus"/>) is possible too, and the sound starts on it if its <see cref="AudioResource"/> is on one.
+    /// </summary>
     public AudioBus Bus { get; set; } = AudioBus.Sfx;
 
     /// <summary>

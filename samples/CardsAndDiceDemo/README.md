@@ -13,7 +13,8 @@ then reroll once or bank. Start another round to play again. Dice choices
 include five d6s, a polyhedral mix, five d7s and percentile dice.
 
 The DEALER tab shuffles and deals three rounds around three players. Its other
-button tosses one top card to a specified position/angle. Click cards to select;
+button tosses one top card to a specified position/angle. GATHER & SHUFFLE brings
+every card back to the deck and shuffles it, as queued steps of the table. Click cards to select;
 drag them between hands or anywhere on the free board. The library handles the
 queue, arrival events, selection and manual placement.
 

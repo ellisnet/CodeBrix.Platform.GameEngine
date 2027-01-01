@@ -81,6 +81,19 @@ public sealed class AudioResourceManager : IDisposable
         => SfxPool.TryPlay(key, volume, pan, priority);
 
     /// <summary>
+    /// Plays a preloaded sound effect through the shared voice pool as <see cref="TryPlaySfx"/> does, on another mixer
+    /// bus: <c>TryPlaySfxOnBus("hello", AudioMixer.GetBus("voices"))</c>.
+    /// </summary>
+    /// <param name="key">The key of the preloaded audio resource.</param>
+    /// <param name="bus">The bus for this play only.</param>
+    /// <param name="volume">The voice volume, 0.0 to 1.0.</param>
+    /// <param name="pan">The stereo pan position, -1.0 (left) to 1.0 (right).</param>
+    /// <param name="priority">The priority, for a pool that gives up the least important sound.</param>
+    /// <returns><see langword="true"/> if the sound started; otherwise <see langword="false"/>.</returns>
+    public bool TryPlaySfxOnBus(string key, AudioBus bus, float volume = 1.0f, float pan = 0.0f, int priority = 0)
+        => SfxPool.TryPlayOnBus(key, bus, volume, pan, priority);
+
+    /// <summary>
     /// Loads an audio resource from a file on disk.
     /// </summary>
     /// <remarks>If a resource with the same key already exists, it will be disposed and replaced with the new resource.
@@ -297,6 +310,7 @@ public sealed class AudioResourceManager : IDisposable
                 cachedData: cachedData);
 
             clone.PlaybackSpeed = original.soundResource.PlaybackSpeed;
+            clone.Bus = AudioMixer.OwnBusOr(original.soundResource.Bus, clone.Bus);
 
             _soundResources[newKey] = (clone, null);
             RegisterLoadedSound(newKey, clone);
@@ -324,6 +338,7 @@ public sealed class AudioResourceManager : IDisposable
         );
 
         reloadedClone.PlaybackSpeed = original.soundResource.PlaybackSpeed;
+        reloadedClone.Bus = AudioMixer.OwnBusOr(original.soundResource.Bus, reloadedClone.Bus);
         return reloadedClone;
     }
 

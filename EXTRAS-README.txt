@@ -45,9 +45,9 @@ closes, unless something else had paused the game before
 (src/libs/Spot.Brix.Game/GameDialogGate.cs, with tests in the sample's tests/
 folder); a new game that the dialog starts is posted while the engine is still
 paused and runs first when it goes on. Also here: option persistence (music,
-sound effects, jiggle, clouds, GPU) in the "spot" section of a gameengine.json
-pinned to AppContext.BaseDirectory; and EngineState.SaveToFile("savegame.json")
-when a game ends. The GPU option takes effect on the next start.
+sound effects, jiggle, clouds, GPU) through Engine.Storage, in the "spot" section
+of a gameengine.json beside the program; and
+EngineState.SaveToFile("savegame.json") when a game ends. The GPU option takes effect on the next start.
 
 The game is laid out for a picture of one fixed size (SetRenderResolution), which
 the canvas fits into the window. src/libs/Spot.Brix.Game/Game/SpotBoardLayout.cs
@@ -223,7 +223,8 @@ class. What to look at:
     TilesheetRegistry.LoadFromBitmap. The player can open another one with the
     platform's file picker; it is fitted without distortion.
   * A win with a ParticleSurface burst and a sound, best times for each board
-    size (best-times.json beside the program), and saved puzzles (.slider, JSON)
+    size (best-times.json beside the program, through Engine.Storage), and saved
+    puzzles (.slider, JSON)
     that carry their picture along.
 
     dotnet build samples/Slider/Slider.slnx

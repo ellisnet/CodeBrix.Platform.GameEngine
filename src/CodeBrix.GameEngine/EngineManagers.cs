@@ -4,6 +4,7 @@ using CodeBrix.GameEngine.Drawing.Direct;
 using CodeBrix.GameEngine.Drawing;
 using CodeBrix.GameEngine.Drawing.Sprites;
 using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Physics.Collisions;
 using CodeBrix.GameEngine.Rendering.Text;
 using System;
 using System.Collections.Generic;
@@ -37,6 +38,11 @@ public sealed class EngineManagers
     /// <see cref="MusicManager.PlayStreaming"/> plays from.
     /// </summary>
     public StreamingMusicRegistry StreamingMusic { get; } = StreamingMusicRegistry.Instance;
+
+    /// <summary>
+    /// Gets the contacts of the collision step: which colliders touched.
+    /// </summary>
+    public CollisionManager Collisions { get; } = CollisionManager.Instance;
 
     /// <summary>
     /// Gets the direct drawing manager for immediate-mode rendering operations.

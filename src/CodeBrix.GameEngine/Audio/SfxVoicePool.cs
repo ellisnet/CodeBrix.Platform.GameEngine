@@ -103,6 +103,8 @@ public sealed class SfxVoicePool : IDisposable
     /// <summary>
     /// The mixer bus every voice in this pool plays on. Defaults to <see cref="AudioBus.Sfx"/>, so
     /// the player's effects slider controls it. Changing it applies to voices already playing.
+    /// A sound that plays on a bus given to <see cref="TryPlayOnBus(CachedSound, AudioBus, float, float, int)"/>, and an
+    /// <see cref="AudioResource"/> on a bus of the game's own (<see cref="AudioMixer.GetBus"/>), play there instead.
     /// </summary>
     public AudioBus Bus
     {
@@ -130,10 +132,20 @@ public sealed class SfxVoicePool : IDisposable
     /// </param>
     /// <returns><see langword="true"/> if the sound started; <see langword="false"/> if it was dropped.</returns>
     public bool TryPlay(CachedSound sound, float volume = 1.0f, float pan = 0.0f, int priority = 0) =>
-        TryPlay(sound, volume, pan, priority, shot: null);
+        TryPlay(sound, volume, pan, priority, shot: null, bus: null);
+
+    /// <summary>Plays a preloaded sound on a pool voice, on another mixer bus than that of the pool.</summary>
+    /// <param name="sound">The preloaded sound to play.</param>
+    /// <param name="bus">The bus for this play only.</param>
+    /// <param name="volume">The voice volume, 0.0–1.0. Defaults to 1.0.</param>
+    /// <param name="pan">The stereo pan position, -1.0 (left) to 1.0 (right). Defaults to 0.0 (center).</param>
+    /// <param name="priority">The trigger's priority for <see cref="SfxCullPolicy.CullLowestPriority"/>.</param>
+    /// <returns><see langword="true"/> if the sound started; <see langword="false"/> if it was dropped.</returns>
+    public bool TryPlayOnBus(CachedSound sound, AudioBus bus, float volume = 1.0f, float pan = 0.0f, int priority = 0) =>
+        TryPlay(sound, volume, pan, priority, shot: null, bus);
 
     /// <summary>Plays it in 3D sound if <paramref name="shot"/> says where and a place is free there.</summary>
-    internal bool TryPlay(CachedSound sound, float volume, float pan, int priority, StageShot? shot)
+    internal bool TryPlay(CachedSound sound, float volume, float pan, int priority, StageShot? shot, AudioBus? bus)
     {
         ArgumentNullException.ThrowIfNull(sound);
 
@@ -164,7 +176,7 @@ public sealed class SfxVoicePool : IDisposable
                     Size, CullPolicy, priority);
             }
 
-            _voices[slot].Start(sound, volume, pan, priority, ++_playSequence, shot);
+            _voices[slot].Start(sound, volume, pan, priority, ++_playSequence, shot, bus);
             return true;
         }
     }
@@ -180,10 +192,20 @@ public sealed class SfxVoicePool : IDisposable
     /// <param name="priority">The trigger's priority for <see cref="SfxCullPolicy.CullLowestPriority"/>.</param>
     /// <returns><see langword="true"/> if the sound started; <see langword="false"/> if it was dropped.</returns>
     public bool TryPlay(AudioResource resource, float volume = 1.0f, float pan = 0.0f, int priority = 0) =>
-        TryPlay(resource, volume, pan, priority, shot: null);
+        TryPlay(resource, volume, pan, priority, shot: null, bus: null);
+
+    /// <summary>Plays a preloaded <see cref="AudioResource"/> on a pool voice, on another mixer bus than that of the pool.</summary>
+    /// <param name="resource">The preloaded audio resource to play.</param>
+    /// <param name="bus">The bus for this play only.</param>
+    /// <param name="volume">The voice volume, 0.0–1.0. Defaults to 1.0.</param>
+    /// <param name="pan">The stereo pan position, -1.0 (left) to 1.0 (right). Defaults to 0.0 (center).</param>
+    /// <param name="priority">The trigger's priority for <see cref="SfxCullPolicy.CullLowestPriority"/>.</param>
+    /// <returns><see langword="true"/> if the sound started; <see langword="false"/> if it was dropped.</returns>
+    public bool TryPlayOnBus(AudioResource resource, AudioBus bus, float volume = 1.0f, float pan = 0.0f, int priority = 0) =>
+        TryPlay(resource, volume, pan, priority, shot: null, bus);
 
     /// <summary>Plays it in 3D sound if <paramref name="shot"/> says where and a place is free there.</summary>
-    internal bool TryPlay(AudioResource resource, float volume, float pan, int priority, StageShot? shot)
+    internal bool TryPlay(AudioResource resource, float volume, float pan, int priority, StageShot? shot, AudioBus? bus)
     {
         ArgumentNullException.ThrowIfNull(resource);
 
@@ -196,7 +218,7 @@ public sealed class SfxVoicePool : IDisposable
             return false;
         }
 
-        return TryPlay(cached, volume, pan, priority, shot);
+        return TryPlay(cached, volume, pan, priority, shot, bus ?? (AudioMixer.IsOwn(resource.Bus) ? resource.Bus : null));
     }
 
     /// <summary>
@@ -209,10 +231,20 @@ public sealed class SfxVoicePool : IDisposable
     /// <param name="priority">The trigger's priority for <see cref="SfxCullPolicy.CullLowestPriority"/>.</param>
     /// <returns><see langword="true"/> if the sound started; <see langword="false"/> if it was dropped.</returns>
     public bool TryPlay(string key, float volume = 1.0f, float pan = 0.0f, int priority = 0) =>
-        TryPlay(key, volume, pan, priority, shot: null);
+        TryPlay(key, volume, pan, priority, shot: null, bus: null);
+
+    /// <summary>Plays a preloaded audio resource by key on a pool voice, on another mixer bus than that of the pool.</summary>
+    /// <param name="key">The <see cref="AudioResourceManager"/> key of the preloaded resource.</param>
+    /// <param name="bus">The bus for this play only.</param>
+    /// <param name="volume">The voice volume, 0.0–1.0. Defaults to 1.0.</param>
+    /// <param name="pan">The stereo pan position, -1.0 (left) to 1.0 (right). Defaults to 0.0 (center).</param>
+    /// <param name="priority">The trigger's priority for <see cref="SfxCullPolicy.CullLowestPriority"/>.</param>
+    /// <returns><see langword="true"/> if the sound started; <see langword="false"/> if it was dropped.</returns>
+    public bool TryPlayOnBus(string key, AudioBus bus, float volume = 1.0f, float pan = 0.0f, int priority = 0) =>
+        TryPlay(key, volume, pan, priority, shot: null, bus);
 
     /// <summary>Plays it in 3D sound if <paramref name="shot"/> says where and a place is free there.</summary>
-    internal bool TryPlay(string key, float volume, float pan, int priority, StageShot? shot)
+    internal bool TryPlay(string key, float volume, float pan, int priority, StageShot? shot, AudioBus? bus)
     {
         if (!AudioResourceManager.Instance.TryGet(key, out var resource) || resource is null)
         {
@@ -220,7 +252,7 @@ public sealed class SfxVoicePool : IDisposable
             return false;
         }
 
-        return TryPlay(resource, volume, pan, priority, shot);
+        return TryPlay(resource, volume, pan, priority, shot, bus);
     }
 
     /// <summary>Stops every playing voice and returns it to the pool.</summary>
@@ -324,15 +356,17 @@ public sealed class SfxVoicePool : IDisposable
 
     /// <summary>
     /// One reusable pool voice: a pre-allocated player whose per-play graph is a
-    /// <see cref="CachedSoundSampleProvider"/> plus a pan stage (the same mono/stereo/mux
-    /// handling as <see cref="AudioResource"/>); volume rides the player's own master gain.
+    /// <see cref="CachedSoundSampleProvider"/> plus a stage for volume and pan (the same mono/stereo/mux
+    /// handling as <see cref="AudioResource"/>).
     /// </summary>
     private sealed class Voice : IEnginePausableAudio, IMixerVoice, IDisposable
     {
         private readonly SfxVoicePool _pool;
         private readonly IWavePlayer _player;
+        private VolumeAndPanSampleProvider? _gain;
         private TimeSpan _duration;
         private float _volume = 1f;
+        private AudioBus? _ownBus;
 
         private bool _busy;
         private StageVoice? _inSpace;
@@ -351,11 +385,12 @@ public sealed class SfxVoicePool : IDisposable
             AudioMixer.Register(this);
         }
 
-        internal void Start(CachedSound sound, float volume, float pan, int priority, long sequence, StageShot? shot)
+        internal void Start(CachedSound sound, float volume, float pan, int priority, long sequence, StageShot? shot, AudioBus? bus)
         {
             _player.Stop(); // ensure the Stopped state Init requires (also frees a culled voice)
             _inSpace?.End();
             _volume = Math.Clamp(volume, 0f, 1f);
+            _ownBus = bus;
             _inSpace = shot is { } aimed ? aimed.Output.TryAddShort(sound, SpatialVolume, aimed) : null;
             if (_inSpace is not null)
             {
@@ -364,41 +399,28 @@ public sealed class SfxVoicePool : IDisposable
             }
 
             ISampleProvider graph = new CachedSoundSampleProvider(sound);
-            pan = Math.Clamp(pan, -1f, 1f);
-            switch (sound.Channels)
+            if (sound.Channels > 2)
             {
-                case 1:
-                    graph = new PanningSampleProvider(graph) { Pan = pan };
-                    break;
-
-                case 2:
-                {
-                    var stereoPan = new StereoPanSampleProvider(graph);
-                    AudioResource.ApplyStereoPan(stereoPan, pan);
-                    graph = stereoPan;
-                    break;
-                }
-
-                default:
-                {
-                    var mux = new MultiplexingSampleProvider(new[] { graph }, 2);
-                    mux.ConnectInputToOutput(0, 0);
-                    mux.ConnectInputToOutput(1, 1);
-                    var stereoPan = new StereoPanSampleProvider(mux);
-                    AudioResource.ApplyStereoPan(stereoPan, pan);
-                    graph = stereoPan;
-                    break;
-                }
+                var mux = new MultiplexingSampleProvider(new[] { graph }, 2);
+                mux.ConnectInputToOutput(0, 0);
+                mux.ConnectInputToOutput(1, 1);
+                graph = mux;
             }
 
-            _player.Init(graph);
-            _player.Volume = AudioMixer.EffectiveVolume(_volume, _pool.Bus);
+            _gain = new VolumeAndPanSampleProvider(graph, hasPan: true)
+            {
+                Volume = AudioMixer.EffectiveVolume(_volume, Bus),
+                Pan = pan,
+            };
+            _player.Init(_gain);
             SoundOutput.Start(_player);
             Occupy(sound, priority, sequence);
         }
 
+        private AudioBus Bus => _ownBus ?? _pool.Bus;
+
         // The scene has the master volume.
-        private float SpatialVolume => _volume * AudioMixer.GetBusVolume(_pool.Bus);
+        private float SpatialVolume => _volume * AudioMixer.GetBusVolume(Bus);
 
         private void Occupy(CachedSound sound, int priority, long sequence)
         {
@@ -448,9 +470,9 @@ public sealed class SfxVoicePool : IDisposable
             {
                 voice.SetVolume(SpatialVolume);
             }
-            else
+            else if (_gain is { } gain)
             {
-                _player.Volume = AudioMixer.EffectiveVolume(_volume, _pool.Bus);
+                gain.Volume = AudioMixer.EffectiveVolume(_volume, Bus);
             }
         }
 
@@ -474,6 +496,7 @@ public sealed class SfxVoicePool : IDisposable
             }
             else
             {
+                _gain?.Begin();
                 SoundOutput.Start(_player);
             }
         }

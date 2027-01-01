@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace CodeBrix.GameEngine.Files;
 
@@ -10,17 +11,56 @@ namespace CodeBrix.GameEngine.Files;
 /// </summary>
 /// <remarks>
 /// A name starts from the folder of the application and has forward slashes: "Assets/sounds/step.ogg". Upper and lower
-/// case count on every system. Use <see cref="GameStorage"/> for what the game writes itself.
+/// case count on every system. What the game writes itself goes to its
+/// <see cref="IGameStorage"/>.
 /// </remarks>
 public static class GameFiles
 {
-    private static IGameFileSource _source = new FolderGameFileSource(AppContext.BaseDirectory);
+    private static readonly Lock _gate = new();
+    private static volatile IGameFileSource _source = new FolderGameFileSource(AppContext.BaseDirectory);
 
-    /// <summary>Gets or sets where the files come from. The Host of the engine sets it; a test can set its own.</summary>
+    /// <summary>
+    /// Gets or sets where the files come from. The Host of the engine sets it; a test can set its own. While a
+    /// <see cref="GameFileLoader"/> holds files, what is read here has them in front; setting keeps them there.
+    /// </summary>
     public static IGameFileSource Source
     {
         get => _source;
-        set => _source = value ?? throw new ArgumentNullException(nameof(value));
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+
+            // One that was read here while files were loaded and is given back has those of that time in front.
+            if (value is LayeredGameFileSource layered)
+                value = layered.Behind;
+            lock (_gate)
+                Use(Loaded, value);
+        }
+    }
+
+    // Callers hold _gate.
+    private static LoadedGameFiles[] Loaded => _source is LayeredGameFileSource layered ? layered.Front : [];
+
+    private static IGameFileSource Behind => _source is LayeredGameFileSource layered ? layered.Behind : _source;
+
+    private static void Use(LoadedGameFiles[] front, IGameFileSource behind) =>
+        _source = front.Length == 0 ? behind : new LayeredGameFileSource(front, behind);
+
+    /// <summary>Lets loaded files be found, before all others. Does nothing if they are found already.</summary>
+    internal static void PutInFront(LoadedGameFiles files)
+    {
+        lock (_gate)
+        {
+            if (Array.IndexOf(Loaded, files) < 0)
+                Use([files, .. Loaded], Behind);
+        }
+    }
+
+    /// <summary>Takes back <see cref="PutInFront"/>.</summary>
+    internal static void TakeAway(LoadedGameFiles files)
+    {
+        lock (_gate)
+            Use(Array.FindAll(Loaded, other => other != files), Behind);
     }
 
     /// <summary>Says whether there is a file with a name.</summary>

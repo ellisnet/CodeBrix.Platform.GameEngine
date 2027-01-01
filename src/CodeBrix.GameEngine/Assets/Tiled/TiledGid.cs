@@ -1,10 +1,9 @@
-namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
-
+namespace CodeBrix.GameEngine.Assets.Tiled; //CodeBrix (not from Gondwana)
 /// <summary>
-/// Takes a Tiled global tile id apart. Tiled packs three flip flags into the high bits of every cell
+/// Takes a Tiled global tile id apart. Tiled packs four flags into the high bits of every cell
 /// value, so the raw number in a layer's data is not the tile id on its own.
 /// </summary>
-internal static class TiledGid
+public static class TiledGid
 {
     /// <summary>
     /// The bit Tiled sets when a tile is mirrored left to right.
@@ -23,9 +22,15 @@ internal static class TiledGid
     public const uint FlipDiagonallyFlag = 0x20000000u;
 
     /// <summary>
+    /// The bit Tiled sets in a hexagonal map when a tile is turned by 120 degrees. In such a map
+    /// <see cref="FlipDiagonallyFlag"/> turns it by 60 degrees. Other maps do not use this bit.
+    /// </summary>
+    public const uint RotateHexagonal120Flag = 0x10000000u;
+
+    /// <summary>
     /// The bits that hold the tile id itself.
     /// </summary>
-    public const uint TileIdMask = 0x1FFFFFFFu;
+    public const uint TileIdMask = 0x0FFFFFFFu;
 
     /// <summary>
     /// Gets the tile id a cell value refers to, with every flag removed.
@@ -68,4 +73,11 @@ internal static class TiledGid
     /// <param name="gid">The raw cell value from a layer's data.</param>
     /// <returns><see langword="true"/> when the diagonal flip flag is set; otherwise <see langword="false"/>.</returns>
     public static bool IsFlippedDiagonally(uint gid) => (gid & FlipDiagonallyFlag) != 0u;
+
+    /// <summary>
+    /// Determines whether a cell's tile is turned by 120 degrees, which only a hexagonal map does.
+    /// </summary>
+    /// <param name="gid">The raw cell value from a layer's data.</param>
+    /// <returns><see langword="true"/> when the flag is set; otherwise <see langword="false"/>.</returns>
+    public static bool IsRotatedHexagonal120(uint gid) => (gid & RotateHexagonal120Flag) != 0u;
 }

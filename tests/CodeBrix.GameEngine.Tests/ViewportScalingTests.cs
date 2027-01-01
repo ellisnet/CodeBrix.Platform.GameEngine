@@ -31,6 +31,7 @@ public class ViewportScalingTests : IDisposable
         Engine.Instance.EngineDispatcher.Drain();
         Engine.Instance.Configuration.RenderScale = 1f;
         Engine.Instance.Configuration.RenderScalingFilter = RenderScalingFilter.Linear;
+        Engine.Instance.Configuration.IntegerScaling = false;
     }
 
     /// <summary>Restores the global render-scale settings and clears the scene registry.</summary>
@@ -38,6 +39,7 @@ public class ViewportScalingTests : IDisposable
     {
         Engine.Instance.Configuration.RenderScale = 1f;
         Engine.Instance.Configuration.RenderScalingFilter = RenderScalingFilter.Linear;
+        Engine.Instance.Configuration.IntegerScaling = false;
 
         foreach (var scene in _scenes)
             scene.Dispose();
@@ -633,6 +635,96 @@ public class ViewportScalingTests : IDisposable
         //Assert
         buffer.Width.Should().Be(800);
         buffer.Height.Should().Be(500);
+    }
+
+    [Theory]
+    [InlineData(401, 301, 2f, 0, 50)]   // 200 x 100 twice; the odd pixel goes to the right and the bottom
+    [InlineData(1000, 1000, 5f, 0, 250)]
+    [InlineData(100, 100, 0.5f, 0, 25)] // too small for a whole number: the whole image, smaller
+    public void FitInteger_uses_a_whole_number_and_begins_at_a_whole_pixel(
+        int adapterWidth, int adapterHeight, float scale, int left, int top)
+    {
+        //Act
+        var transform = PresentationTransform.FitInteger(200, 100, adapterWidth, adapterHeight);
+
+        //Assert
+        transform.Scale.Should().Be(scale);
+        transform.DestinationRect.Should().Be(GfxRect.Create(left, top, 200 * scale, 100 * scale));
+        PresentationTransform.FitInteger(200, 100, 0, 100).Should().Be(default(PresentationTransform));
+    }
+
+    [Fact]
+    public void integer_scaling_changes_the_picture_and_the_pointer_together_and_can_be_switched_at_any_time()
+    {
+        //Arrange
+        var adapter = new TestAdapter(1000, 700);
+        adapter.SetLogicalSize(320, 180);
+        float usual = adapter.PresentationScale;
+
+        //Act
+        Engine.Instance.Configuration.IntegerScaling = true;
+
+        //Assert - 960 x 540, with bars on all four sides
+        usual.Should().Be(3.125f);
+        adapter.PresentationScale.Should().Be(3f);
+        adapter.AdapterPxToScreenPx(new PointF(20, 80)).Should().Be(new Point(0, 0));
+        adapter.AdapterPxToScreenPx(new PointF(979, 619)).Should().Be(new Point(319, 179));
+        adapter.AdapterPxToScreenPx(new PointF(19, 79)).Should().Be(new Point(-1, -1));
+    }
+
+    [Fact]
+    public void integer_scaling_counts_the_pixels_of_the_display()
+    {
+        //Arrange - 1280 x 720 pixels at a scale of 1.5 are 853.33 x 480 layout units, of which 853 x 480 are known
+        Engine.Instance.Configuration.IntegerScaling = true;
+        var adapter = new TestAdapter(853, 480);
+        adapter.SetLogicalSize(320, 180);
+
+        //Act
+        float withoutDevicePixels = adapter.PresentationScale;
+        adapter.SetDevicePixels(1.5f, 1280, 720);
+
+        //Assert - four pixels of the display for each pixel of the game
+        withoutDevicePixels.Should().Be(2f);
+        (adapter.PresentationScale * 1.5f).Should().BeApproximately(4f, 1e-5f);
+        adapter.Presentation.DestinationRect.Left.Should().Be(0f);
+        adapter.AdapterPxToScreenPx(new PointF(853.2f, 479.9f)).Should().Be(new Point(319, 179));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void both_tiers_show_a_whole_number_scale_with_bars_around_it(bool gpu)
+    {
+        //Arrange - 3 x 3 in 8 x 8: twice, in the middle, with one pixel of bar on each side
+        Engine.Instance.Configuration.IntegerScaling = true;
+        Engine.Instance.Configuration.RenderScalingFilter = RenderScalingFilter.NearestNeighbor;
+        var adapter = new TestAdapter(3, 3);
+        using var host = new RenderSurfaceHost<BackbufferBase>(
+            adapter, (w, h) => gpu ? new GpuBackbuffer(w, h) : new BitmapBackbuffer(w, h));
+        host.Backbuffer.Canvas.Clear(GfxColors.Red);
+        host.Backbuffer.EndFrame();
+        adapter.Resize(8, 8);
+        using var pixels = new GfxBitmap(8, 8);
+        using var canvas = new GfxCanvas(pixels);
+
+        //Act
+        if (gpu)
+        {
+            host.GpuRenderToCanvas(canvas, GfxColors.Black, out _);
+        }
+        else
+        {
+            using var image = host.Backbuffer.Snapshot();
+            adapter.DrawImage(canvas, image, GfxColors.Black);
+        }
+
+        //Assert
+        for (int y = 0; y < 8; y++)
+        {
+            for (int x = 0; x < 8; x++)
+                pixels.GetPixel(x, y).Should().Be(x is 0 or 7 || y is 0 or 7 ? GfxColors.Black : GfxColors.Red);
+        }
     }
 
     /// <summary>A render-surface adapter that presents nowhere, with a test-driven size.</summary>

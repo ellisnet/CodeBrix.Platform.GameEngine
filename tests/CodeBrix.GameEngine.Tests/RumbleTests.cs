@@ -65,7 +65,7 @@ public class RumbleTests : IDisposable
 
         //Act
         var none = Input.Rumble(1f, 1f, 1);
-        manager.Connected.Add(new SimulatedGamepad("one"));
+        manager.Connect(new SimulatedGamepad("one"));
         var wrong = Input.Rumble("two", 1f, 1f, 1);
 
         //Assert
@@ -86,14 +86,14 @@ public class RumbleTests : IDisposable
         Input.Rumble(0.1f, 0f, 1);
         one.LeftStick = new GamepadStickState(1f, 0f);
         Refresh();
-        two.Pressed.Add(GamepadButtons.A);
+        two.Press(GamepadButtons.A);
         Refresh();
         Input.Rumble(0.2f, 0f, 1); // the first one still holds its stick, the second one pressed later
         var byId = Input.Rumble("one", 0.3f, 0f, 1);
 
         //Assert
-        one.Rumbles.Select(effect => effect.Low).Should().Equal(0.1f, 0.3f);
-        two.Rumbles.Select(effect => effect.Low).Should().Equal(0.2f);
+        one.RumbleRequests.Select(effect => effect.Low).Should().Equal(0.1f, 0.3f);
+        two.RumbleRequests.Select(effect => effect.Low).Should().Equal(0.2f);
         byId.Should().Be(RumbleResult.Accepted);
     }
 
@@ -109,7 +109,7 @@ public class RumbleTests : IDisposable
         var before = Input.LastGamepadId;
 
         //Act
-        manager.Connected.Remove(two);
+        manager.Disconnect(two);
         Refresh();
 
         //Assert
@@ -146,7 +146,7 @@ public class RumbleTests : IDisposable
 
         //Act
         Engine.Instance.Pause();
-        bool stopped = pad.Rumbles[^1].IsStop;
+        bool stopped = pad.RumbleRequests[^1].IsStop;
         var during = Input.Rumble(1f, 1f, 5);
         Engine.Instance.Resume();
         var after = Input.Rumble(1f, 1f, 5);
@@ -170,6 +170,6 @@ public class RumbleTests : IDisposable
         Engine.Instance.Stop();
 
         //Assert
-        pad.Rumbles[^1].IsStop.Should().BeTrue();
+        pad.RumbleRequests[^1].IsStop.Should().BeTrue();
     }
 }

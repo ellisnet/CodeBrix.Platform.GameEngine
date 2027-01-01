@@ -53,7 +53,8 @@ dotnet run --project src/Campfire.Brix.Windows -c Release     # Windows
 - game rules in the engine's fixed steps (`Engine.FixedUpdate`, `EngineConfiguration.FixedUpdateRate`)
 - one `InputActionMap` for keys, buttons and sticks, with walking and looking from `StandardActions`, and hints with the
   names of the device the player used last (`GamepadLabels`, `KeyNames`)
-- rumble (`Input.Rumble`) on the controller in use, and the settings of the player in a `GameStorage`
+- rumble (`Input.Rumble`) on the controller in use, and the settings of the player in the storage of the engine
+  (`Engine.Storage`), which is a `LocalFolderGameStorage` here
 - sound with a place: two `SoundStage`s, one for the voices of the friends around the fox and one for the fire, with
   files and with sounds made in code
 - 3D sound (`SoundStage.Use3DSound`, `SpatialSoundSettings.Location`) as a setting that the player can switch

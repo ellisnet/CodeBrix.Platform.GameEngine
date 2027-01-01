@@ -74,7 +74,7 @@ Your game is a CodeBrix.Platform application, so each executable project also ad
 * Animation state machines: states, conditions and transitions described once, and used by any number of sprites
 * Sprite templates for making many sprites of one kind
 * Direct drawing primitives (images, rectangles with pattern and image fills, SVG, text, particles, image-instance layers)
-* Draw lists: build a list of images, rectangles, circles, text and clickable regions each frame, publish it as a finished copy, and let one drawing paint it — the renderer only ever reads a list the game has finished
+* Draw lists: build a list of images, shapes, lines, text, wrapped paragraphs and clickable regions each frame, with transforms, clips, blend modes and pictures to draw into, publish it as a finished copy, and let one drawing paint it — the renderer only ever reads a list the game has finished
 * Radial lights and darkness/fog overlays that lights carve holes in, with walls that block the light
 * Display effects over a whole view or layer: fades, wipes, slides, zooms and an earthquake shake
 * Ready-made components: a self-disposing splash overlay and a health bar that tracks a sprite or any world-pixel point
@@ -86,7 +86,7 @@ Your game is a CodeBrix.Platform application, so each executable project also ad
 * Input: keyboard, mouse, gamepad, and touch (with tap, swipe and pinch gestures)
 * On-screen sticks and buttons for touch, which a game reads like a gamepad
 * Gamepad rumble, and button names for on-screen hints that match the gamepad in use
-* Input actions: named actions bound to any mix of keys, gamepad buttons, D-pad and stick directions, with swappable control profiles, presses latched so a tap shorter than a game step is never lost, hold-to-repeat, a stick that reads as a clean menu direction, every connected gamepad at once, and the last device used for on-screen prompts
+* Input actions: named actions bound to any mix of keys, mouse buttons, gamepad buttons, D-pad and stick directions, buttons on the screen, taps and swipes, with swappable control profiles that can be saved as JSON, presses latched so a tap shorter than a game step is never lost, hold-to-repeat, a stick that reads as a clean menu direction, every connected gamepad at once, and the last device used for on-screen prompts
 * Audio playback and mixing (via CodeBrix.Audio): master/music/sfx volume buses, a preload-to-PCM sound-effect voice pool, per-clip playback speed, and support for WAV, MP3, Ogg Vorbis and FLAC out of the box (plus any other format registered with CodeBrix.Audio, such as Opus)
 * Sounds with a place in the world: volume and side follow the distance and the direction to the listener
 * Optional 3D sound for headphones (`SoundStage.Use3DSound`): in front, behind and above too, with the echo of a place such as a forest or a cave. It can be switched while the game runs, so a game can offer it to the player as a setting
@@ -94,7 +94,9 @@ Your game is a CodeBrix.Platform application, so each executable project also ad
 * A music system: fades and equal-power crossfades, reference-counted ducking, stingers (on the music bus, or on the effects bus so a warning cue is heard whatever the music slider says, with a duck held until you release it), playlists, layered adaptive stems (including the stems of a Suno download, loaded straight from the zip or folder), and transitions quantised to the next beat or bar — exactly, through the tempo map, even where the music changes tempo
 * Endless streaming music: a provider contract for music that is produced as it plays (generated music, a procedural score), played with one call and handled by the music system like any other track — silence while the provider starts or falls behind is part of the contract, never an error
 * Introduction, pause and end screens that work with the gamepad, the keyboard, the mouse and touch
-* Files of the game opened by name, and settings and saves kept in the right place, with the same code on every system; almost everything can also be loaded from a stream
+* Files of the game opened by name, with the same code on every system; almost everything can also be loaded from a stream
+* Settings and saves through one small interface, `IGameStorage`: a folder on the computer with the class that comes with the engine, or a database, a web server or anything else with a class of your own. The engine keeps nothing until the game registers a storage
+* Maps and tile sets of the Tiled map editor (`.tmx`, `.tsx`) as scene layers, in all four orientations, and XML sprite atlases as tilesheets, from any files of the game
 * Save/load of engine state as JSON (via System.Text.Json + CodeBrix.Json.Extensions), including shared-reference object graphs
 * Asset bundles (zip-based, optionally encrypted) loaded from a file or from any readable stream, such as an embedded resource or a packaged app asset
 * An opt-in fixed-step update hook for deterministic game logic at a set rate, capped against stalls and frozen across the pause
@@ -131,10 +133,15 @@ using CodeBrix.GameEngine.Configuration;
 using CodeBrix.GameEngine.Files;
 
 // Load engine configuration. The settings live under an "EngineConfig" root key,
-// and the default file name is relative to the process working directory. GameStorage
-// gives a full path that is right on every system.
-var configPath = GameStorage.OpenBesideApplication("My Game").GetFullPath("gameengine.json");
+// and the default file name is relative to the process working directory.
+// LocalFolderGameStorage gives a full path that is right on every system.
+var folder = LocalFolderGameStorage.OpenBesideApplication("My Game");
+var configPath = folder.GetFullPath("gameengine.json");
 var config = EngineConfigurationFile.Load(configPath, autoSave: true);
+
+// Keep settings and saves in the same folder. Without a storage the engine keeps nothing.
+Engine.Instance.Storage = folder;
+await Engine.Instance.Storage.WriteJsonAsync("settings.json", new { Music = true });
 
 // The engine is created and driven by the host layer
 // (CodeBrix.GameEngine.Host) on a CodeBrix.Platform surface.

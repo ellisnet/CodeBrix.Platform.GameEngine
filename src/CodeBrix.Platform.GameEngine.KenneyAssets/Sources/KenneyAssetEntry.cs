@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Tiled;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Sources;
@@ -43,7 +44,7 @@ internal sealed class KenneyAssetEntry
         string keySegment,
         bool isMaterializable,
         SpriteAtlasDocument? spriteAtlas = null,
-        TiledMapDocument? tiledMap = null,
+        TiledMap? tiledMap = null,
         string? tiledMapError = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
@@ -119,7 +120,7 @@ internal sealed class KenneyAssetEntry
     /// Gets the parsed map document when the asset is a tile map that could be parsed, or
     /// <see langword="null"/> otherwise.
     /// </summary>
-    public TiledMapDocument? TiledMap { get; }
+    public TiledMap? TiledMap { get; }
 
     /// <summary>
     /// Gets the reason the asset's map document could not be parsed, or <see langword="null"/> when it

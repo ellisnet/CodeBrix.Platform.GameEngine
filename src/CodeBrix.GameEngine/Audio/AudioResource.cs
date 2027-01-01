@@ -35,9 +35,7 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
     private readonly WaveStream waveStream;
     private readonly WaveFormat? rawPcmFormat;              // set only for LoadFromPcm resources
     private VariableRateSampleProvider? rateProvider;       // rate/speed stage, when the graph needs one
-    private PanningSampleProvider? monoPanProvider;         // for mono sources only
-    private StereoPanSampleProvider? stereoPanProvider;     // for stereo sources only
-    private VolumeSampleProvider? volumeProvider;           // final stage
+    private VolumeAndPanSampleProvider? volumeProvider;     // final stage
     
     private bool _stopRequested;
     private bool disposed;
@@ -149,7 +147,7 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
                 "AudioResource {Key} has invalid channel count: {ChannelCount}", Key, ch);
 
             // just pass through, no rate or pan stage
-            volumeProvider = new VolumeSampleProvider(baseProvider)
+            volumeProvider = new VolumeAndPanSampleProvider(baseProvider, hasPan: false)
             {
                 Volume = AudioMixer.EffectiveVolume(volume, _bus)
             };
@@ -173,44 +171,20 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
         };
         baseProvider = rateProvider;
 
-        switch (ch)
+        if (ch > 2)
         {
-            case 1:
-                // MONO -> use PanningSampleProvider (expects mono, outputs stereo)
-                monoPanProvider = new PanningSampleProvider(baseProvider)
-                {
-                    Pan = Math.Clamp(pan, -1f, 1f)
-                };
-                stereoPanProvider = null;
-                baseProvider = monoPanProvider; // now stereo
-                break;
-
-            case 2:
-                // STEREO -> use StereoSampleProvider for balance/pan
-                stereoPanProvider = new StereoPanSampleProvider(baseProvider);
-                ApplyStereoPan(stereoPanProvider, pan); // set L/R gains from pan
-                monoPanProvider = null;
-                baseProvider = stereoPanProvider;       // stays stereo
-                break;
-
-            default:
-                // >2 CH -> pick first two channels, then treat as stereo
-                var mux = new MultiplexingSampleProvider(new[] { baseProvider }, 2);
-                mux.ConnectInputToOutput(0, 0); // channel 0 -> output L
-                mux.ConnectInputToOutput(1, 1); // channel 1 -> output R
-                baseProvider = mux;
-
-                stereoPanProvider = new StereoPanSampleProvider(baseProvider);
-                ApplyStereoPan(stereoPanProvider, pan);
-                monoPanProvider = null;
-                baseProvider = stereoPanProvider;
-                break;
+            // pick first two channels, then treat as stereo
+            var mux = new MultiplexingSampleProvider(new[] { baseProvider }, 2);
+            mux.ConnectInputToOutput(0, 0); // channel 0 -> output L
+            mux.ConnectInputToOutput(1, 1); // channel 1 -> output R
+            baseProvider = mux;
         }
 
-        // final stage: this voice's volume, scaled by its mixer bus and the master volume
-        volumeProvider = new VolumeSampleProvider(baseProvider)
+        // final stage: the pan, and this voice's volume, scaled by its mixer bus and the master volume
+        volumeProvider = new VolumeAndPanSampleProvider(baseProvider, hasPan: true)
         {
-            Volume = AudioMixer.EffectiveVolume(volume, _bus)
+            Volume = AudioMixer.EffectiveVolume(volume, _bus),
+            Pan = _pan
         };
 
         return volumeProvider;
@@ -319,7 +293,8 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
 
     /// <summary>
     /// Gets or sets the volume of the audio output.
-    /// 0.0 is silent, 1.0 is full volume.
+    /// 0.0 is silent, 1.0 is full volume. A change while it plays is reached within a few milliseconds, without a click.
+    /// So is a change of the pan.
     /// </summary>
     public float Volume
     {
@@ -337,7 +312,9 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
     /// <summary>
     /// The mixer bus this resource's <see cref="Volume"/> is scaled by. Defaults to
     /// <see cref="AudioBus.Sfx"/>; set <see cref="AudioBus.Music"/> for a track the player's music
-    /// slider should control, or <see cref="AudioBus.None"/> to answer to the master volume alone.
+    /// slider should control, or <see cref="AudioBus.None"/> to answer to the master volume alone. With a bus of the
+    /// game's own (<see cref="AudioMixer.GetBus"/>) the sound also plays there through <see cref="SfxVoicePool"/> and
+    /// <see cref="SoundStage"/>, and its clones and a saved state keep it.
     /// </summary>
     public AudioBus Bus
     {
@@ -347,6 +324,26 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
             _bus = value;
             ApplyMixerVolume();
         }
+    }
+
+    /// <summary>The name of a bus of the game's own, for a saved state: the number is only good for this run.</summary>
+    [JsonInclude]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private string? OwnBusName
+    {
+        get => AudioMixer.OwnBusName(_bus);
+        set => _savedBusName = value;
+    }
+
+    private string? _savedBusName;
+
+    /// <summary>Takes the bus from a saved state.</summary>
+    internal void TakeBus(AudioResource saved)
+    {
+        if (saved._savedBusName is { Length: > 0 } name)
+            Bus = AudioMixer.GetBus(name);
+        else if (!AudioMixer.IsOwn(saved._bus))
+            Bus = saved._bus;
     }
 
     /// <summary>
@@ -376,10 +373,8 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
         {
             _pan = Math.Clamp(value, -1f, 1f);
 
-            if (monoPanProvider != null)
-                monoPanProvider.Pan = _pan;
-            else if (stereoPanProvider != null)
-                ApplyStereoPan(stereoPanProvider, _pan);
+            if (volumeProvider != null)
+                volumeProvider.Pan = _pan;
         }
     }
 
@@ -447,7 +442,7 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
         }
 
         if (!IsPlaying)
-            SoundOutput.Start(outputDevice);
+            StartOutput();
     }
 
     /// <summary>
@@ -469,7 +464,7 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
     public void Resume()
     {
         if (IsPaused)
-            SoundOutput.Start(outputDevice);
+            StartOutput();
     }
 
     /// <summary>
@@ -599,6 +594,7 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
             existing.Pan = Pan;
             existing.PlaybackSpeed = PlaybackSpeed;
             existing.IsLooping = IsLooping;
+            existing.TakeBus(this);
             return;
         }
 
@@ -628,6 +624,7 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
         {
             loaded.PlaybackSpeed = PlaybackSpeed;
             loaded.IsLooping = IsLooping;
+            loaded.TakeBus(this);
         }
     }
 
@@ -689,13 +686,10 @@ public class AudioResource : IDisposable, IEnginePausableAudio, IMixerVoice
         }
     }
 
-    internal static void ApplyStereoPan(StereoPanSampleProvider s, float pan)
+    private void StartOutput()
     {
-        pan = Math.Clamp(pan, -1f, 1f);
-        // equal-power: map [-1..1] to [0..pi/2]
-        float angle = (pan + 1f) * 0.5f * (float)(Math.PI / 2);
-        s.LeftVolume = MathF.Cos(angle);
-        s.RightVolume = MathF.Sin(angle);
+        volumeProvider?.Begin();
+        SoundOutput.Start(outputDevice);
     }
 
     #endregion private methods

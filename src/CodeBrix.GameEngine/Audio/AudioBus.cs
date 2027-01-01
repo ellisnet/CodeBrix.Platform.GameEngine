@@ -4,6 +4,10 @@ namespace CodeBrix.GameEngine.Audio; //CodeBrix (not from Gondwana)
 /// The mixer bus a voice's volume is scaled by, so a game can offer the two volume sliders players
 /// expect without tracking every playing voice itself. See <see cref="AudioMixer"/>.
 /// </summary>
+/// <remarks>
+/// A game can have buses of its own, for voices or for the sounds of the surroundings: get one with
+/// <see cref="AudioMixer.GetBus"/> and use it wherever a bus is asked for.
+/// </remarks>
 public enum AudioBus
 {
     /// <summary>

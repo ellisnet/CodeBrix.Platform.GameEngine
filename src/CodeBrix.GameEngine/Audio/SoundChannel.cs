@@ -1,6 +1,5 @@
 using System;
 using CodeBrix.Audio.Wave;
-using CodeBrix.Audio.Wave.SampleProviders;
 
 namespace CodeBrix.GameEngine.Audio; //CodeBrix (not from Gondwana)
 
@@ -28,9 +27,7 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
     private readonly WaveOutEvent _output = new();
     private WaveStream? _reader;
     private VariableRateSampleProvider? _rateProvider;
-    private PanningSampleProvider? _monoPanProvider;
-    private StereoPanSampleProvider? _stereoPanProvider;
-    private VolumeSampleProvider? _volumeProvider;
+    private VolumeAndPanSampleProvider? _volumeProvider;
 
     private float _volume = 1f;
     private AudioBus _bus = AudioBus.Sfx;
@@ -103,7 +100,10 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
     /// <summary>The duration of the current clip at <see cref="Pitch"/> 1.0, or zero when no clip is set.</summary>
     public TimeSpan Duration => _reader?.TotalTime ?? TimeSpan.Zero;
 
-    /// <summary>The channel volume, 0.0 (silent) to 1.0 (full). May be changed while playing.</summary>
+    /// <summary>
+    /// The channel volume, 0.0 (silent) to 1.0 (full). May be changed while playing: it is reached within a few
+    /// milliseconds, without a click. So is the pan.
+    /// </summary>
     public float Volume
     {
         get => _volume;
@@ -146,7 +146,10 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
         set
         {
             _pan = Math.Clamp(value, -1f, 1f);
-            ApplyPan();
+            if (_volumeProvider is not null)
+            {
+                _volumeProvider.Pan = _pan;
+            }
         }
     }
 
@@ -196,23 +199,10 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
         };
         provider = _rateProvider;
 
-        if (provider.WaveFormat.Channels == 1)
-        {
-            _monoPanProvider = new PanningSampleProvider(provider); // mono in, stereo out
-            _stereoPanProvider = null;
-            provider = _monoPanProvider;
-        }
-        else
-        {
-            _stereoPanProvider = new StereoPanSampleProvider(provider);
-            _monoPanProvider = null;
-            provider = _stereoPanProvider;
-        }
-        ApplyPan();
-
-        _volumeProvider = new VolumeSampleProvider(provider)
+        _volumeProvider = new VolumeAndPanSampleProvider(provider, hasPan: true) // mono or stereo in, stereo out
         {
             Volume = AudioMixer.EffectiveVolume(_volume, _bus),
+            Pan = _pan,
         };
 
         _output.Init(_volumeProvider);
@@ -254,6 +244,12 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
         // refuse to read at all, leaving the channel silent on every later play.
         _rateProvider?.Reset();
 
+        StartOutput();
+    }
+
+    private void StartOutput()
+    {
+        _volumeProvider?.Begin();
         SoundOutput.Start(_output);
     }
 
@@ -274,7 +270,7 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
     {
         if (State == PlaybackState.Paused)
         {
-            SoundOutput.Start(_output);
+            StartOutput();
         }
     }
 
@@ -291,20 +287,5 @@ public sealed class SoundChannel : IDisposable, IEnginePausableAudio, IMixerVoic
         _output.Dispose();
         _reader?.Dispose();
         _reader = null;
-    }
-
-    private void ApplyPan()
-    {
-        if (_monoPanProvider is not null)
-        {
-            _monoPanProvider.Pan = _pan;
-        }
-        else if (_stereoPanProvider is not null)
-        {
-            // Equal-power pan: map [-1..1] to [0..pi/2].
-            var angle = (_pan + 1f) * 0.5f * (float)(Math.PI / 2);
-            _stereoPanProvider.LeftVolume = MathF.Cos(angle);
-            _stereoPanProvider.RightVolume = MathF.Sin(angle);
-        }
     }
 }

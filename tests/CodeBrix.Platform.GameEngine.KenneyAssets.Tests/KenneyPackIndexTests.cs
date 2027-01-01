@@ -314,8 +314,8 @@ public class KenneyPackIndexTests : IDisposable
         string zipPath = BuildBundle("bad-map", new Dictionary<string, byte[]>
         {
             ["License.txt"] = Encoding.UTF8.GetBytes(TestFixtures.LicenseText("Bad Map Pack", "1.0")),
-            ["Tiled/iso.tmx"] = Encoding.UTF8.GetBytes(
-                "<map orientation=\"isometric\" width=\"2\" height=\"2\" tilewidth=\"16\" tileheight=\"16\">" +
+            ["Tiled/hex.tmx"] = Encoding.UTF8.GetBytes(
+                "<map orientation=\"hexagonal\" width=\"2\" height=\"2\" tilewidth=\"16\" tileheight=\"16\">" +
                 "</map>"),
         });
         KenneyPackIndex index = new();
@@ -324,11 +324,11 @@ public class KenneyPackIndexTests : IDisposable
         index.AddSource(Open(zipPath));
 
         //Assert
-        index.TryGetDescriptor("kenney:bad-map-pack/Tiled/iso", out GameAssetDescriptor? map)
+        index.TryGetDescriptor("kenney:bad-map-pack/Tiled/hex", out GameAssetDescriptor? map)
             .Should().BeTrue();
         map!.Kind.Should().Be(GameAssetKind.TiledMap);
-        map.Properties[KenneyAssetProperties.TiledMapError].Should().Contain("isometric");
-        index.Warnings.Should().Contain(w => w.Contains("isometric"));
+        map.Properties[KenneyAssetProperties.TiledMapError].Should().Contain("hexagonal");
+        index.Warnings.Should().Contain(w => w.Contains("hexagonal"));
     }
 
     [Fact]

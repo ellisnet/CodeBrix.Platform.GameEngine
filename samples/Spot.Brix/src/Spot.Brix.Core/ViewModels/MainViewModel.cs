@@ -41,6 +41,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 {
     private SpotBrixGameHost _host;
     private SpotSettings _settings;
+    private readonly Task _settingsLoaded = Task.CompletedTask;
     private IShowGameDialogs _dialogHost;
 
     //One dialog at a time, and the game (with its music) stands still while it is on screen.
@@ -58,42 +59,89 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         //Seed the toggles from the saved options. The backing fields are set directly: going through
         //the property setters here would write every default straight back to the configuration file.
-        _settings = SpotSettings.Load();
+        _settingsLoaded = LoadSettingsAsync();
+    }
+
+    private async Task LoadSettingsAsync()
+    {
+        _settings = await SpotSettings.LoadAsync(Engine.Instance.Storage);
         _musicEnabled = _settings.MusicEnabled;
         _soundEffectsEnabled = _settings.SoundEffectsEnabled;
         _jiggleEnabled = _settings.JiggleEnabled;
         _cloudsEnabled = _settings.CloudsEnabled;
         _gpuAccelerationEnabled = _settings.GpuAccelerationEnabled;
+
+        //The folder this sample uses answers at once, before the page binds. A slower storage would answer after that.
+        NotifyPropertyChanged(nameof(MusicEnabled));
+        NotifyPropertyChanged(nameof(SoundEffectsEnabled));
+        NotifyPropertyChanged(nameof(JiggleEnabled));
+        NotifyPropertyChanged(nameof(CloudsEnabled));
+        NotifyPropertyChanged(nameof(GpuAccelerationEnabled));
     }
 
     #region | Bindable properties |
+
+    //Only a change is written. The options must not be saved over the kept ones because the page sets what is there
+    //already, above all when they could not be read.
 
     private bool _musicEnabled = true;
     public bool MusicEnabled
     {
         get => _musicEnabled;
-        set { SetProperty(ref _musicEnabled, value); Persist(s => s.MusicEnabled = value); _host?.SetMusicEnabled(value); }
+        set
+        {
+            if (value == _musicEnabled)
+                return;
+
+            SetProperty(ref _musicEnabled, value);
+            Persist(s => s.MusicEnabled = value);
+            _host?.SetMusicEnabled(value);
+        }
     }
 
     private bool _soundEffectsEnabled = true;
     public bool SoundEffectsEnabled
     {
         get => _soundEffectsEnabled;
-        set { SetProperty(ref _soundEffectsEnabled, value); Persist(s => s.SoundEffectsEnabled = value); _host?.SetSoundEffectsEnabled(value); }
+        set
+        {
+            if (value == _soundEffectsEnabled)
+                return;
+
+            SetProperty(ref _soundEffectsEnabled, value);
+            Persist(s => s.SoundEffectsEnabled = value);
+            _host?.SetSoundEffectsEnabled(value);
+        }
     }
 
     private bool _jiggleEnabled = true;
     public bool JiggleEnabled
     {
         get => _jiggleEnabled;
-        set { SetProperty(ref _jiggleEnabled, value); Persist(s => s.JiggleEnabled = value); _host?.SetJiggleEnabled(value); }
+        set
+        {
+            if (value == _jiggleEnabled)
+                return;
+
+            SetProperty(ref _jiggleEnabled, value);
+            Persist(s => s.JiggleEnabled = value);
+            _host?.SetJiggleEnabled(value);
+        }
     }
 
     private bool _cloudsEnabled = true;
     public bool CloudsEnabled
     {
         get => _cloudsEnabled;
-        set { SetProperty(ref _cloudsEnabled, value); Persist(s => s.CloudsEnabled = value); _host?.SetCloudsEnabled(value); }
+        set
+        {
+            if (value == _cloudsEnabled)
+                return;
+
+            SetProperty(ref _cloudsEnabled, value);
+            Persist(s => s.CloudsEnabled = value);
+            _host?.SetCloudsEnabled(value);
+        }
     }
 
     private bool _gpuAccelerationEnabled;
@@ -105,7 +153,14 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     public bool GpuAccelerationEnabled
     {
         get => _gpuAccelerationEnabled;
-        set { SetProperty(ref _gpuAccelerationEnabled, value); Persist(s => s.GpuAccelerationEnabled = value); }
+        set
+        {
+            if (value == _gpuAccelerationEnabled)
+                return;
+
+            SetProperty(ref _gpuAccelerationEnabled, value);
+            Persist(s => s.GpuAccelerationEnabled = value);
+        }
     }
 
     /// <summary>
@@ -202,8 +257,10 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     /// <param name="dialogHost">The page that can show the dialogs.</param>
     public void SetDialogHost(IShowGameDialogs dialogHost) => _dialogHost = dialogHost;
 
-    public void CanvasFirstStart(GameSurfaceCanvas canvas)
+    public async void CanvasFirstStart(GameSurfaceCanvas canvas)
     {
+        await _settingsLoaded;
+
         //The render tier has to be chosen before anything touches canvas.Host, which the game host does
         //as soon as it is constructed.
         canvas.UseGpuRendering = _gpuAccelerationEnabled;
@@ -227,14 +284,14 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         //so both sides use the copy next to the executable rather than one in the working directory.
         //Information keeps the sample's own milestones (splash, new game, game over) in the console
         //without the per-move detail the engine logs at Debug.
-        _host.Initialize(configPath: SpotSettings.ConfigFilePath, logLevel: LogLevel.Information);
+        _host.Initialize(configPath: _settings.EngineConfigPath, logLevel: LogLevel.Information);
     }
 
     private void OnNewGameRequested() => _ = ShowNewGameDialogAsync();
 
     #endregion
 
-    private void Persist(Action<SpotSettings> write)
+    private async void Persist(Action<SpotSettings> write)
     {
         if (_settings is null)
             return;
@@ -242,11 +299,12 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         try
         {
             write(_settings);
+            await _settings.SaveAsync(Engine.Instance.Storage);
         }
         catch (Exception ex)
         {
             //A read-only working folder must not break the toggle itself.
-            Debug.WriteLine($"Spot.Brix could not save its options: {ex.Message}");
+            Engine.Logger.LogWarning(ex, "Spot.Brix could not save its options.");
         }
     }
 }

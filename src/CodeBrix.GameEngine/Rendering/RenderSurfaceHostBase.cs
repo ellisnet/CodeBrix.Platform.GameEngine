@@ -295,7 +295,7 @@ public abstract class RenderSurfaceHostBase : IDisposable
     {
         var frame = Backbuffer.DrawnSize;
         var presentation = RenderSurfaceAdapter is { } adapter
-            ? PresentationTransform.Fit(frame.Width, frame.Height, adapter.Width, adapter.Height)
+            ? adapter.FitImage(frame.Width, frame.Height)
             : default;
 
         canvas.Clear(marginColor);

@@ -3,15 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using CodeBrix.GameEngine.Input.Gamepad;
 using CodeBrix.GameEngine.Input.Keyboard;
+using CodeBrix.GameEngine.Input.Mouse;
 using CodeBrix.GameEngine.Input.Touch;
 using CodeBrix.GameEngine.Timers;
 
 namespace CodeBrix.GameEngine.Input.Actions; //CodeBrix (not from Gondwana)
 
 /// <summary>
-/// Named input actions ("Fire", "MenuUp", "Pause") read from any mix of keyboard keys, gamepad buttons, D-pad and
-/// stick directions, through a swappable <see cref="InputBindingProfile"/>. Keyboard and every connected gamepad
-/// are read together (hot-plug safe); the game asks per action whether it is held, was pressed or released, or
+/// Named input actions ("Fire", "MenuUp", "Pause") read from any mix of keyboard keys, buttons of the mouse, gamepad
+/// buttons, D-pad and stick directions, buttons on the screen, taps and swipes, through a swappable
+/// <see cref="InputBindingProfile"/>. All devices and every connected gamepad are read together (hot-plug safe); the
+/// game asks per action whether it is held, was pressed or released, or
 /// fired a hold-to-repeat step, and which kind of device was used last.
 /// </summary>
 /// <remarks>
@@ -29,6 +31,10 @@ namespace CodeBrix.GameEngine.Input.Actions; //CodeBrix (not from Gondwana)
 /// the same when a screen starts; a profile switch does it for inputs that the new profile newly binds.
 /// </para>
 /// <para>
+/// A tap or a swipe has no length: it presses and holds the action for one step and releases it in the next. Several
+/// within one step are one press.
+/// </para>
+/// <para>
 /// The keys of the active profile are claimed on the keyboard adapter when it implements
 /// <see cref="IKeyClaimingAdapter"/> (the Host package's adapter does), so they stay with the game while its
 /// surface has focus; see <see cref="ClaimKeys"/>.
@@ -44,6 +50,9 @@ public sealed class InputActionMap
     private readonly object _gate = new();
     private readonly Func<IKeyboardAdapter?> _keyboard;
     private readonly Func<IEnumerable<IGamepadAdapter>?> _gamepads;
+    private readonly Func<IMouseAdapter?> _mouse;
+    private readonly Func<ITouchInput?> _touch;
+    private readonly GestureCounter _gestures = new();
     private readonly Dictionary<string, ActionState> _actions = new(StringComparer.Ordinal);
     private readonly List<ActionState> _actionList = new();
     private readonly List<BindingState> _bindings = new();
@@ -58,6 +67,8 @@ public sealed class InputActionMap
     private InputBindingProfile _profile;
     private int _profileVersion = -1;
     private bool _started;
+    private bool _readsGestures;
+    private long _step;
     private bool _suppressNewlyHeld;
     private bool _padsSampled;
     private double _padElapsed;
@@ -81,32 +92,56 @@ public sealed class InputActionMap
     private bool _claimKeys = true;
 
     /// <summary>
-    /// Creates a map that reads the engine's devices: the keyboard adapter of
-    /// <see cref="KeyboardEventPoller.Instance"/> and the connected adapters of
-    /// <see cref="EngineInputSystems.GamepadManager"/>, looked up at every poll (so it may be created before either
-    /// exists).
+    /// Creates a map that reads the engine's devices: the adapters of <see cref="KeyboardEventPoller.Instance"/> and
+    /// <see cref="MouseEventPoller.Instance"/>, the connected adapters of
+    /// <see cref="EngineInputSystems.GamepadManager"/> and the fingers of <see cref="TouchEventPoller.Instance"/>, looked up
+    /// at every poll (so it may be created before they exist).
     /// </summary>
     /// <param name="profile">The binding profile to read.</param>
     public InputActionMap(InputBindingProfile profile)
-        : this(profile, () => KeyboardEventPoller.Instance?.Adapter, () => Engine.Instance.Input.GamepadManager?.ConnectedAdapters)
+        : this(profile, () => KeyboardEventPoller.Instance?.Adapter, () => Engine.Instance.Input.GamepadManager?.ConnectedAdapters,
+            () => MouseEventPoller.Instance?.Adapter, () => TouchEventPoller.Instance)
     {
     }
 
     /// <summary>
-    /// Creates a map that reads the given devices - for a game that owns its loop, or for tests with fake adapters.
+    /// Creates a map that reads the given keyboard and gamepads - for a game that owns its loop, or for tests with fake
+    /// adapters. It reads no mouse, and fingers only through its <see cref="VirtualControls"/>.
     /// </summary>
     /// <param name="profile">The binding profile to read.</param>
     /// <param name="keyboard">Returns the keyboard adapter to read, or <see langword="null"/> for none; called at every poll.</param>
     /// <param name="gamepads">Returns the connected gamepads, or <see langword="null"/> for none; called at every gamepad sample.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public InputActionMap(InputBindingProfile profile, Func<IKeyboardAdapter?> keyboard, Func<IEnumerable<IGamepadAdapter>?> gamepads)
+        : this(profile, keyboard, gamepads, () => null, () => null)
     {
+    }
+
+    /// <summary>Creates a map that reads the given devices, mouse and touch screen included.</summary>
+    /// <param name="profile">The binding profile to read.</param>
+    /// <param name="keyboard">Returns the keyboard adapter to read, or <see langword="null"/> for none; called at every poll.</param>
+    /// <param name="gamepads">Returns the connected gamepads, or <see langword="null"/> for none; called at every gamepad sample.</param>
+    /// <param name="mouse">Returns the mouse adapter to read, or <see langword="null"/> for none; called at every poll.</param>
+    /// <param name="touch">Returns the source of the fingers for taps and swipes, or <see langword="null"/> for none; called at
+    /// every poll. With <see cref="VirtualControls"/> the fingers come from those instead.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public InputActionMap(
+        InputBindingProfile profile,
+        Func<IKeyboardAdapter?> keyboard,
+        Func<IEnumerable<IGamepadAdapter>?> gamepads,
+        Func<IMouseAdapter?> mouse,
+        Func<ITouchInput?> touch)
+    {
+        ArgumentNullException.ThrowIfNull(mouse);
+        ArgumentNullException.ThrowIfNull(touch);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(keyboard);
         ArgumentNullException.ThrowIfNull(gamepads);
         _profile = profile;
         _keyboard = keyboard;
         _gamepads = gamepads;
+        _mouse = mouse;
+        _touch = touch;
     }
 
     /// <summary>
@@ -238,19 +273,23 @@ public sealed class InputActionMap
             {
                 previous = _virtualControls;
                 _virtualControls = value;
+                if (value is not null)
+                {
+                    _gestures.ListenTo(null); // the controls tell it about the fingers that are not on them
+                }
             }
 
             if (!ReferenceEquals(previous, value))
             {
                 previous?.Disconnect();
-                value?.Connect(NoteDeviceUsed);
+                value?.Connect(NoteDeviceUsed, _gestures);
             }
         }
     }
 
     /// <summary>
     /// Returns what the player has to press for an action on the device used last, as plain text for a hint on the
-    /// screen: "Space bar", "Cross", "Left stick up", or the label of a button on the screen. A
+    /// screen: "Space bar", "Left mouse button", "Cross", "Left stick up", "Tap", or the label of a button on the screen. A
     /// gamepad is described with the names printed on the one used last.
     /// </summary>
     /// <param name="action">The action name.</param>
@@ -295,12 +334,23 @@ public sealed class InputActionMap
             }
         }
 
-        var wanted = device == InputDeviceKind.KeyboardMouse ? InputDeviceKind.KeyboardMouse : InputDeviceKind.Gamepad;
         foreach (var binding in bindings)
         {
-            if (binding.Device == wanted)
+            if (binding.Device == device)
             {
                 return Describe(binding, pad);
+            }
+        }
+
+        if (device == InputDeviceKind.Touch)
+        {
+            // Nothing on the screen does it: a gamepad is what the controls on the screen stand for
+            foreach (var binding in bindings)
+            {
+                if (binding.Device == InputDeviceKind.Gamepad)
+                {
+                    return Describe(binding, pad);
+                }
             }
         }
 
@@ -390,6 +440,7 @@ public sealed class InputActionMap
             WithdrawClaims();
             _claimTarget = null;
             _claimedVersion = -1;
+            _gestures.ListenTo(null);
         }
 
         if (engine is not null)
@@ -402,7 +453,7 @@ public sealed class InputActionMap
     }
 
     /// <summary>
-    /// Samples the keyboard and every connected gamepad and latches presses and releases until the next
+    /// Samples the keyboard, the mouse, the screen and every connected gamepad and latches presses and releases until the next
     /// <see cref="Update"/>. The engine calls this on every cycle after <see cref="Attach"/>; a game that owns its
     /// loop calls it as often as it can (at least once per step).
     /// </summary>
@@ -442,6 +493,7 @@ public sealed class InputActionMap
             _stepBindings.Clear();
             _stepBindings.AddRange(_latchedBindings);
             _latchedBindings.Clear();
+            _step++;
         }
     }
 
@@ -545,7 +597,7 @@ public sealed class InputActionMap
         }
     }
 
-    /// <summary>Records input from a device the map does not read (a mouse click, a touch) for <see cref="LastDevice"/>.</summary>
+    /// <summary>Records input the map has no binding for (a click on a button of the game, a touch) for <see cref="LastDevice"/>.</summary>
     /// <param name="device">The device kind.</param>
     public void NoteDeviceUsed(InputDeviceKind device) => LastDevice = device;
 
@@ -587,19 +639,16 @@ public sealed class InputActionMap
 
     private void ReleaseVirtualControls() => VirtualControls?.ReleaseAll();
 
-    private static string Describe(InputBinding binding, IGamepadAdapter? pad) => binding.Kind switch
-    {
-        InputBindingKind.Key => binding.DisplayName ?? KeyNames.GetName(binding.KeyCode),
-        InputBindingKind.GamepadButton => binding.DisplayName ?? GamepadLabels.GetLabel(pad, binding.Button!),
-        _ => $"{GamepadLabels.GetLabel(binding.Stick)} {binding.Direction.ToString().ToLowerInvariant()}",
-    };
+    private static string Describe(InputBinding binding, IGamepadAdapter? pad) =>
+        binding.DisplayName ?? InputBindingLabels.GetLabel(binding, button => GamepadLabels.GetLabel(pad, button));
 
     private InputDeviceKind NoteUse(InputBinding binding)
     {
         var pad = binding.Kind switch
         {
-            InputBindingKind.Key => null,
             InputBindingKind.GamepadButton => FindPadWith(binding.Button!),
+            InputBindingKind.DPadDiagonal => FindPadWith(binding.Direction),
+            not InputBindingKind.StickDirection => null,
             _ => binding.Stick == GamepadStick.Left ? _leftStickPad : _rightStickPad,
         };
         return pad is null ? binding.Device : NoteUse(pad);
@@ -665,8 +714,40 @@ public sealed class InputActionMap
     {
         var isDown = keyboard.IsDown(binding.Binding.KeyCode);
         var presses = keyboard.GetPressCount(binding.Binding.KeyCode); // after IsDown, which it must include
+        return CountPresses(binding, isDown, presses, dropMissed);
+    }
 
-        // Fewer than seen: another keyboard adapter, whose count starts anew.
+    private static bool IsMouseDown(IMouseAdapter mouse, BindingState binding, bool dropMissed)
+    {
+        var isDown = mouse.PressedButtons.Contains(binding.Binding.Mouse);
+        var presses = mouse.GetPressCount(binding.Binding.Mouse); // after the buttons, which it must include
+        return CountPresses(binding, isDown && !mouse.IsTouch, presses, dropMissed);
+    }
+
+    // A gesture is over when it is recognized: the action is held until the step has seen it.
+    private bool IsGestureMade(BindingState binding, bool dropMissed)
+    {
+        var count = _gestures.GetCount(binding.Binding);
+        var isNew = count != binding.ReportedPresses && !dropMissed;
+        if (binding.Active)
+        {
+            if (binding.ActiveStep != _step)
+            {
+                return false; // a new one counts at the next poll
+            }
+
+            binding.ReportedPresses = count;
+            return true;
+        }
+
+        binding.ReportedPresses = count;
+        binding.ActiveStep = _step;
+        return isNew;
+    }
+
+    private static bool CountPresses(BindingState binding, bool isDown, int presses, bool dropMissed)
+    {
+        // Fewer than seen: another adapter, whose count starts anew.
         if (dropMissed || presses < binding.ReportedPresses)
         {
             binding.ReportedPresses = presses;
@@ -710,6 +791,7 @@ public sealed class InputActionMap
             _bindings.Add(new BindingState(binding, GetOrAddAction(action)));
         }
 
+        _readsGestures = _bindings.Exists(binding => binding.Binding.Kind == InputBindingKind.Gesture);
         _profileVersion = version;
         _claimedVersion = -1;
         _padsSampled = false;
@@ -726,6 +808,11 @@ public sealed class InputActionMap
         var elapsed = elapsedSeconds > 0 && !double.IsInfinity(elapsedSeconds) ? elapsedSeconds : 0;
         var keyboard = _keyboard();
         SyncClaims(keyboard);
+        var mouse = _mouse();
+        if (_virtualControls is null)
+        {
+            _gestures.ListenTo(_readsGestures ? _touch() : null);
+        }
 
         // Gamepads change only when the gamepad manager refreshes them; until a sample runs, keep their last state
         _padElapsed += elapsed;
@@ -738,7 +825,11 @@ public sealed class InputActionMap
             var active = binding.Binding.Kind switch
             {
                 InputBindingKind.Key => keyboard is not null && IsKeyDown(keyboard, binding, dropMissed),
+                InputBindingKind.MouseButton => mouse is not null && IsMouseDown(mouse, binding, dropMissed),
+                InputBindingKind.Gesture => IsGestureMade(binding, dropMissed),
                 _ when !padsFresh => binding.Active,
+                InputBindingKind.VirtualButton => _virtualControls?.IsButtonPressed(binding.Binding.Button!) ?? false,
+                InputBindingKind.DPadDiagonal => FindPadWith(binding.Binding.Direction) is not null,
                 InputBindingKind.GamepadButton => FindPadWith(binding.Binding.Button!) is not null,
                 _ => IsStickPushed(binding.Binding.Stick, binding.Binding.Direction),
             };
@@ -893,16 +984,30 @@ public sealed class InputActionMap
         return null;
     }
 
+    private IGamepadAdapter? FindPadWith(StickDirection diagonal)
+    {
+        var vertical = diagonal.HasFlag(StickDirection.Up) ? GamepadButtons.DPadUp : GamepadButtons.DPadDown;
+        var horizontal = diagonal.HasFlag(StickDirection.Left) ? GamepadButtons.DPadLeft : GamepadButtons.DPadRight;
+        foreach (var pad in _pads)
+        {
+            var pressed = pad.PressedButtons;
+            if (pressed is not null && pressed.Contains(vertical) && pressed.Contains(horizontal))
+            {
+                return pad;
+            }
+        }
+
+        return null;
+    }
+
+    // A diagonal is on while both of its axes are
     private bool IsStickPushed(GamepadStick stick, StickDirection direction)
     {
         var offset = stick == GamepadStick.Left ? 0 : 2;
-        return direction switch
-        {
-            StickDirection.Up => _axes[offset + 1].Direction > 0,
-            StickDirection.Down => _axes[offset + 1].Direction < 0,
-            StickDirection.Left => _axes[offset].Direction < 0,
-            _ => _axes[offset].Direction > 0,
-        };
+        var pushed = StickDirection.None;
+        pushed |= _axes[offset].Direction switch { < 0 => StickDirection.Left, > 0 => StickDirection.Right, _ => StickDirection.None };
+        pushed |= _axes[offset + 1].Direction switch { < 0 => StickDirection.Down, > 0 => StickDirection.Up, _ => StickDirection.None };
+        return (pushed & direction) == direction;
     }
 
     private void SyncClaims(IKeyboardAdapter? keyboard)
@@ -985,8 +1090,11 @@ public sealed class InputActionMap
 
         public bool Active { get; set; }
 
-        /// <summary>How many presses of the key this binding has seen, in the adapter's count.</summary>
+        /// <summary>How many presses this binding has seen, in the count of the adapter or of the gestures.</summary>
         public int ReportedPresses { get; set; }
+
+        /// <summary>The step in which a gesture began to hold the action.</summary>
+        public long ActiveStep { get; set; }
     }
 
     private sealed class ActionState

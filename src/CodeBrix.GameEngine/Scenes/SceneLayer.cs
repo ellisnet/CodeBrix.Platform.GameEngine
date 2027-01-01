@@ -763,6 +763,25 @@ public class SceneLayer : IEnumerable<SceneLayerTile>, IDisposable
     [JsonIgnore]
     public bool CollisionResolutionEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets whether the movers of this layer are stopped by every wall on their way, however fast they
+    /// are. The default is <see langword="false"/>: a mover is then only tested where it is at the end of its
+    /// move, and a fast one can pass through a thin wall.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A swept mover that moved more than half its own size since the last collision step is moved again from where
+    /// it was, in short steps, and stops at the first solid on each axis. It is pushed back out of the side it came
+    /// in by, not out of the nearest one, and it touches the triggers along its way, not only those where it ends.
+    /// </para>
+    /// <para>
+    /// <see cref="Drawing.Sprites.Sprite.SweepFastMovement"/> decides for a single sprite. After you have put a
+    /// swept sprite somewhere else on purpose, call <see cref="Drawing.Sprites.Sprite.ForgetMotion"/>. See also
+    /// <see cref="Physics.Collisions.ColliderRegistry.TeleportDistancePx"/>. The setting is saved with the game.
+    /// </para>
+    /// </remarks>
+    public bool SweepFastMovers { get; set; }
+
     [JsonIgnore]
     internal CollisionResolver CollisionResolver { get; private set; } = null!;
 

@@ -1,4 +1,4 @@
-using CodeBrix.GameEngine.KenneyAssets.Parsing;
+using CodeBrix.GameEngine.Assets.Tiled;
 using SilverAssertions;
 using Xunit;
 

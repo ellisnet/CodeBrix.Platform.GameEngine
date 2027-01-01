@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Reflection;
 using System.Threading;
 using CodeBrix.GameEngine.Drawing;
 using CodeBrix.GameEngine.Drawing.Direct;
@@ -310,7 +309,7 @@ public class DrawListDrawingTests : IDisposable
         PixelAt(drawing, 0, 0);
 
         //Assert
-        FontCacheCount(drawing).Should().BeLessThanOrEqualTo(64);
+        drawing.FontCount.Should().BeLessThanOrEqualTo(64);
     }
 
     [Fact]
@@ -434,12 +433,6 @@ public class DrawListDrawingTests : IDisposable
         }
 
         return (left, right);
-    }
-
-    private static int FontCacheCount(DrawListDrawing drawing)
-    {
-        var field = typeof(DrawListDrawing).GetField("_fonts", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return ((System.Collections.ICollection)field.GetValue(drawing)!).Count;
     }
 
     private GfxTypeface RegisterFont(string key)

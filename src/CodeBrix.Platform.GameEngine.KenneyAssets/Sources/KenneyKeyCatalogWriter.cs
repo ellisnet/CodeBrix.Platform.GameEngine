@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using CodeBrix.GameEngine.Assets.Providers;
 using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Sources;
@@ -85,7 +86,7 @@ internal static class KenneyKeyCatalogWriter
         List<string> names = [];
         HashSet<string> seen = new(StringComparer.Ordinal);
 
-        foreach (SpriteAtlasFrame frame in atlas.Frames)
+        foreach (SubTexture frame in atlas.Frames)
         {
             string name = TilesheetMaterializer.RegionNameForFrame(frame.Name);
 

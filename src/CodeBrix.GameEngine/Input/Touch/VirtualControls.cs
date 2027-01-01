@@ -39,8 +39,10 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
     private readonly VirtualPad _pad = new();
     private readonly MissedInput _missed = new();
     private readonly GfxPaint _paint = new() { IsAntialias = true };
+    private readonly HashSet<int> _takenTouches = []; // those the source told of; the others can be gestures
     private ITouchInput? _source;
     private Action<InputDeviceKind>? _noteDevice;
+    private GestureCounter? _gestures;
     private VirtualControlsVisibility _visibility;
     private volatile InputDeviceKind _lastDevice;
     private VirtualControlsLook _look = new();
@@ -310,10 +312,14 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
         }
     }
 
-    /// <summary>The map that reads the controls wants to know when a finger was used.</summary>
-    internal void Connect(Action<InputDeviceKind> noteDevice)
+    /// <summary>
+    /// The map that reads the controls wants to know when a finger was used, and about the gestures of the fingers that are
+    /// not on a control.
+    /// </summary>
+    internal void Connect(Action<InputDeviceKind> noteDevice, GestureCounter gestures)
     {
         _noteDevice = noteDevice;
+        _gestures = gestures;
         Listen();
     }
 
@@ -321,6 +327,7 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
     {
         _noteDevice = null;
         StopListening();
+        _gestures = null;
     }
 
     internal void StopListening()
@@ -357,6 +364,9 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
         }
     }
 
+    /// <summary>Returns whether a button was pressed at the last <see cref="Sample"/>.</summary>
+    internal bool IsButtonPressed(string name) => _pad.IsNamePressed(name);
+
     /// <summary>Returns what is on the control that works a binding; <see langword="null"/> if there is none.</summary>
     internal string? GetLabelFor(InputBinding binding)
     {
@@ -366,10 +376,11 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
             {
                 switch (control)
                 {
-                    case VirtualButton button when binding.Kind == InputBindingKind.GamepadButton && button.Button == binding.Button:
+                    case VirtualButton button when (binding.Kind == InputBindingKind.GamepadButton && button.Button == binding.Button)
+                        || (binding.Kind == InputBindingKind.VirtualButton && button.Name == binding.Button):
                         return button.Label.Length > 0 ? button.Label : button.Button;
                     case VirtualStick stick when binding.Kind == InputBindingKind.StickDirection && stick.Stick == binding.Stick:
-                        return $"{GamepadLabels.GetLabel(stick.Stick)} {binding.Direction.ToString().ToLowerInvariant()}";
+                        return GamepadLabels.GetLabel(stick.Stick, binding.Direction);
                 }
             }
 
@@ -514,6 +525,10 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
             previous.TouchBegan -= OnTouchBegan;
             previous.TouchMoved -= OnTouchMoved;
             previous.TouchEnded -= OnTouchEnded;
+            if (previous is TouchEventPoller poller)
+                poller.ContactsForgotten -= OnContactsForgotten;
+
+            OnContactsForgotten();
             ReleaseAll();
         }
 
@@ -522,14 +537,55 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
             source.TouchBegan += OnTouchBegan;
             source.TouchMoved += OnTouchMoved;
             source.TouchEnded += OnTouchEnded;
+            if (source is TouchEventPoller poller)
+                poller.ContactsForgotten += OnContactsForgotten;
         }
     }
 
-    private void OnTouchBegan(object? sender, TouchEventArgs e) => TouchDown(e.Touch.Id, ToArea(sender, e.Touch));
+    private void OnTouchBegan(object? sender, TouchEventArgs e)
+    {
+        bool isTaken = TouchDown(e.Touch.Id, ToArea(sender, e.Touch));
+        lock (_gate)
+        {
+            if (isTaken)
+                _takenTouches.Add(e.Touch.Id);
+            else
+                _takenTouches.Remove(e.Touch.Id);
+        }
 
-    private void OnTouchMoved(object? sender, TouchEventArgs e) => TouchMove(e.Touch.Id, ToArea(sender, e.Touch));
+        if (!isTaken)
+            _gestures?.OnBegan(sender, e);
+    }
 
-    private void OnTouchEnded(object? sender, TouchEventArgs e) => TouchUp(e.Touch.Id);
+    private void OnTouchMoved(object? sender, TouchEventArgs e)
+    {
+        TouchMove(e.Touch.Id, ToArea(sender, e.Touch));
+        bool isTaken;
+        lock (_gate)
+            isTaken = _takenTouches.Contains(e.Touch.Id);
+
+        if (!isTaken)
+            _gestures?.OnMoved(sender, e);
+    }
+
+    private void OnTouchEnded(object? sender, TouchEventArgs e)
+    {
+        TouchUp(e.Touch.Id);
+        bool isTaken;
+        lock (_gate)
+            isTaken = _takenTouches.Remove(e.Touch.Id);
+
+        if (!isTaken)
+            _gestures?.OnEnded(sender, e);
+    }
+
+    private void OnContactsForgotten()
+    {
+        lock (_gate)
+            _takenTouches.Clear();
+
+        _gestures?.Reset();
+    }
 
     private Vector2 ToArea(object? sender, TouchPoint touch)
     {
@@ -618,6 +674,7 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
 
         // Replaced as a whole, so that a reader never sees it change.
         private HashSet<string> _pressed = Nothing;
+        private HashSet<string> _pressedNames = Nothing;
 
         public string GamepadId => "screen";
 
@@ -634,12 +691,16 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
         public void Read(List<VirtualControl> controls)
         {
             HashSet<string>? pressed = null;
+            HashSet<string>? names = null;
             var left = default(GamepadStickState);
             var right = default(GamepadStickState);
             foreach (VirtualControl control in controls)
             {
                 if (control is VirtualButton button && button.Sample())
+                {
                     (pressed ??= new HashSet<string>(StringComparer.Ordinal)).Add(button.Button);
+                    (names ??= new HashSet<string>(StringComparer.Ordinal)).Add(button.Name);
+                }
                 else if (control is VirtualStick { Stick: GamepadStick.Left } leftStick && leftStick.Value.Magnitude > left.Magnitude)
                     left = leftStick.Value;
                 else if (control is VirtualStick { Stick: GamepadStick.Right } rightStick && rightStick.Value.Magnitude > right.Magnitude)
@@ -647,13 +708,17 @@ public sealed class VirtualControls : ISceneOverlay, IDisposable
             }
 
             _pressed = pressed ?? Nothing;
+            _pressedNames = names ?? Nothing;
             LeftStick = left;
             RightStick = right;
         }
 
+        public bool IsNamePressed(string name) => _pressedNames.Contains(name);
+
         public void Clear()
         {
             _pressed = Nothing;
+            _pressedNames = Nothing;
             LeftStick = default(GamepadStickState);
             RightStick = default(GamepadStickState);
         }

@@ -236,7 +236,7 @@ public class VirtualControlsTests : IDisposable
         _touch.Begin(2, new Point(880, 480), 0);
         _map.Update(Step);
         bool pressed = _map.WasPressed(StandardActions.Action1);
-        pad.Pressed.Add(GamepadButtons.Y);
+        pad.Press(GamepadButtons.Y);
         _map.Update(Step);
         _map.Update(Step);
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
@@ -38,37 +39,5 @@ internal sealed record SpriteAtlasDocument
     /// <summary>
     /// Gets the named frames of the atlas, in document order.
     /// </summary>
-    public IReadOnlyList<SpriteAtlasFrame> Frames { get; init; } = [];
-}
-
-/// <summary>
-/// One named rectangle inside a sprite sheet image, as declared by a <c>SubTexture</c> element.
-/// </summary>
-internal sealed record SpriteAtlasFrame
-{
-    /// <summary>
-    /// Gets the frame name, which in Kenney's bundles is the original sprite's file name and so
-    /// usually carries a <c>.png</c> suffix.
-    /// </summary>
-    public required string Name { get; init; }
-
-    /// <summary>
-    /// Gets the left edge of the frame within the sheet image, in pixels.
-    /// </summary>
-    public required int X { get; init; }
-
-    /// <summary>
-    /// Gets the top edge of the frame within the sheet image, in pixels.
-    /// </summary>
-    public required int Y { get; init; }
-
-    /// <summary>
-    /// Gets the width of the frame, in pixels.
-    /// </summary>
-    public required int Width { get; init; }
-
-    /// <summary>
-    /// Gets the height of the frame, in pixels.
-    /// </summary>
-    public required int Height { get; init; }
+    public IReadOnlyList<SubTexture> Frames { get; init; } = [];
 }

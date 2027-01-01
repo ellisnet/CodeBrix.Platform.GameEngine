@@ -41,5 +41,17 @@ public enum MouseButton
     /// used for special actions like opening links in new tabs or panning in applications.
     /// Can be combined with <see cref="Left"/> and/or <see cref="Right"/> for multi-button input.
     /// </summary>
-    Middle = 4
+    Middle = 4,
+
+    /// <summary>The side button that usually goes back.</summary>
+    Back = 8,
+
+    /// <summary>The side button that usually goes forward.</summary>
+    Forward = 16,
+
+    /// <summary>
+    /// Any further button. The mouse adapter of the Host package does not report one; the value is there for control
+    /// profiles that name it.
+    /// </summary>
+    Other = 32
 }

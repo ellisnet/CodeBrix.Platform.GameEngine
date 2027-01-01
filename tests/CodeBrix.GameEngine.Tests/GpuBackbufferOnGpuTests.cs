@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Threading.Tasks;
 using CodeBrix.GraphicsCore.Skia;
 using CodeBrix.GameEngine.Drawing.Direct;
+using CodeBrix.GameEngine.Drawing.Direct.DrawLists;
 using CodeBrix.GameEngine.Rendering.Backbuffers;
 using SilverAssertions;
 using Xunit;
@@ -119,6 +120,44 @@ public class GpuBackbufferOnGpuTests
         isNew.Should().BeFalse();
         gpu.ReadBack(backbuffer).GetPixel(16, 16).Should().Be(GfxColors.Red);
         gpu.Error.Should().BeNull();
+    }
+
+    [Fact]
+    public void a_render_target_is_shown_on_the_gpu_and_survives_a_lost_device()
+    {
+        //Arrange
+        using var lost = new TestGpu();
+        using var gpu = new TestGpu();
+        using var backbuffer = new GpuBackbuffer(Size, Size);
+        using var target = new RenderTarget(Size, Size);
+        var list = new DrawList();
+        list.Rectangle(Size / 4.0, Size / 2.0, Size / 2.0, Size, GfxColors.Lime);
+        target.Draw(list.Publish(), GfxColors.Red);
+        backbuffer.EnsureInitialized(lost.Context);
+        DrawTarget();
+        using var before = lost.ReadBack(backbuffer);
+
+        //Act - the picture is not drawn again, only the frame
+        backbuffer.ReleaseGpuSurface();
+        backbuffer.EnsureInitialized(gpu.Context);
+        DrawTarget();
+        using var after = gpu.ReadBack(backbuffer);
+
+        //Assert
+        foreach (var pixels in new[] { before, after })
+        {
+            pixels.GetPixel(4, 16).Should().Be(GfxColors.Lime);
+            pixels.GetPixel(24, 16).Should().Be(GfxColors.Red);
+        }
+
+        gpu.Error.Should().BeNull();
+
+        void DrawTarget()
+        {
+            backbuffer.BeginFrame();
+            target.DrawTo(backbuffer.Canvas, new GfxRect(0, 0, Size, Size));
+            backbuffer.EndFrame();
+        }
     }
 
     [Fact]

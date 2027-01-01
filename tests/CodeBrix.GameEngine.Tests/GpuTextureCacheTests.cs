@@ -9,6 +9,9 @@ namespace CodeBrix.GameEngine.Tests;
 /// </summary>
 public class GpuTextureCacheTests
 {
+    //Ids no real image has: tests that run at the same time mark the ids of theirs as short-lived, for the whole process
+    private const uint FirstId = 3_000_000_000;
+
     [Fact]
     public void an_image_keeps_its_page()
     {
@@ -16,9 +19,9 @@ public class GpuTextureCacheTests
         using var cache = new GpuTextureCache();
 
         //Act
-        var first = cache.PageCacheFor(7, 16, 16, mipmapped: false);
+        var first = cache.PageCacheFor(FirstId + 7, 16, 16, mipmapped: false);
         cache.BeginFrame();
-        var second = cache.PageCacheFor(7, 16, 16, mipmapped: false);
+        var second = cache.PageCacheFor(FirstId + 7, 16, 16, mipmapped: false);
 
         //Assert
         second.Should().BeSameAs(first);
@@ -33,12 +36,12 @@ public class GpuTextureCacheTests
 
         //Act
         for (uint id = 0; id < GpuTextureCache.PageCapacity + 1; id++)
-            cache.PageCacheFor(id, 8, 8, mipmapped: false);
+            cache.PageCacheFor(FirstId + id, 8, 8, mipmapped: false);
 
         //Assert
         cache.PageCount.Should().Be(2);
-        cache.PageCacheFor(0, 8, 8, mipmapped: false).Should().NotBeSameAs(
-            cache.PageCacheFor(GpuTextureCache.PageCapacity, 8, 8, mipmapped: false));
+        cache.PageCacheFor(FirstId + 0, 8, 8, mipmapped: false).Should().NotBeSameAs(
+            cache.PageCacheFor(FirstId + GpuTextureCache.PageCapacity, 8, 8, mipmapped: false));
     }
 
     [Fact]
@@ -48,11 +51,11 @@ public class GpuTextureCacheTests
         using var cache = new GpuTextureCache(budgetBytes: 200 * 4);
 
         for (uint id = 0; id < GpuTextureCache.PageCapacity + 1; id++)
-            cache.PageCacheFor(id, 1, 1, mipmapped: false);
+            cache.PageCacheFor(FirstId + id, 1, 1, mipmapped: false);
 
         cache.BeginFrame();
-        cache.PageCacheFor(GpuTextureCache.PageCapacity, 1, 1, mipmapped: false);
-        cache.PageCacheFor(1000, 10, 10, mipmapped: false);
+        cache.PageCacheFor(FirstId + GpuTextureCache.PageCapacity, 1, 1, mipmapped: false);
+        cache.PageCacheFor(FirstId + 1000, 10, 10, mipmapped: false);
 
         //Act
         cache.BeginFrame();
@@ -67,7 +70,7 @@ public class GpuTextureCacheTests
     {
         //Arrange
         using var cache = new GpuTextureCache(budgetBytes: 100);
-        cache.PageCacheFor(1, 100, 100, mipmapped: true);
+        cache.PageCacheFor(FirstId + 1, 100, 100, mipmapped: true);
 
         //Act
         cache.BeginFrame();
@@ -75,5 +78,28 @@ public class GpuTextureCacheTests
         //Assert
         cache.PageCount.Should().Be(0);
         cache.Bytes.Should().Be(0);
+    }
+
+    [Fact]
+    public void the_image_of_a_render_target_goes_as_soon_as_a_frame_does_not_draw_it()
+    {
+        //Arrange
+        using var cache = new GpuTextureCache();
+        GpuTextureCache.NoteShortLived(4_000_000_001);
+        GpuTextureCache.NoteShortLived(4_000_000_002);
+        cache.PageCacheFor(FirstId + 7, 1, 1, mipmapped: false);
+        cache.PageCacheFor(4_000_000_001, 10, 10, mipmapped: false);
+        cache.PageCacheFor(4_000_000_002, 10, 10, mipmapped: false);
+
+        //Act
+        cache.BeginFrame();
+        cache.PageCacheFor(4_000_000_002, 10, 10, mipmapped: false);
+        var inTheNextFrame = cache.PageCount;
+        cache.BeginFrame();
+
+        //Assert - the ordinary image and the one that is still drawn stay
+        inTheNextFrame.Should().Be(3);
+        cache.PageCount.Should().Be(2);
+        cache.Bytes.Should().Be((1 + 100) * 4);
     }
 }

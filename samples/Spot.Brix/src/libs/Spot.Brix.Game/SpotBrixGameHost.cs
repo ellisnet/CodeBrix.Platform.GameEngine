@@ -1326,11 +1326,12 @@ public sealed class SpotBrixGameHost : CodeBrixGameHost
     /// <summary>
     /// Writes the finished board out with the engine's own save API, next to the executable. This is a
     /// showcase of the save round-trip rather than a feature: nothing reloads the file, and a failure
-    /// is logged and swallowed so the end-of-game presentation is never interrupted.
+    /// is logged and swallowed so the end-of-game presentation is never interrupted. It needs a path and not
+    /// the storage of the engine, because the tilesheets are written as files of their own beside it.
     /// </summary>
     private void SaveFinishedGame()
     {
-        string savePath = SpotSettings.Storage.GetFullPath(SaveGameFileName);
+        string savePath = SpotSettings.Folder.GetFullPath(SaveGameFileName);
 
         try
         {

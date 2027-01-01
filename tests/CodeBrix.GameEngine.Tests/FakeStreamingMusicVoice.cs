@@ -20,6 +20,8 @@ internal sealed class FakeStreamingMusicVoice : IStreamingMusicVoice
 
     public bool? SuspendOnEnginePause { get; set; }
 
+    public AudioBus Bus { get; set; } = AudioBus.Music;
+
     public bool IsPlaying { get; private set; }
 
     internal int StartCalls { get; private set; }

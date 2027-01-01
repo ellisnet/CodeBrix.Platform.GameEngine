@@ -23,6 +23,9 @@ public partial class App : Application
         });
         SimpleViewModel.SetIsDesignMode(false);
 
+        //The engine keeps nothing until it is given a storage. The options are read from it when the page is made
+        CodeBrix.GameEngine.Engine.Instance.Storage = SpotSettings.Folder;
+
         InitializeComponent();
     }
 

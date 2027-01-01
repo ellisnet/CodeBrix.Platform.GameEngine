@@ -44,6 +44,56 @@ public readonly record struct PresentationTransform(float Scale, GfxRect Destina
     }
 
     /// <summary>
+    /// Fits the entire logical image inside the adapter like <see cref="Fit"/>, but with the scale rounded down to a
+    /// whole number, so that every logical pixel has the same size on the display. The remainder is on all four
+    /// sides then.
+    /// </summary>
+    /// <remarks>
+    /// An adapter that is smaller than the image cannot show it at a whole number; the scale is the one of
+    /// <see cref="Fit"/> then. The image begins at a whole pixel of the display.
+    /// </remarks>
+    /// <param name="bufferWidth">The logical Backbuffer width in pixels.</param>
+    /// <param name="bufferHeight">The logical Backbuffer height in pixels.</param>
+    /// <param name="adapterWidth">The adapter width in pixels.</param>
+    /// <param name="adapterHeight">The adapter height in pixels.</param>
+    /// <returns>The fitted transform, or a default instance when any dimension is not positive.</returns>
+    public static PresentationTransform FitInteger(int bufferWidth, int bufferHeight, int adapterWidth, int adapterHeight)
+        => FitInteger(bufferWidth, bufferHeight, adapterWidth, adapterHeight, 1f);
+
+    /// <summary>
+    /// The same for an adapter whose units are not the pixels of the display: the whole number counts pixels of the
+    /// display, and the result is in the units of the adapter.
+    /// </summary>
+    /// <param name="bufferWidth">The logical Backbuffer width in pixels.</param>
+    /// <param name="bufferHeight">The logical Backbuffer height in pixels.</param>
+    /// <param name="deviceWidth">The adapter width in pixels of the display.</param>
+    /// <param name="deviceHeight">The adapter height in pixels of the display.</param>
+    /// <param name="devicePixelsPerUnit">How many pixels of the display one unit of the adapter has.</param>
+    /// <returns>The fitted transform, or a default instance when any value is not positive.</returns>
+    public static PresentationTransform FitInteger(
+        int bufferWidth, int bufferHeight, int deviceWidth, int deviceHeight, float devicePixelsPerUnit)
+    {
+        var fit = Fit(bufferWidth, bufferHeight, deviceWidth, deviceHeight);
+
+        if (fit.Scale <= 0 || !float.IsFinite(devicePixelsPerUnit) || devicePixelsPerUnit <= 0)
+            return default;
+
+        float scale = fit.Scale >= 1f ? MathF.Floor(fit.Scale) : fit.Scale;
+        float width = bufferWidth * scale;
+        float height = bufferHeight * scale;
+        float left = MathF.Floor((deviceWidth - width) / 2f);
+        float top = MathF.Floor((deviceHeight - height) / 2f);
+
+        return new(
+            scale / devicePixelsPerUnit,
+            GfxRect.Create(
+                left / devicePixelsPerUnit,
+                top / devicePixelsPerUnit,
+                width / devicePixelsPerUnit,
+                height / devicePixelsPerUnit));
+    }
+
+    /// <summary>
     /// Maps an adapter-space input position to logical ScreenPx without clamping it into the
     /// presented image.
     /// </summary>

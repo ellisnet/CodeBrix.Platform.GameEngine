@@ -32,6 +32,7 @@ internal static class TestPointerEvents
     /// <param name="deviceType">The kind of pointer.</param>
     /// <param name="pointerId">The pointer id.</param>
     /// <param name="wheelDelta">The wheel delta, for a wheel event.</param>
+    /// <param name="backPressed">Whether the first side button is down after this event.</param>
     internal static PointerRoutedEventArgs Create(
         UIElement source,
         WuxPointerUpdateKind updateKind,
@@ -39,11 +40,13 @@ internal static class TestPointerEvents
         bool rightPressed = false,
         PointerDeviceType deviceType = PointerDeviceType.Mouse,
         uint pointerId = 1,
-        int wheelDelta = 0)
+        int wheelDelta = 0,
+        bool backPressed = false)
     {
         var properties = (WuxPointerPointProperties)Activator.CreateInstance(typeof(WuxPointerPointProperties), nonPublic: true)!;
         SetProperty(properties, nameof(WuxPointerPointProperties.IsLeftButtonPressed), leftPressed);
         SetProperty(properties, nameof(WuxPointerPointProperties.IsRightButtonPressed), rightPressed);
+        SetProperty(properties, nameof(WuxPointerPointProperties.IsXButton1Pressed), backPressed);
         SetProperty(properties, nameof(WuxPointerPointProperties.IsInRange), true);
         SetProperty(properties, nameof(WuxPointerPointProperties.IsPrimary), true);
         SetProperty(properties, nameof(WuxPointerPointProperties.PointerUpdateKind), updateKind);
@@ -62,7 +65,7 @@ internal static class TestPointerEvents
             pointerId,
             position,
             position,
-            leftPressed || rightPressed,
+            leftPressed || rightPressed || backPressed,
             properties);
 
         var coreArgs = (CorePointerEventArgs)CreateInstance(typeof(CorePointerEventArgs), point, VirtualKeyModifiers.None);

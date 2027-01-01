@@ -23,6 +23,10 @@ public partial class App : Application
         });
         SimpleViewModel.SetIsDesignMode(false);
 
+        //The engine keeps nothing until it is given a storage. This game is not installed, so its settings stay beside it
+        CodeBrix.GameEngine.Engine.Instance.Storage =
+            CodeBrix.GameEngine.Files.LocalFolderGameStorage.OpenBesideApplication("Campfire.Brix");
+
         InitializeComponent();
     }
 

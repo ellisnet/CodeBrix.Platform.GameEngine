@@ -8,8 +8,10 @@ using System.Linq;
 using System.Text;
 using CodeBrix.GameEngine.Assets.Providers;
 using CodeBrix.GameEngine.Drawing;
+using CodeBrix.GameEngine.Drawing.Coordinates;
 using CodeBrix.GameEngine.Drawing.Tilesheets;
 using CodeBrix.GameEngine.KenneyAssets.Materialize;
+using CodeBrix.GameEngine.Assets.Tiled;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.GameEngine.KenneyAssets.Sources;
 using CodeBrix.GameEngine.Physics.Collisions;
@@ -106,10 +108,10 @@ public class TiledMapImporterTests : IDisposable
         string[] expected = [key + CharactersSheetSuffix, key + TilesSheetSuffix];
         names.Should().Equal(expected);
         TilesheetRegistry.Instance.TryGet(key + TilesSheetSuffix, out Tilesheet? tiles).Should().BeTrue();
-        tiles!.GetRegion(TiledFlipVariants.BaseRegionName).Should().NotBeNull();
-        tiles.GetRegion(TiledFlipVariants.BaseRegionName)!.Columns.Should().Be(20);
-        tiles.GetRegion(TiledFlipVariants.BaseRegionName)!.Rows.Should().Be(9);
-        tiles.GetRegion(TiledFlipVariants.BaseRegionName)!.TileSize.Should().Be(new Size(18, 18));
+        tiles!.GetRegion(TiledMap.TilesRegionName).Should().NotBeNull();
+        tiles.GetRegion(TiledMap.TilesRegionName)!.Columns.Should().Be(20);
+        tiles.GetRegion(TiledMap.TilesRegionName)!.Rows.Should().Be(9);
+        tiles.GetRegion(TiledMap.TilesRegionName)!.TileSize.Should().Be(new Size(18, 18));
     }
 
     [Fact]
@@ -126,14 +128,14 @@ public class TiledMapImporterTests : IDisposable
         //Assert - global id 132 is the tiles set (first gid 28), local 104, so column 4 of row 5.
         Frame ground = FrameAt(import.Layers[0], 0, 0);
         ground.Tilesheet.Name.Should().Be(key + TilesSheetSuffix);
-        ground.RegionName.Should().Be(TiledFlipVariants.BaseRegionName);
+        ground.RegionName.Should().Be(TiledMap.TilesRegionName);
         ground.XTile.Should().Be(4);
         ground.YTile.Should().Be(5);
 
         //Assert - global id 22 is the characters set (first gid 1), local 21, so column 3 of row 2.
         Frame character = FrameAt(import.Layers[3], 21, 2);
         character.Tilesheet.Name.Should().Be(key + CharactersSheetSuffix);
-        character.RegionName.Should().Be(TiledFlipVariants.BaseRegionName);
+        character.RegionName.Should().Be(TiledMap.TilesRegionName);
         character.XTile.Should().Be(3);
         character.YTile.Should().Be(2);
 
@@ -359,7 +361,7 @@ public class TiledMapImporterTests : IDisposable
         TiledMapImport import = _importer.Import(MapEntry(source, "packed.tmx"), key, scene);
 
         //Assert
-        TilesheetRegion region = Sheet(key + "#packed").GetRegion(TiledFlipVariants.BaseRegionName)!;
+        TilesheetRegion region = Sheet(key + "#packed").GetRegion(TiledMap.TilesRegionName)!;
         region.Columns.Should().Be(3);
         region.Rows.Should().Be(2);
         region.TilePadding.Should().Be(new Spacing(0, 0, 1, 1));
@@ -461,7 +463,7 @@ public class TiledMapImporterTests : IDisposable
         layer[2, 0]!.CollisionsEnabled.Should().BeFalse();
 
         //Assert - the type is carried by the frame, so any other tile using it inherits the same.
-        TilesheetRegion region = Sheet(key + "#grid").GetRegion(TiledFlipVariants.BaseRegionName)!;
+        TilesheetRegion region = Sheet(key + "#grid").GetRegion(TiledMap.TilesRegionName)!;
         region.GetFrameCollisionType(0, 0).Should().Be(TileCollisionType.Blocking);
         region.GetFrameCollisionType(1, 0).Should().Be(TileCollisionType.Trigger);
         region.TryGetFrameCollisionTypeOverride(0, 1, out _).Should().BeFalse();
@@ -816,11 +818,52 @@ public class TiledMapImporterTests : IDisposable
     }
 
     [Fact]
-    public void Import_refuses_an_isometric_map()
+    public void Import_lays_an_isometric_map_out_where_tiled_draws_it()
     {
         //Arrange
         KenneyAssetSource source = SyntheticBundle(
             "isometric",
+            new Dictionary<string, byte[]>
+            {
+                ["tiles.png"] = QuadrantImage(columns: 2, rows: 1, tileSize: 8),
+                ["two.tsx"] = Bytes(Tsx(
+                    "two", 8, 8, tileCount: 2, columns: 2, image: "tiles.png",
+                    imageWidth: 16, imageHeight: 8,
+                    tileOffset: """<tileoffset x="-3" y="2"/>""")),
+                ["iso.tmx"] = Bytes(Map(
+                    2,
+                    2,
+                    8,
+                    [1u, 2u, 2u, 1u],
+                    """<tileset firstgid="1" source="two.tsx"/>""",
+                    orientation: "isometric")),
+            });
+        Scene scene = NewScene();
+
+        //Act
+        TiledMapImport import = _importer.Import(MapEntry(source, "iso.tmx"), "map:isometric", scene);
+
+        //Assert
+        import.CoordinateSystem.Should().Be(CoordinateSystemTypes.IsometricRhombic);
+        import.MapSizePx.Should().Be(new Size(16, 16));
+        import.Warnings.Should().BeEmpty();
+        SceneLayer layer = import.Layers.Should().ContainSingle().Which;
+        FrameAt(layer, 0, 0).XTile.Should().Be(0);
+        FrameAt(layer, 1, 0).XTile.Should().Be(1);
+        //The offset of the tile set moves every picture, as in Tiled
+        layer[0, 0]!.DrawLocationWorld.Should().Be(new Rectangle(4 - 3, 0 + 2, 8, 8));
+        layer[1, 0]!.DrawLocationWorld.Should().Be(new Rectangle(8 - 3, 4 + 2, 8, 8));
+        layer[0, 1]!.DrawLocationWorld.Should().Be(new Rectangle(0 - 3, 4 + 2, 8, 8));
+    }
+
+    [Theory]
+    [InlineData("hexagonal")]
+    [InlineData("staggered")]
+    public void Import_refuses_an_orientation_it_cannot_lay_out(string orientation)
+    {
+        //Arrange
+        KenneyAssetSource source = SyntheticBundle(
+            orientation,
             new Dictionary<string, byte[]>
             {
                 ["tiles.png"] = QuadrantImage(columns: 1, rows: 1, tileSize: 8),
@@ -833,17 +876,94 @@ public class TiledMapImporterTests : IDisposable
                     8,
                     [1u],
                     """<tileset firstgid="1" source="one.tsx"/>""",
-                    orientation: "isometric")),
+                    orientation: orientation)),
             });
         Scene scene = NewScene();
 
         //Act
-        Action act = () => _importer.Import(MapEntry(source, "one.tmx"), "map:isometric", scene);
+        Action act = () => _importer.Import(MapEntry(source, "one.tmx"), $"map:{orientation}", scene);
 
         //Assert
         act.Should().Throw<TiledMapParseException>()
-            .WithMessage("*isometric*");
+            .WithMessage($"*{orientation}*");
+        scene.Count.Should().Be(0);
     }
+
+    [Fact]
+    public void Import_works_a_missing_column_count_out_from_the_size_of_the_image()
+    {
+        //Arrange - the shape of the maps in Kenney's Roguelike Base Pack
+        KenneyAssetSource source = SyntheticBundle(
+            "no-columns",
+            new Dictionary<string, byte[]>
+            {
+                ["tiles.png"] = QuadrantImage(columns: 3, rows: 2, tileSize: 8),
+                ["old.tmx"] = Bytes(Map(
+                    2,
+                    1,
+                    8,
+                    [3u, 5u],
+                    """
+                    <tileset firstgid="1" name="old" tilewidth="8" tileheight="8">
+                     <image source="tiles.png" width="24" height="16"/>
+                    </tileset>
+                    """)),
+            });
+        Scene scene = NewScene();
+
+        //Act
+        TiledMapImport import = _importer.Import(MapEntry(source, "old.tmx"), "map:no-columns", scene);
+
+        //Assert
+        import.Warnings.Should().BeEmpty();
+        SceneLayer layer = import.Layers.Should().ContainSingle().Which;
+        (FrameAt(layer, 0, 0).XTile, FrameAt(layer, 0, 0).YTile).Should().Be((2, 0));
+        (FrameAt(layer, 1, 0).XTile, FrameAt(layer, 1, 0).YTile).Should().Be((1, 1));
+    }
+
+    [Fact]
+    public void Import_leaves_an_image_collection_out_that_no_cell_uses()
+    {
+        //Arrange - the shape of the empty isometric maps in Kenney's Sketch packs
+        KenneyAssetSource source = SyntheticBundle("unused-collection", ImageCollectionMap(0u));
+        Scene scene = NewScene();
+
+        //Act
+        TiledMapImport import = _importer.Import(MapEntry(source, "map.tmx"), "map:unused-collection", scene);
+
+        //Assert
+        import.Layers.Should().ContainSingle();
+        import.Tilesheets.Should().BeEmpty();
+        import.Warnings.Should().ContainSingle().Which.Should().Contain("one image per tile");
+    }
+
+    [Fact]
+    public void Import_refuses_a_cell_that_shows_a_tile_of_an_image_collection()
+    {
+        //Arrange
+        KenneyAssetSource source = SyntheticBundle("used-collection", ImageCollectionMap(1u));
+        Scene scene = NewScene();
+
+        //Act
+        Action act = () => _importer.Import(MapEntry(source, "map.tmx"), "map:used-collection", scene);
+
+        //Assert
+        act.Should().Throw<UnsupportedGameAssetException>().WithMessage("*one image per tile*");
+        scene.Count.Should().Be(0);
+    }
+
+    private static Dictionary<string, byte[]> ImageCollectionMap(uint gid) => new()
+    {
+        ["one.png"] = QuadrantImage(columns: 1, rows: 1, tileSize: 8),
+        ["set.tsx"] = Bytes(
+            """
+            <tileset name="set" tilewidth="8" tileheight="8" tilecount="1" columns="0">
+             <tile id="0"><image source="one.png" width="8" height="8"/></tile>
+            </tileset>
+            """),
+        ["map.tmx"] = Bytes(Map(
+            1, 1, 8, [gid], """<tileset firstgid="1" source="set.tsx"/>""", orientation: "isometric")),
+    };
 
     [Fact]
     public void Import_refuses_an_infinite_map()

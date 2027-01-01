@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Numerics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +14,7 @@ namespace CodeBrix.GameEngine.Physics.Collisions; //was previously: Gondwana.Phy
 /// - Solid vs Solid: axis-aligned AABB push-out (minimum-axis).
 /// - Trigger involvement: reported via event, no push-out.
 /// </summary>
-internal sealed class CollisionResolver
+internal sealed partial class CollisionResolver
 {
     private readonly List<ColliderInstance> _queryResults = new();
     private readonly ColliderRegistry _world;
@@ -44,15 +45,34 @@ internal sealed class CollisionResolver
     internal void Resolve()
     {
         if (_world.SceneLayer is { CollisionResolutionEnabled: false })
+        {
+            _world.ForgetAllMotion();
             return;
+        }
 
         foreach (var mover in _world.DynamicColliders)
         {
             if (mover.Owner is not ICollisionMovableEntity movableOwner)
                 continue; // Dynamic list should only contain movable owners
 
+            if (IsSwept(mover))
+            {
+                ResolveSwept(mover, movableOwner);
+                continue;
+            }
+
+            _world.ForgetMotion(mover);
             ResolveForMover(mover, movableOwner);
         }
+
+        if (_swept.Count > 0)
+            FinishSwept();
+    }
+
+    private void Report(ICollider mover, ICollider other, ContactKind kind, Vector2 push)
+    {
+        if (CollisionManager.Instance.CollectContacts && _world.SceneLayer is { } layer)
+            CollisionManager.Instance.Add(new(layer, mover.Owner, other.Owner, mover, other, kind, push));
     }
 
     private void ResolveForMover(ICollider mover, ICollisionMovableEntity movableOwner)
@@ -86,6 +106,7 @@ internal sealed class CollisionResolver
             if (mover.ResponseType == CollisionResponseType.Trigger || otherCollider.ResponseType == CollisionResponseType.Trigger)
             {
                 TriggerOverlap?.Invoke(mover, otherCollider, overlap);
+                Report(mover, otherCollider, ContactKind.Trigger, Vector2.Zero);
                 continue;
             }
 
@@ -111,6 +132,8 @@ internal sealed class CollisionResolver
                 dy = centerY < otherCenterY ? -overlap.Height : overlap.Height;
                 hitY = true;
             }
+
+            Report(mover, otherCollider, ContactKind.Solid, new Vector2(dx, dy));
 
             rect.X += dx;
             rect.Y += dy;

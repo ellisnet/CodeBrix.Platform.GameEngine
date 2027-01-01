@@ -9,7 +9,9 @@ public sealed class DealSequence
 {
     private readonly List<Card> _cards = [];
     private readonly ReadOnlyCollection<Card> _view;
-    internal DealSequence(int remaining) { Remaining = remaining; _view = _cards.AsReadOnly(); }
+    internal DealSequence(int remaining) { Remaining = Requested = remaining; _view = _cards.AsReadOnly(); }
+    /// <summary>The number of cards asked for.</summary>
+    public int Requested { get; }
     internal int Remaining;
     internal void Launched(Card card) => _cards.Add(card);
     /// <summary>Cards actually drawn so far; an exhausted deck can yield fewer than requested.</summary>

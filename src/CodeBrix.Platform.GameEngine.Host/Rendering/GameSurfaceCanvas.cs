@@ -240,6 +240,8 @@ public class GameSurfaceCanvas : GfxCanvasElement
             _host = new RenderSurfaceHost<BackbufferBase>(_adapter, (w, h) => new BitmapBackbuffer(w, h));
         }
 
+        UpdateDevicePixels(_adapter);
+
         // Apply the choices made before the host existed. A pinned resolution requested while the
         // control has no layout size yet is deferred by the host until its first valid size.
         _host.TrackAdapterSize = _trackWindowSize;
@@ -393,6 +395,21 @@ public class GameSurfaceCanvas : GfxCanvasElement
     /// </summary>
     internal GfxImage GetWindowImage(GfxImage frame, long frameId) => _windowTexture.For(GraphiteRecorder, frame, frameId);
 
+    /// <summary>
+    /// Tells an adapter how many pixels of the display this canvas has. The adapter works in layout units, and a
+    /// whole-number scale has to count pixels.
+    /// </summary>
+    /// <param name="adapter">The adapter of this canvas.</param>
+    internal void UpdateDevicePixels(RenderSurfaceAdapterBase adapter)
+    {
+        double scale = XamlRoot?.RasterizationScale ?? 1.0;
+
+        if (!double.IsFinite(scale) || scale <= 0)
+            scale = 1.0;
+
+        adapter.SetDevicePixels((float)scale, (int)Math.Round(ActualWidth * scale), (int)Math.Round(ActualHeight * scale));
+    }
+
     /// <inheritdoc />
     protected override void OnGraphiteContextGoingAway(GfxGpuContext context)
     {
@@ -429,6 +446,10 @@ public class GameSurfaceCanvas : GfxCanvasElement
 
             return;
         }
+
+        // A window that went to another display can have another scale without another size.
+        if (_adapter is not null)
+            UpdateDevicePixels(_adapter);
 
         if (_adapter is CodeBrixPlatformGpuRenderSurfaceAdapter gpuAdapter)
         {

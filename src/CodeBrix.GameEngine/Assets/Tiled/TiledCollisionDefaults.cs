@@ -2,8 +2,7 @@ using System;
 using CodeBrix.GameEngine.Assets.Providers;
 using CodeBrix.GameEngine.Physics.Collisions;
 
-namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
-
+namespace CodeBrix.GameEngine.Assets.Tiled; //CodeBrix (not from Gondwana)
 /// <summary>
 /// The rule the Tiled importer applies when the caller supplies no
 /// <see cref="TiledMapImportOptions.CollisionSelector"/>: a tile collides when it, or the tile set it

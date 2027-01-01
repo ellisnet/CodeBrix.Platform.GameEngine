@@ -68,6 +68,12 @@ public sealed record TiledTileInfo
     /// </summary>
     public bool FlippedDiagonally { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether a hexagonal map turned the tile by 120 degrees. In such a map
+    /// <see cref="FlippedDiagonally"/> means that it is turned by 60 degrees.
+    /// </summary>
+    public bool RotatedHexagonal120 { get; init; }
+
     private static readonly IReadOnlyDictionary<string, string> EmptyProperties =
         new Dictionary<string, string>(0);
 }

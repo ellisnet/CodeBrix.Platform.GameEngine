@@ -500,17 +500,7 @@ public class SoundStageTests : IDisposable
     {
         //Arrange - the stages AudioResource and SfxVoicePool use.
         var sound = Sound(1000, channels);
-        ISampleProvider usual;
-        if (channels == 1)
-        {
-            usual = new PanningSampleProvider(new CachedSoundSampleProvider(sound)) { Pan = pan };
-        }
-        else
-        {
-            var stereo = new StereoPanSampleProvider(new CachedSoundSampleProvider(sound));
-            AudioResource.ApplyStereoPan(stereo, pan);
-            usual = stereo;
-        }
+        var usual = new VolumeAndPanSampleProvider(new CachedSoundSampleProvider(sound), hasPan: true) { Pan = pan };
 
         var expected = new float[20];
         usual.Read(expected);

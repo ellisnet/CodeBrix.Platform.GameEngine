@@ -522,9 +522,12 @@ public sealed class MidiMusicTrack : MusicTrack, IEnginePausableAudio, IMixerVoi
         {
             // Unlike AudioResource, MidiMusicPlayer is not an engine voice and does not apply the
             // bus itself, so the effective gain is computed here.
-            _player.Volume = AudioMixer.EffectiveVolume(volume, AudioBus.Music);
+            _player.Volume = AudioMixer.EffectiveVolume(volume, Bus);
         }
     }
+
+    /// <inheritdoc/>
+    internal override void ApplyBus(AudioBus bus) => ApplyVolume(Volume);
 
     /// <inheritdoc cref="IMixerVoice.ApplyMixerVolume"/>
     void IMixerVoice.ApplyMixerVolume() => ApplyVolume(Volume);

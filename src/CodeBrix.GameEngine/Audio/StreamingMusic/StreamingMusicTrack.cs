@@ -253,6 +253,16 @@ public sealed class StreamingMusicTrack : MusicTrack
     }
 
     /// <inheritdoc/>
+    internal override void ApplyBus(AudioBus bus)
+    {
+        var voice = _voice;
+        if (voice is not null)
+        {
+            voice.Bus = bus;
+        }
+    }
+
+    /// <inheritdoc/>
     internal override void StartCore(bool fromStart)
     {
         lock (_transportGate)
@@ -498,6 +508,7 @@ public sealed class StreamingMusicTrack : MusicTrack
             var factory = _voiceFactory ?? DefaultVoiceFactory;
             var voice = factory(new TrackSampleStream(this, WaveFormat.CreateIeeeFloatWaveFormat(rate, channels)));
             voice.SuspendOnEnginePause = _suspendOnEnginePause ?? true;
+            voice.Bus = Bus;
             voice.Volume = Volume;
             _voice = voice;
             voice.Start();

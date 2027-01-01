@@ -123,7 +123,10 @@ public sealed class CodeBrixPlatformGpuRenderSurfaceAdapter : RenderSurfaceAdapt
         var w = (int)_canvas.ActualWidth;
         var h = (int)_canvas.ActualHeight;
         if (w > 0 && h > 0)
+        {
+            _canvas.UpdateDevicePixels(this);
             SetDestinationSize(w, h);
+        }
     }
 
     // UI thread. The canvas left the visual tree: the window is closing or the page navigated

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
 using System.Threading;
@@ -114,6 +115,63 @@ public class ParticleSurfaceTests : IDisposable
         cpuFirstFrame.Should().Be(gpuFirstFrame);
         gpuNewBurst.Should().BeGreaterThan(0);
         cpuNewBurst.Should().Be(gpuNewBurst);
+    }
+
+    private List<Particle> Play(ulong seed, int steps)
+    {
+        _surface.UpdatesItself = false;
+        _surface.Emitters.Clear();
+        _surface.Emitters.Add(new ParticleEmitter
+        {
+            Position = new PointF(32, 32),
+            EmitRate = 90f,
+            JitterX = 5f,
+            JitterY = 5f,
+            SpawnDistribution = ParticleSpawnDistribution.Gaussian,
+            OnSpawn = (ref Particle p) => p.Size += _surface.Random!.NextSingle()
+        });
+        _surface.Restart(seed);
+
+        for (int i = 0; i < steps; i++)
+            _surface.Advance(1f / 60f);
+
+        return [.. _surface.Particles];
+    }
+
+    [Fact]
+    public void the_same_seed_and_steps_give_the_same_particles()
+    {
+        //Arrange
+        var first = Play(seed: 7, steps: 20);
+
+        //Act
+        var again = Play(seed: 7, steps: 20);
+        var other = Play(seed: 8, steps: 20);
+
+        //Assert
+        first.Count.Should().BeGreaterThan(5);
+        again.Should().Equal(first);
+        other.Should().NotEqual(first);
+    }
+
+    [Fact]
+    public void a_surface_that_does_not_update_itself_waits_for_the_game()
+    {
+        //Arrange
+        _surface.UpdatesItself = false;
+        _surface.Burst(StillEmitter(16, 16), 1);
+        float life = _surface.Particles[0].Life;
+        long tick = HighResTimer.GetCurrentTick() + HighResTimer.TicksPerSecond;
+
+        //Act
+        _surface.Update(tick);
+        _surface.Update(tick + HighResTimer.TicksPerSecond);
+        float afterTheEngine = _surface.Particles[0].Life;
+        _surface.Advance(0.5f);
+
+        //Assert
+        afterTheEngine.Should().Be(life);
+        _surface.Particles[0].Life.Should().Be(life - 0.5f);
     }
 
     private static ParticleEmitter StillEmitter(float x, float y) => new()

@@ -13,7 +13,7 @@ namespace CodeBrix.GameEngine.Input.Actions;
 /// <code>
 /// var input = new InputActionMap(StandardActions.CreateProfile()
 ///     .Rebind(StandardActions.Action1, InputBinding.Key(0x45), InputBinding.GamepadButton(GamepadButtons.X))
-///     .Bind("Run", InputBinding.Key(0x10), InputBinding.GamepadButton(GamepadButtons.RightShoulder)));
+///     .Bind("Run", InputBinding.Key(0xA0), InputBinding.Key(0xA1), InputBinding.GamepadButton(GamepadButtons.RightShoulder)));
 /// Vector2 walk = input.GetMove();
 /// </code>
 /// </example>

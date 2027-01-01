@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Drawing;
+using CodeBrix.GameEngine.Assets.Tiled;
 
 namespace CodeBrix.GameEngine.Assets.Providers; //CodeBrix (not from Gondwana)
 /// <summary>
@@ -73,6 +74,35 @@ public sealed record TiledObject
     /// Gets the custom properties defined on the object.
     /// </summary>
     public IReadOnlyDictionary<string, string> Properties { get; init; } = EmptyProperties;
+
+    /// <summary>
+    /// Gets what the object is. <see cref="Points"/> and <see cref="Text"/> hold what some shapes have beside
+    /// their <see cref="Bounds"/>.
+    /// </summary>
+    public TiledShape Shape { get; init; }
+
+    /// <summary>
+    /// Gets the points of a <see cref="TiledShape.Polygon"/> or a <see cref="TiledShape.Polyline"/>, in pixels from
+    /// the position of <see cref="Bounds"/>; empty for every other shape.
+    /// </summary>
+    public IReadOnlyList<PointF> Points { get; init; } = [];
+
+    /// <summary>
+    /// Gets the text of a <see cref="TiledShape.Text"/>, or <see langword="null"/> for every other shape.
+    /// </summary>
+    public TiledText? Text { get; init; }
+
+    /// <summary>
+    /// Gets the number of the tile a TILE OBJECT draws, as the map writes it, with its flips; 0 for every other
+    /// object. See <see cref="Tile"/> for what it means and <see cref="TiledGid"/> to take it apart.
+    /// </summary>
+    public uint Gid { get; init; }
+
+    /// <summary>
+    /// Gets the path of the template the object was made from, or <see langword="null"/>. Templates are not read:
+    /// the object has only the values that the map writes at the object itself.
+    /// </summary>
+    public string? Template { get; init; }
 
     private static readonly IReadOnlyDictionary<string, string> EmptyProperties =
         new Dictionary<string, string>(0);

@@ -254,8 +254,8 @@ public sealed class EngineState
     }
 
     /// <summary>
-    /// Saves the current engine state to a stream, as <see cref="SaveToFile"/> does to a file. A
-    /// <see cref="Files.GameStorage"/> gives such a stream on every system.
+    /// Saves the current engine state to a stream, as <see cref="SaveToFile"/> does to a file. With a
+    /// <see cref="MemoryStream"/> the state can go to any <see cref="Files.IGameStorage"/>.
     /// </summary>
     /// <param name="stream">The stream; it stays open.</param>
     /// <param name="compress">Whether the JSON is compressed (GZip).</param>
@@ -649,6 +649,7 @@ public sealed class EngineState
                         existing.Pan = spec.Pan;
                         existing.PlaybackSpeed = spec.PlaybackSpeed;
                         existing.IsLooping = spec.IsLooping;
+                        existing.TakeBus(spec);
                     }
                     continue;
                 }

@@ -11,17 +11,43 @@ using System.Threading.Tasks;
 namespace CodeBrix.GameEngine.Rendering; //was previously: Gondwana.Rendering;
 public abstract class RenderSurfaceAdapterBase
 {
-    private sealed class PresentationState(int bufferWidth, int bufferHeight, int adapterWidth, int adapterHeight)
+    private sealed class PresentationState(
+        int bufferWidth, int bufferHeight, int adapterWidth, int adapterHeight, DevicePixels? device)
     {
         internal readonly int BufferWidth = bufferWidth, BufferHeight = bufferHeight;
         internal readonly int AdapterWidth = adapterWidth, AdapterHeight = adapterHeight;
 
-        internal readonly PresentationTransform Transform =
+        internal readonly DevicePixels? Device = device;
+
+        // Both are kept, because the setting can change at any time, also by loading another configuration.
+        private readonly PresentationTransform _fit =
             PresentationTransform.Fit(bufferWidth, bufferHeight, adapterWidth, adapterHeight);
+
+        private readonly PresentationTransform _integerFit =
+            FitInteger(bufferWidth, bufferHeight, adapterWidth, adapterHeight, device);
+
+        internal PresentationTransform Transform => UsesIntegerScaling ? _integerFit : _fit;
+
+        internal PresentationTransform FitImage(int width, int height) =>
+            width == BufferWidth && height == BufferHeight ? Transform
+            : UsesIntegerScaling ? FitInteger(width, height, AdapterWidth, AdapterHeight, Device)
+            : PresentationTransform.Fit(width, height, AdapterWidth, AdapterHeight);
+
+        private static bool UsesIntegerScaling => Engine.Instance.Configuration.IntegerScaling;
+
+        private static PresentationTransform FitInteger(
+            int bufferWidth, int bufferHeight, int adapterWidth, int adapterHeight, DevicePixels? device) =>
+            adapterWidth <= 0 || adapterHeight <= 0 ? default
+            : device is { } pixels
+                ? PresentationTransform.FitInteger(bufferWidth, bufferHeight, pixels.Width, pixels.Height, pixels.PerUnit)
+                : PresentationTransform.FitInteger(bufferWidth, bufferHeight, adapterWidth, adapterHeight);
     }
 
+    // The size of the adapter in pixels of the display, for an adapter whose own units are others.
+    private sealed record DevicePixels(float PerUnit, int Width, int Height);
+
     private readonly object _presentationSync = new();
-    private PresentationState _presentation = new(1, 1, 0, 0);
+    private PresentationState _presentation = new(1, 1, 0, 0, null);
 
     /// <summary>
     /// Gets a value indicating whether this adapter has had a usable layout size yet. It is
@@ -53,9 +79,45 @@ public abstract class RenderSurfaceAdapterBase
         lock (_presentationSync)
         {
             var state = _presentation;
-            Volatile.Write(ref _presentation, new(width, height, state.AdapterWidth, state.AdapterHeight));
+            Volatile.Write(ref _presentation, new(width, height, state.AdapterWidth, state.AdapterHeight, state.Device));
         }
     }
+
+    /// <summary>
+    /// Tells the adapter how large it is in pixels of the display. An adapter whose <see cref="Width"/> and
+    /// <see cref="Height"/> are in other units, such as the layout units of a window on a display with a high
+    /// resolution, calls it whenever one of the values changes;
+    /// <see cref="Configuration.EngineConfiguration.IntegerScaling"/> needs it. Without it one unit of the adapter
+    /// is one pixel.
+    /// </summary>
+    /// <param name="devicePixelsPerUnit">How many pixels of the display one unit of the adapter has.</param>
+    /// <param name="deviceWidth">The width of the adapter in pixels of the display.</param>
+    /// <param name="deviceHeight">The height of the adapter in pixels of the display.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="devicePixelsPerUnit"/> is not finite, or is not greater than zero.
+    /// </exception>
+    protected internal void SetDevicePixels(float devicePixelsPerUnit, int deviceWidth, int deviceHeight)
+    {
+        if (!float.IsFinite(devicePixelsPerUnit) || devicePixelsPerUnit <= 0)
+            throw new ArgumentOutOfRangeException(nameof(devicePixelsPerUnit));
+
+        lock (_presentationSync)
+        {
+            var state = _presentation;
+
+            if (state.Device is { } device
+                && device.PerUnit == devicePixelsPerUnit && device.Width == deviceWidth && device.Height == deviceHeight)
+                return;
+
+            Volatile.Write(ref _presentation, new(state.BufferWidth, state.BufferHeight, state.AdapterWidth,
+                state.AdapterHeight, new(devicePixelsPerUnit, deviceWidth, deviceHeight)));
+        }
+    }
+
+    /// <summary>
+    /// Fits an image of any size into this adapter, by the same rules as <see cref="Presentation"/>.
+    /// </summary>
+    internal PresentationTransform FitImage(int width, int height) => Volatile.Read(ref _presentation).FitImage(width, height);
 
     /// <summary>
     /// Converts a position in adapter pixels to logical Backbuffer ScreenPx, the space every
@@ -84,13 +146,9 @@ public abstract class RenderSurfaceAdapterBase
     /// <param name="clearColor">The color the letterbox or pillarbox margins are cleared to.</param>
     public void DrawImage(GfxCanvas canvas, GfxImage image, GfxColor clearColor)
     {
-        var state = Volatile.Read(ref _presentation);
-
         // A queued CPU snapshot may precede an explicit resolution change. Fit that complete
         // image using the same authoritative calculation until its replacement arrives.
-        var transform = image.Width == state.BufferWidth && image.Height == state.BufferHeight
-            ? state.Transform
-            : PresentationTransform.Fit(image.Width, image.Height, state.AdapterWidth, state.AdapterHeight);
+        var transform = FitImage(image.Width, image.Height);
 
         canvas.Clear(clearColor);
 
@@ -185,7 +243,7 @@ public abstract class RenderSurfaceAdapterBase
         lock (_presentationSync)
         {
             var state = _presentation;
-            Volatile.Write(ref _presentation, new(state.BufferWidth, state.BufferHeight, destWidth, destHeight));
+            Volatile.Write(ref _presentation, new(state.BufferWidth, state.BufferHeight, destWidth, destHeight, state.Device));
         }
 
         Resized?.Invoke(new RenderSurfaceAdapterResizedEventArgs(this, oldWidth, oldHeight, Width, Height));

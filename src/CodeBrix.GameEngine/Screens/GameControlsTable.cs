@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using CodeBrix.GameEngine.Input.Actions;
 using CodeBrix.GameEngine.Input.Gamepad;
-using CodeBrix.GameEngine.Input.Keyboard;
 
 namespace CodeBrix.GameEngine.Screens;
 
@@ -78,14 +77,14 @@ public sealed class GameControlsTable : GameScreenPart
     }
 
     /// <summary>
-    /// Gives a key, a button or a stick a plain English name. Buttons have the names of an Xbox controller; for another one
+    /// Gives a key, a button, a stick or a gesture a plain English name. Buttons have the names of an Xbox controller; for another one
     /// use <see cref="NameOf(InputBinding, GamepadStyle)"/>.
     /// </summary>
     /// <param name="binding">The binding.</param>
     /// <returns>Its <see cref="InputBinding.DisplayName"/> if it has one, otherwise a name such as "Space bar" or "D-pad up".</returns>
     public static string NameOf(InputBinding binding) => NameOf(binding, GamepadStyle.Xbox);
 
-    /// <summary>Gives a key, a button or a stick a plain English name.</summary>
+    /// <summary>Gives a key, a button, a stick or a gesture a plain English name.</summary>
     /// <param name="binding">The binding.</param>
     /// <param name="style">The kind of controller, such as <see cref="IGamepadAdapter.Style"/> of the one that is connected.</param>
     /// <returns>Its <see cref="InputBinding.DisplayName"/> if it has one, otherwise a name such as "Space bar" or "Cross".</returns>
@@ -94,12 +93,7 @@ public sealed class GameControlsTable : GameScreenPart
         if (!string.IsNullOrEmpty(binding.DisplayName))
             return binding.DisplayName;
 
-        return binding.Kind switch
-        {
-            InputBindingKind.Key => KeyNames.GetName(binding.KeyCode),
-            InputBindingKind.GamepadButton => GamepadLabels.GetLabel(style, binding.Button!),
-            _ => $"{GamepadLabels.GetLabel(binding.Stick)} {binding.Direction.ToString().ToLowerInvariant()}",
-        };
+        return InputBindingLabels.GetLabel(binding, button => GamepadLabels.GetLabel(style, button));
     }
 
     // "A", "A or B", "W, A, S and D": several names for one action are a choice, all four directions and both

@@ -777,6 +777,12 @@ public class StreamingMusicTrackTests : IDisposable
             set => Inner.SuspendOnEnginePause = value;
         }
 
+        public AudioBus Bus
+        {
+            get => Inner.Bus;
+            set => Inner.Bus = value;
+        }
+
         public bool IsPlaying { get; private set; }
 
         public void Start() => IsPlaying = true;

@@ -53,6 +53,25 @@ public sealed class Timer : IDisposable
     /// </summary>
     public bool Paused { get; set; }
 
+    /// <summary>
+    /// Gets or sets what a repeating timer does when more than one interval has passed since it was looked at, as
+    /// after a slow frame. <see langword="false"/>, the default, raises <see cref="Tick"/> once for every interval,
+    /// one right after the other. <see langword="true"/> raises it once and leaves the others out;
+    /// <see cref="MissedTicks"/> then has their number. The schedule is kept in both cases.
+    /// </summary>
+    public bool SkipMissedTicks { get; set; }
+
+    /// <summary>
+    /// Gets how many ticks were left out right before the latest one: zero, except after a delay and with
+    /// <see cref="SkipMissedTicks"/>. Read it in the handler of <see cref="Tick"/>.
+    /// </summary>
+    public long MissedTicks { get; private set; }
+
+    /// <summary>
+    /// Gets how often the timer has raised <see cref="Tick"/>. The ticks that were left out do not count.
+    /// </summary>
+    public long TickCount { get; private set; }
+
     private long _lastEventTick { get; set; }
     private bool _disposed;
 
@@ -78,7 +97,11 @@ public sealed class Timer : IDisposable
         Paused = false;
     }
 
-    internal void RaiseTickEvent() => Tick?.Invoke();
+    internal void RaiseTickEvent()
+    {
+        TickCount++;
+        Tick?.Invoke();
+    }
 
     /// <summary>
     /// Releases all resources used by the <see cref="Timer"/> and removes it from the collection of active timers.
@@ -282,6 +305,14 @@ public sealed class Timer : IDisposable
                 // will ensure that a lag in repeating timer events does not
                 // accumulate over time
                 timer._lastEventTick += timer.Length;
+                timer.MissedTicks = 0;
+
+                if (timer.SkipMissedTicks && timer.Cycles == TimerCycles.Repeating)
+                {
+                    timer.MissedTicks = (engineTick - timer._lastEventTick) / timer.Length;
+                    timer._lastEventTick += timer.MissedTicks * timer.Length;
+                }
+
                 timer.RaiseTickEvent();
 
                 // check for any expired timers

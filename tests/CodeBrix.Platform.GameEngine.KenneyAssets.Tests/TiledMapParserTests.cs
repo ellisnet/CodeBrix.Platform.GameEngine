@@ -3,6 +3,8 @@ using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Tiled;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
@@ -26,15 +28,15 @@ public class TiledMapParserTests
         using KenneyZipArchive archive = new(TestFixtures.BundlePath(TestFixtures.SimulatedBundleFileName));
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
+        TiledMap map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
 
         //Assert
         map.Width.Should().Be(26);
         map.Height.Should().Be(15);
         map.TileWidth.Should().Be(18);
         map.TileHeight.Should().Be(18);
-        map.Orientation.Should().Be("orthogonal");
-        map.RenderOrder.Should().Be("right-down");
+        map.Orientation.Should().Be(TiledOrientation.Orthogonal);
+        map.RenderOrder.Should().Be(TiledRenderOrder.RightDown);
         map.DocumentPath.Should().Be(MapPath);
         map.Warnings.Should().BeEmpty();
     }
@@ -46,7 +48,7 @@ public class TiledMapParserTests
         using KenneyZipArchive archive = new(TestFixtures.BundlePath(TestFixtures.SimulatedBundleFileName));
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
+        TiledMap map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
 
         //Assert
         string[] names = [.. map.TileLayers.Select(l => l.Name)];
@@ -65,7 +67,7 @@ public class TiledMapParserTests
         using KenneyZipArchive archive = new(TestFixtures.BundlePath(TestFixtures.SimulatedBundleFileName));
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
+        TiledMap map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
 
         //Assert
         uint[] flipped = [.. map.TileLayers
@@ -82,13 +84,13 @@ public class TiledMapParserTests
         using KenneyZipArchive archive = new(TestFixtures.BundlePath(TestFixtures.SimulatedBundleFileName));
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
+        TiledMap map = TiledMapParser.ParseMap(archive.ReadText(MapPath), MapPath);
 
         //Assert
         map.Tilesets.Count.Should().Be(2);
         map.Tilesets[0].FirstGid.Should().Be(1);
         map.Tilesets[0].Source.Should().Be("tileset-characters.tsx");
-        map.Tilesets[0].Inline.Should().BeNull();
+        map.Tilesets[0].IsRead.Should().BeFalse();
         map.Tilesets[1].FirstGid.Should().Be(28);
         map.Tilesets[1].Source.Should().Be("tileset-tiles.tsx");
     }
@@ -102,7 +104,7 @@ public class TiledMapParserTests
         const string path = "Tiled/tileset-characters.tsx";
 
         //Act
-        TiledTilesetDocument tileset = TiledMapParser.ParseTileset(archive.ReadText(path), path);
+        TiledTileset tileset = TiledMapParser.ParseTileset(archive.ReadText(path), path);
 
         //Assert
         tileset.Name.Should().Be("tileset-characters");
@@ -110,11 +112,11 @@ public class TiledMapParserTests
         tileset.TileHeight.Should().Be(24);
         tileset.TileCount.Should().Be(27);
         tileset.Columns.Should().Be(9);
-        tileset.TileOffsetX.Should().Be(-3);
-        tileset.TileOffsetY.Should().Be(0);
-        tileset.ImagePath.Should().Be("../Tilemap/tilemap-characters_packed.png");
-        tileset.ImageWidth.Should().Be(216);
-        tileset.ImageHeight.Should().Be(72);
+        tileset.TileOffset.X.Should().Be(-3);
+        tileset.TileOffset.Y.Should().Be(0);
+        tileset.Image!.Source.Should().Be("../Tilemap/tilemap-characters_packed.png");
+        tileset.Image!.Width.Should().Be(216);
+        tileset.Image!.Height.Should().Be(72);
         tileset.IsImageCollection.Should().BeFalse();
     }
 
@@ -122,7 +124,7 @@ public class TiledMapParserTests
     public void ParseTileset_reads_spacing_and_margin()
     {
         //Act
-        TiledTilesetDocument tileset = TiledMapParser.ParseTileset(
+        TiledTileset tileset = TiledMapParser.ParseTileset(
             "<tileset name=\"legacy\" tilewidth=\"16\" tileheight=\"16\" spacing=\"1\" margin=\"2\" " +
             "tilecount=\"1024\" columns=\"32\">" +
             "<image source=\"tileset_legacy.png\" width=\"543\" height=\"543\"/></tileset>",
@@ -138,7 +140,7 @@ public class TiledMapParserTests
     public void ParseTileset_keeps_tile_set_and_per_tile_properties()
     {
         //Act
-        TiledTilesetDocument tileset = TiledMapParser.ParseTileset(
+        TiledTileset tileset = TiledMapParser.ParseTileset(
             "<tileset name=\"props\" tilewidth=\"16\" tileheight=\"16\" tilecount=\"4\" columns=\"2\">" +
             "<properties><property name=\"theme\" value=\"dungeon\"/></properties>" +
             "<image source=\"tiles.png\"/>" +
@@ -150,7 +152,7 @@ public class TiledMapParserTests
 
         //Assert
         tileset.Properties["THEME"].Should().Be("dungeon");
-        TiledTilesetTile tile = tileset.Tiles.Single();
+        TiledTile tile = tileset.Tiles.Single();
         tile.Id.Should().Be(2);
         tile.Type.Should().Be("wall");
         tile.Properties["collision"].Should().Be("blocking");
@@ -161,7 +163,7 @@ public class TiledMapParserTests
     public void ParseTileset_recognizes_a_tile_set_that_holds_one_image_per_tile()
     {
         //Act
-        TiledTilesetDocument tileset = TiledMapParser.ParseTileset(
+        TiledTileset tileset = TiledMapParser.ParseTileset(
             "<tileset name=\"collection\" tilewidth=\"16\" tileheight=\"16\" tilecount=\"2\" columns=\"0\">" +
             "<tile id=\"0\"><image source=\"a.png\" width=\"16\" height=\"16\"/></tile>" +
             "<tile id=\"1\"><image source=\"b.png\" width=\"16\" height=\"16\"/></tile></tileset>",
@@ -169,8 +171,8 @@ public class TiledMapParserTests
 
         //Assert
         tileset.IsImageCollection.Should().BeTrue();
-        tileset.ImagePath.Should().BeEmpty();
-        string?[] tileImages = [.. tileset.Tiles.Select(t => t.ImagePath)];
+        tileset.Image.Should().BeNull();
+        string?[] tileImages = [.. tileset.Tiles.Select(t => t.Image?.Source)];
         string?[] expectedImages = ["a.png", "b.png"];
         tileImages.Should().Equal(expectedImages);
     }
@@ -179,7 +181,7 @@ public class TiledMapParserTests
     public void ParseMap_keeps_object_layers_as_data()
     {
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(
                 layerXml: CsvLayer("Tiles", "1,1,1,1"),
                 extraXml:
@@ -192,22 +194,22 @@ public class TiledMapParserTests
             "Tiled/objects.tmx");
 
         //Assert
-        TiledObjectLayer layer = map.ObjectLayers.Single();
+        TiledObjectGroup layer = map.ObjectGroups.Single();
         layer.Name.Should().Be("Spawns");
         layer.Id.Should().Be(3);
-        layer.OffsetX.Should().Be(4.0f);
-        layer.OffsetY.Should().Be(6.0f);
+        layer.Offset.X.Should().Be(4.0f);
+        layer.Offset.Y.Should().Be(6.0f);
         layer.Properties["purpose"].Should().Be("logic");
         layer.DocumentIndex.Should().Be(1);
 
-        TiledMapObject mapObject = layer.Objects.Single();
+        TiledObject mapObject = layer.Objects.Single();
         mapObject.Id.Should().Be(7);
         mapObject.Name.Should().Be("player");
         mapObject.Type.Should().Be("spawn");
-        mapObject.X.Should().Be(32.0f);
-        mapObject.Y.Should().Be(48.0f);
-        mapObject.Width.Should().Be(16.0f);
-        mapObject.Height.Should().Be(24.0f);
+        mapObject.Bounds.X.Should().Be(32.0f);
+        mapObject.Bounds.Y.Should().Be(48.0f);
+        mapObject.Bounds.Width.Should().Be(16.0f);
+        mapObject.Bounds.Height.Should().Be(24.0f);
         mapObject.Rotation.Should().Be(90.0f);
         mapObject.Gid.Should().Be(5u);
         mapObject.Properties["lives"].Should().Be("3");
@@ -217,7 +219,7 @@ public class TiledMapParserTests
     public void ParseMap_notes_an_image_layer_it_cannot_reproduce()
     {
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(
                 layerXml: CsvLayer("Tiles", "1,1,1,1"),
                 extraXml:
@@ -228,7 +230,7 @@ public class TiledMapParserTests
         //Assert
         TiledImageLayer layer = map.ImageLayers.Single();
         layer.Name.Should().Be("Sky");
-        layer.ImagePath.Should().Be("../Backgrounds/sky.png");
+        layer.Image!.Source.Should().Be("../Backgrounds/sky.png");
         layer.OffsetX.Should().Be(2.0f);
         map.Warnings.Should().Contain(w => w.Contains("Sky"));
     }
@@ -237,7 +239,7 @@ public class TiledMapParserTests
     public void ParseMap_notes_a_layer_group_it_does_not_descend_into()
     {
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(
                 layerXml: CsvLayer("Tiles", "1,1,1,1"),
                 extraXml: "<group name=\"Decor\">" + CsvLayer("Inside", "1,1,1,1") + "</group>"),
@@ -252,7 +254,7 @@ public class TiledMapParserTests
     public void ParseMap_keeps_layer_visibility_opacity_offset_and_parallax()
     {
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(
                 "<layer id=\"4\" name=\"Back\" width=\"2\" height=\"2\" visible=\"0\" opacity=\"0.4\" " +
                 "offsetx=\"-8\" offsety=\"12\" parallaxx=\"0.5\" parallaxy=\"0.75\">" +
@@ -279,7 +281,7 @@ public class TiledMapParserTests
         uint[] gids = [1u, 2u, 3u, 2147483775u];
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(Base64Layer("Tiles", gids, compression: null)), "Tiled/base64.tmx");
 
         //Assert
@@ -293,7 +295,7 @@ public class TiledMapParserTests
         uint[] gids = [5u, 6u, 7u, 8u];
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(Base64Layer("Tiles", gids, "zlib")), "Tiled/zlib.tmx");
 
         //Assert
@@ -307,7 +309,7 @@ public class TiledMapParserTests
         uint[] gids = [9u, 10u, 11u, 12u];
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(Base64Layer("Tiles", gids, "gzip")), "Tiled/gzip.tmx");
 
         //Assert
@@ -331,7 +333,6 @@ public class TiledMapParserTests
     }
 
     [Theory]
-    [InlineData("isometric")]
     [InlineData("hexagonal")]
     [InlineData("staggered")]
     public void ParseMap_refuses_an_orientation_it_cannot_lay_out_and_names_it(string orientation)
@@ -346,6 +347,17 @@ public class TiledMapParserTests
         //Assert
         exception.Message.Should().Contain(orientation);
         exception.Message.Should().Contain("orthogonal");
+    }
+
+    [Fact]
+    public void ParseMap_reads_an_isometric_map()
+    {
+        //Act
+        TiledMap map = TiledMapParser.ParseMap(
+            BuildMap(CsvLayer("Tiles", "1,1,1,1"), orientation: "isometric"), "Tiled/iso.tmx");
+
+        //Assert
+        map.Orientation.Should().Be(TiledOrientation.Isometric);
     }
 
     [Fact]
@@ -484,19 +496,33 @@ public class TiledMapParserTests
     }
 
     [Fact]
+    public void ParseTileset_works_a_missing_column_count_out_from_the_size_of_the_image()
+    {
+        //Act
+        TiledTileset tileset = TiledMapParser.ParseTileset(
+            "<tileset name=\"x\" tilewidth=\"16\" tileheight=\"16\">" +
+            "<image source=\"tiles.png\" width=\"32\" height=\"32\"/></tileset>",
+            "x.tsx");
+
+        //Assert
+        tileset.Columns.Should().Be(2);
+        tileset.TileCount.Should().Be(4);
+    }
+
+    [Fact]
     public void TryParseMap_hands_back_the_reason_instead_of_throwing()
     {
         //Arrange
-        string xml = BuildMap(CsvLayer("Tiles", "1,1,1,1"), orientation: "isometric");
+        string xml = BuildMap(CsvLayer("Tiles", "1,1,1,1"), orientation: "staggered");
 
         //Act
         bool parsed = TiledMapParser.TryParseMap(
-            xml, "Tiled/iso.tmx", out TiledMapDocument? map, out string? error);
+            xml, "Tiled/staggered.tmx", out TiledMap? map, out string? error);
 
         //Assert
         parsed.Should().BeFalse();
         map.Should().BeNull();
-        error.Should().Contain("isometric");
+        error.Should().Contain("staggered");
     }
 
     [Fact]
@@ -504,7 +530,7 @@ public class TiledMapParserTests
     {
         //Act
         bool parsed = TiledMapParser.TryParseTileset(
-            "<tileset name=\"x\"/>", "Tiled/x.tsx", out TiledTilesetDocument? tileset, out string? error);
+            "<tileset name=\"x\"/>", "Tiled/x.tsx", out TiledTileset? tileset, out string? error);
 
         //Assert
         parsed.Should().BeFalse();
@@ -523,19 +549,19 @@ public class TiledMapParserTests
             CsvLayer("Tiles", "1,2,3,4") + "</map>";
 
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(xml, "Tiled/inline.tmx");
+        TiledMap map = TiledMapParser.ParseMap(xml, "Tiled/inline.tmx");
 
         //Assert
         map.Tilesets.Single().Source.Should().BeNull();
-        map.Tilesets.Single().Inline!.Name.Should().Be("inline");
-        map.Tilesets.Single().Inline!.ImagePath.Should().Be("tiles.png");
+        map.Tilesets.Single().Name.Should().Be("inline");
+        map.Tilesets.Single().Image!.Source.Should().Be("tiles.png");
     }
 
     [Fact]
     public void ParseMap_keeps_map_properties()
     {
         //Act
-        TiledMapDocument map = TiledMapParser.ParseMap(
+        TiledMap map = TiledMapParser.ParseMap(
             BuildMap(
                 CsvLayer("Tiles", "1,1,1,1"),
                 extraXml: "<properties><property name=\"world\" value=\"forest\"/></properties>"),

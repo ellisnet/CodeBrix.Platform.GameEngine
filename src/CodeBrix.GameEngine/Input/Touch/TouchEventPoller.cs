@@ -140,6 +140,11 @@ public sealed class TouchEventPoller : ITouchInput, IDisposable
     /// </summary>
     public PinchGestureRecognizer PinchRecognizer { get; }
 
+    /// <summary>
+    /// Occurs when the contacts there were are forgotten without an end: while paused, when stopped, and when disposed.
+    /// </summary>
+    internal event Action? ContactsForgotten;
+
     private bool _isDisposed;
 
     private TouchEventPoller(ITouchAdapter adapter, TouchEventConfiguration config)
@@ -303,6 +308,7 @@ public sealed class TouchEventPoller : ITouchInput, IDisposable
         TapRecognizer.Reset();
         SwipeRecognizer.Reset();
         PinchRecognizer.Reset();
+        ContactsForgotten?.Invoke();
     }
 
     /// <summary>

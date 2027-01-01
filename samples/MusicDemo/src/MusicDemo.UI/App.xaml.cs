@@ -23,6 +23,9 @@ public partial class App : Application
         });
         SimpleViewModel.SetIsDesignMode(false);
 
+        //The engine keeps nothing until it is given a storage. This is the folder the sample makes its music in
+        CodeBrix.GameEngine.Engine.Instance.Storage = MusicDemo.Game.MusicAssetFactory.Storage;
+
         InitializeComponent();
     }
 

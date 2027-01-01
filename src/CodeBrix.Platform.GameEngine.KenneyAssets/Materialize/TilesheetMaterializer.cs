@@ -361,7 +361,7 @@ internal sealed class TilesheetMaterializer
         bool stripFrameExtension = options?.StripFrameExtension ?? true;
         Rectangle imageBounds = new(0, 0, sheet.GfxBitmap.Width, sheet.GfxBitmap.Height);
 
-        foreach (SpriteAtlasFrame frame in atlas.Frames)
+        foreach (SubTexture frame in atlas.Frames)
         {
             string name = RegionNameForFrame(frame.Name, stripFrameExtension);
 
@@ -382,7 +382,7 @@ internal sealed class TilesheetMaterializer
                 continue;
             }
 
-            Rectangle area = new(frame.X, frame.Y, frame.Width, frame.Height);
+            Rectangle area = frame.Area;
 
             if (!imageBounds.Contains(area))
             {
@@ -398,7 +398,7 @@ internal sealed class TilesheetMaterializer
             sheet.AddRegion(
                 name,
                 area,
-                new Size(frame.Width, frame.Height),
+                frame.Area.Size,
                 tilePadding: null,
                 regionMargin: null,
                 overhangPixels: null,

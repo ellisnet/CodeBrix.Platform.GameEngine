@@ -70,7 +70,10 @@ public sealed class CodeBrixPlatformBitmapRenderSurfaceAdapter : RenderSurfaceAd
         var w = (int)_canvas.ActualWidth;
         var h = (int)_canvas.ActualHeight;
         if (w > 0 && h > 0)
+        {
+            _canvas.UpdateDevicePixels(this);
             SetDestinationSize(w, h);
+        }
     }
 
     /// <inheritdoc />

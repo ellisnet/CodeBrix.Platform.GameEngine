@@ -61,4 +61,23 @@ public interface IMouseAdapter
     /// polls is lost.
     /// </remarks>
     IReadOnlyList<MouseButtonChange> ConsumeButtonChanges() => [];
+
+    /// <summary>
+    /// Gets how often a button went down since the adapter was made. An <see cref="Actions.InputActionMap"/> uses it, so
+    /// that a click between two polls still reaches an action.
+    /// </summary>
+    /// <param name="button">The button, one only.</param>
+    /// <returns>A number that grows by one with every press.</returns>
+    /// <remarks>
+    /// An implementation counts a press before <see cref="PressedButtons"/> shows it, and does not count those of a finger
+    /// (<see cref="IsTouch"/>). It can be called from any thread. The default is always 0: such an adapter keeps working,
+    /// and a click that begins and ends between two polls is lost for actions.
+    /// </remarks>
+    int GetPressCount(MouseButton button) => 0;
+
+    /// <summary>
+    /// Gets whether the buttons that are pressed now, or were last, are in truth a finger or a pen on the screen. The touch
+    /// adapter reports those too, so bindings to a mouse button leave them alone. The default is <see langword="false"/>.
+    /// </summary>
+    bool IsTouch => false;
 }

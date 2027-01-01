@@ -674,7 +674,8 @@ public sealed class KenneyGameAssetProvider : IGameAssetProvider, ITilesheetAsse
     /// <exception cref="KeyNotFoundException">Thrown when the descriptor does not belong to this provider.</exception>
     /// <exception cref="UnsupportedGameAssetException">
     /// Thrown when the asset is not a tile map, or the map or a tile set of it uses something the engine
-    /// cannot represent: a non-orthogonal or infinite map, a tile set holding one image per tile, or a
+    /// cannot represent: a hexagonal, staggered or infinite map, a cell showing a tile of a set that holds
+    /// one image per tile, or a
     /// tile set whose tiles are smaller than the map's grid cell.
     /// </exception>
     /// <exception cref="TiledMapParseException">

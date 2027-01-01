@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CodeBrix.GameEngine.Files;
 using SilverAssertions;
 using Xunit;
@@ -57,19 +58,19 @@ public class BestTimeListTests
     }
 
     [Fact]
-    public void ReadFrom_gives_back_what_WriteTo_has_written()
+    public async Task ReadFrom_gives_back_what_WriteTo_has_written()
     {
         //Arrange
         string folder = Directory.CreateTempSubdirectory("slider-tests-").FullName;
 
         try
         {
-            var storage = GameStorage.Open("Slider", folder);
+            var storage = LocalFolderGameStorage.Open("Slider", folder);
             var times = new BestTimeList([Time(3, 3, 61, 40), Time(20, 20, 7000, 3000)]);
 
             //Act
-            times.WriteTo(storage, "best-times.json");
-            var loaded = BestTimeList.ReadFrom(storage, "best-times.json");
+            await times.WriteToAsync(storage, "best-times.json", TestContext.Current.CancellationToken);
+            var loaded = await BestTimeList.ReadFromAsync(storage, "best-times.json", TestContext.Current.CancellationToken);
 
             //Assert
             loaded.Times.Should().Equal(times.Times);
@@ -81,19 +82,19 @@ public class BestTimeListTests
     }
 
     [Fact]
-    public void ReadFrom_starts_an_empty_list_when_the_file_is_missing_or_damaged()
+    public async Task ReadFrom_starts_an_empty_list_when_the_file_is_missing_or_damaged()
     {
         //Arrange
         string folder = Directory.CreateTempSubdirectory("slider-tests-").FullName;
 
         try
         {
-            var storage = GameStorage.Open("Slider", folder);
+            var storage = LocalFolderGameStorage.Open("Slider", folder);
 
             //Act
-            var missing = BestTimeList.ReadFrom(storage, "best-times.json");
+            var missing = await BestTimeList.ReadFromAsync(storage, "best-times.json", TestContext.Current.CancellationToken);
             storage.WriteText("best-times.json", "{ damaged");
-            var damaged = BestTimeList.ReadFrom(storage, "best-times.json");
+            var damaged = await BestTimeList.ReadFromAsync(storage, "best-times.json", TestContext.Current.CancellationToken);
 
             //Assert
             missing.Times.Should().BeEmpty();

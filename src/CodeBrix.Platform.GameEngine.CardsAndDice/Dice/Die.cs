@@ -24,8 +24,11 @@ public sealed class Die
     }
     /// <summary>Creates a traditional six-sided die with complete dotted SVG faces.</summary>
     public static Die Traditional() => new(Enumerable.Range(1, 6).Select(i => new DieFace(i.ToString(System.Globalization.CultureInfo.InvariantCulture), i, $"dice/pips/{i}.svg"))) { HasPips = true };
-    /// <summary>Whether this die uses the bundled full-size traditional pip faces.</summary>
-    public bool HasPips { get; private init; }
+    /// <summary>
+    /// Whether the artwork of each face is a picture of the whole die, as on <see cref="Traditional"/>, instead of a
+    /// symbol drawn on the die. Set it for custom faces of that kind: <c>new Die(faces) { HasPips = true }</c>.
+    /// </summary>
+    public bool HasPips { get; init; }
     /// <summary>Unique identity.</summary>
     public Guid Id { get; } = Guid.NewGuid();
     /// <summary>All equally likely faces.</summary>
@@ -40,6 +43,22 @@ public sealed class Die
     public DieFace Roll(Random random)
     {
         ArgumentNullException.ThrowIfNull(random); ResultIndex = random.Next(Faces.Count); return Result!;
+    }
+    /// <summary>
+    /// Sets the result to a face the game decided itself, or clears it with <see langword="null"/>. To show it as a
+    /// roll on a table, use <c>CardsAndDiceTable.RollTo</c>.
+    /// </summary>
+    /// <param name="faceIndex">The index in <see cref="Faces"/>, or <see langword="null"/> for "not rolled yet".</param>
+    public void SetResult(int? faceIndex)
+    {
+        if (faceIndex < 0 || faceIndex >= Faces.Count) throw new ArgumentOutOfRangeException(nameof(faceIndex));
+        ResultIndex = faceIndex;
+    }
+    /// <summary>The index of the first face with a value, or <see langword="null"/> when no face has it.</summary>
+    public int? FaceIndexOfValue(int value)
+    {
+        for (int i = 0; i < Faces.Count; i++) if (Faces[i].Value == value) return i;
+        return null;
     }
     /// <summary>Creates a tens die for percentile pairs, labeled 00 through 90.</summary>
     public static Die PercentileTens() => new(Enumerable.Range(0, 10).Select(i => new DieFace((i * 10).ToString("00"), i * 10)));

@@ -123,6 +123,7 @@ KEY NAMESPACES / USINGS
     using CodeBrix.GameEngine;                 // Engine, EngineState, dispatchers,
                                                         //   TypedValueBag, ValueKey<T>
     using CodeBrix.GameEngine.Assets;          // AssetsFile
+    using CodeBrix.GameEngine.Assets.Tiled;    // TiledMap, TiledTileset, TiledProperties
     using CodeBrix.GameEngine.Audio;           // AudioSystem, SoundChannel, streams,
                                                         //   MusicManager, SfxVoicePool,
                                                         //   IStreamingMusicProvider,
@@ -133,8 +134,10 @@ KEY NAMESPACES / USINGS
     using CodeBrix.GameEngine.Drawing.Direct;  // DirectImage, TextBlock, particles,
                                                         //   lighting, SplashOverlay, HealthBar
     using CodeBrix.GameEngine.Drawing.Direct.DrawLists; // DrawList, DrawListDrawing,
-                                                        //   DrawCommand, DrawImageLibrary
-    using CodeBrix.GameEngine.Drawing.Tilesheets;     // Tilesheet, TilesheetRegistry
+                                                        //   DrawCommand, DrawImageLibrary,
+                                                        //   RenderTarget, TextBoxLayout
+    using CodeBrix.GameEngine.Drawing.Tilesheets;     // Tilesheet, TilesheetRegistry,
+                                                        //   TextureAtlas
     using CodeBrix.GameEngine.Drawing.Tilesheets.GTS; // TilesheetDefinition (.gts)
     using CodeBrix.GameEngine.Drawing.Animation;      // Cycle, FrameSequence, Animator
     using CodeBrix.GameEngine.Drawing.Collisions;     // TileCollider
@@ -152,7 +155,8 @@ KEY NAMESPACES / USINGS
                                                         //   CollisionProfile[Names|Registry]
     using CodeBrix.GameEngine.Effects;         // EffectsManager, DisplayEffect, fades,
                                                         //   wipes, slides, zooms, earthquake
-    using CodeBrix.GameEngine.Files;           // GameFiles, GameStorage
+    using CodeBrix.GameEngine.Files;           // GameFiles, IGameStorage,
+                                                        //   LocalFolderGameStorage
     using CodeBrix.GameEngine.Screens;         // GameScreens, GameScreen
     using CodeBrix.GameEngine.Host.Screens;    // GameScreenView
     using CodeBrix.GameEngine.Graphics3D;      // GameScene3D, SceneObject, Character3D,
@@ -166,12 +170,14 @@ KEY NAMESPACES / USINGS
                                                         //   VirtualControls
     using CodeBrix.GameEngine.Input.Touch.Gestures;   // Tap/Swipe/Pinch recognizers
     using CodeBrix.GameEngine.Input.Gamepad;   // IGamepadAdapter, GamepadStickState,
-                                                        //   GamepadButtons, GamepadLabels
+                                                        //   GamepadButtons, GamepadLabels,
+                                                        //   SimulatedGamepad
     using CodeBrix.GameEngine.Host.Input.Gamepad; // InitializeSdlGamepadManager,
                                                         //   SdlGamepadManager, SdlGamepadButtons
     using CodeBrix.GameEngine.Input.Actions;   // InputActionMap, InputBindingProfile,
                                                         //   InputBinding, InputRepeat,
-                                                        //   StandardActions
+                                                        //   StandardActions,
+                                                        //   InputProfileFormat
     using CodeBrix.GameEngine.Timers;          // Timer, HighResTimer, FixedRateGameLoop
     using CodeBrix.GameEngine.Extensibility;   // IEnginePlugin, EnginePluginRegistry
     using CodeBrix.GameEngine.Logging;         // EngineLogger, EngineLoggingMode
@@ -303,6 +309,44 @@ set a fixed rate and handle the fixed steps instead:
     protected override void OnEngineInitialized() => Engine.Configuration.FixedUpdateRate = 60;
     protected override void OnFixedUpdate(FixedUpdateStep step) => _game.Step(step.DeltaSeconds);
     protected override void OnAfterFixedUpdates(int stepCount) => _renderer.Publish(_game);
+
+SMOOTH 2D MOVEMENT BETWEEN THE FIXED STEPS. A sprite that is moved in
+FixedUpdate moves in jerks when the display draws more often than the rules run.
+StepFeed<T> (namespace ...Graphics3D, usable without a 3D scene) keeps the last
+two states; show the sprite between them:
+
+    private sealed record BallState(Vector2 Position, Vector2 Velocity)
+    {
+        public BallState Step(float seconds) =>
+            this with { Position = Position + (Velocity * seconds) };
+    }
+    private readonly StepFeed<BallState> _feed = new();
+    private BallState _state = new(new Vector2(2, 3), new Vector2(4, 0));
+
+    private void OnFixedUpdate(FixedUpdateStep step)         // Engine.FixedUpdate
+    {
+        _state = _state.Step((float)step.DeltaSeconds);
+        _feed.Publish(_state, step);
+    }
+
+    private void OnBeforeFrameRender()                  // Engine.BeforeFrameRender
+    {
+        if (_feed.Newest is { } steps)
+            _ball.SetPosition(Vector2.Lerp(steps.Previous.Position,
+                steps.Current.Position, steps.AmountNow()));
+    }
+
+  * The picture is one step behind the rules. The rules read _state, never the
+    position of the sprite, which is only a picture of it.
+  * So do not let anything else move that sprite: no Movement, and no automatic
+    push-out (CollisionType None, or layer.CollisionResolutionEnabled = false).
+    The rules can ask layer.ColliderRegistry.QueryAabb themselves.
+  * A camera that follows by itself has moved before BeforeFrameRender. Move it in
+    the same handler instead, with Camera.CenterOn.
+  * After a respawn: Publish(state, step, isJump: true). See MOVEMENT BETWEEN THE
+    FIXED STEPS for the other rules of StepFeed.
+  * This is for the normal loop. In timer-driven mode the steps follow the
+    simulation clock, so AmountNow() does not fit.
 
 SHUTDOWN CONTRACT. Stop() halts the loop and returns; StopAndWait() stops the
 engine and BLOCKS until the background cycle has actually finished, so a host
@@ -754,6 +798,10 @@ and no longer shows more of the world.
                                               per-image filter quality. A pixel-
                                               art game wants both set
                                               (Platformer.Brix shows this).
+    EngineConfiguration.IntegerScaling        bool, default false. true shows the
+                                              picture at a whole number of pixels
+                                              of the display for each of its own,
+                                              with bars around it. See below.
     RenderSurfaceHostBase.RequestRenderResolution(int width, int height)
                                               the pinned form; GameSurfaceCanvas
                                               .SetRenderResolution forwards to it.
@@ -786,6 +834,23 @@ and no longer shows more of the world.
                                               present an image through that same
                                               transform (bars cleared, filter
                                               honoured).
+
+WHOLE-NUMBER SCALING for pixel art: every pixel of the game gets the same size.
+
+    Engine.Configuration.IntegerScaling = true;
+    Engine.Configuration.RenderScalingFilter = RenderScalingFilter.NearestNeighbor;
+    canvas.SetRenderResolution(320, 180);
+
+  * Pin a small resolution with it. With the usual derived resolution the picture
+    starts as large as the window, and there is nothing to enlarge.
+  * It can be changed at any time, works the same with GPU and CPU rendering, and
+    mouse and touch positions follow. Bars may appear on all four sides.
+  * A window smaller than the picture shows all of it, made smaller as usual.
+  * The number counts PIXELS OF THE DISPLAY: at a display scale of 150 percent,
+    PresentationScale is 2.667 where each pixel of the game covers four. An adapter
+    of your own tells its base class about them with SetDevicePixels(
+    devicePixelsPerUnit, deviceWidth, deviceHeight); without that its own units
+    count as pixels.
 
   * LAY CONTENT OUT FROM Host.Backbuffer.Width/Height (or LogicalWidth/Height),
     never from the canvas or adapter size. ViewManager sizes every view from the
@@ -1032,6 +1097,12 @@ inside the cycle:
     the new one alone.
   * Repeating timers are schedule-preserving: a late cycle does not shift the
     next due time (no drift), and a missed interval fires as soon as possible.
+  * After a delay of several intervals a repeating timer ticks once for each of
+    them, one right after the other. SkipMissedTicks = true makes that one tick,
+    and MissedTicks says in its handler how many were left out (0 when on time):
+        t.SkipMissedTicks = true;
+        t.Tick += () => Grow(1 + t.MissedTicks);
+    TickCount counts the ticks that were raised.
   * `length` is VALIDATED: both Timer.Add overloads throw
     ArgumentOutOfRangeException when it is not finite (NaN, +/-Infinity), is
     zero or negative, is shorter than one high-resolution tick, or is so large
@@ -1088,7 +1159,8 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   event MouseEvent (Action<MouseEventArgs>), plus polled properties
   CurrentPosition, ButtonStates (IReadOnlyDictionary<MouseButton,
   MouseButtonState>), ScrollDelta, CurrentKeyboardModifiers. MouseEventArgs
-  has edge helpers (LeftButtonJustPressed, ...).
+  has edge helpers (LeftButtonJustPressed, ...). MouseButton is Left, Right,
+  Middle, and Back and Forward for the side buttons.
   MouseEventArgs.Tick / TouchEventArgs.Tick carry the HighResTimer tick of the
   poll that raised the event, for input timing that cannot be reconstructed
   afterwards (0 when the raiser did not supply one).
@@ -1143,7 +1215,8 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   An adapter of your own keeps working as before and gets this by overriding
   IMouseAdapter.ConsumeButtonChanges() (IReadOnlyList<MouseButtonChange>;
   MouseButtonChange is Button, Kind, Position, Modifiers; Kind is Pressed,
-  Released or Canceled) and IKeyboardAdapter.GetPressCount(int keyCode).
+  Released or Canceled) for mouse events, and IKeyboardAdapter.GetPressCount(int
+  keyCode) and IMouseAdapter.GetPressCount(MouseButton) for actions.
   A scroll event is raised for every poll that reads a delta other than zero, so
   two wheel steps of the same size are two events; no "scroll delta 0" event
   follows. An IMouseAdapter of your own must therefore start again at zero each
@@ -1165,10 +1238,10 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   support and everything specific to it: GAMEPADS below.
 
   INPUT ACTIONS (the layer most games want over the raw paths above):
-  InputActionMap in CodeBrix.GameEngine.Input.Actions turns keys,
-  gamepad buttons, D-pad and stick directions into NAMED ACTIONS, for menu
-  games and action games alike. It reads any IGamepadAdapter and leaves the raw
-  pollers untouched.
+  InputActionMap in CodeBrix.GameEngine.Input.Actions turns keys, buttons of the
+  mouse, gamepad buttons, D-pad and stick directions, buttons on the screen, taps
+  and swipes into NAMED ACTIONS, for menu games and action games alike. It reads
+  any IGamepadAdapter and leaves the raw pollers untouched.
       var classic = new InputBindingProfile("Classic")
           .Bind("Left",  InputBinding.Key((int)VirtualKey.Left),
                          InputBinding.DPad(StickDirection.Left))
@@ -1199,9 +1272,20 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   Reads (all per STEP, i.e. since the previous Update): IsHeld, WasPressed,
   WasReleased, IsTriggered (press, or a hold-to-repeat step when the action has
   SetRepeat timing; otherwise the same as WasPressed), AnyPressed,
-  PressedBindings (for an input log: "key Enter", "button A", "stick Left Up"),
+  PressedBindings (for an input log: "key Enter", "button A", "stick Left Up",
+  "mouse Left", "touch bomb", "gesture Swipe Left"),
   GetAxis(negative, positive, stick?, vertical) and GetStick(stick). An action
   name the profile does not bind reads as idle.
+  The bindings (InputBinding):
+      Key(code, displayName?)       a key
+      MouseButton(button)           a button of the mouse; a finger is not one
+      GamepadButton(name)           a button of any gamepad, and of the screen
+      DPad(direction)               one direction, or a diagonal
+      StickPush(stick, direction)   the same for a stick
+      VirtualButton(name)           a button on the screen only, by its Name
+      Tap() / Swipe(direction)      a gesture beside the controls on the screen
+  A diagonal is StickDirection.Up | StickDirection.Left. It is held while both
+  ways are; bindings for the single directions are on then too.
   What it guarantees:
   * EDGES ARE LATCHED. Attach makes the engine Poll the map on every cycle
     (after the engine's own input polling, before the fixed steps); presses and
@@ -1222,6 +1306,10 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
     press acts at once, the first repeat after delay, then one per interval at a
     constant rate (a long stall gives one repeat, never a burst); releasing
     resets it. Change it any time (a slower interval on a name-entry screen).
+  * A TAP OR A SWIPE HAS NO LENGTH: the action is pressed and held for one step
+    and released in the next. Several in one step are one press. The limits are
+    those of TouchEventPoller.TapRecognizer and SwipeRecognizer. A finger on a
+    stick or a button of VirtualControls is never a gesture.
   * STICK AS A DIRECTION: a StickPush binding turns on past
     StickPressThreshold (0.5), off only inside StickReleaseThreshold (0.3), and
     after turning off that axis cannot turn on again, either way, for
@@ -1232,9 +1320,10 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   * ALL GAMEPADS: buttons count on ANY connected pad; each stick reads the pad
     pushed furthest. Plugging and unplugging is safe (an unplugged pad releases
     what it held; a list that changes while read keeps the last state).
-  * LAST DEVICE: LastDevice (InputDeviceKind.KeyboardMouse / Gamepad) follows
-    the most recent press, for on-screen prompts; settable (restore a saved
-    value); NoteDeviceUsed(kind) records a mouse click or touch.
+  * LAST DEVICE: LastDevice (InputDeviceKind.KeyboardMouse / Gamepad / Touch)
+    follows the most recent press, for on-screen prompts; settable (restore a
+    saved value); NoteDeviceUsed(kind) records a click or a touch that no binding
+    reads.
   * KEY CLAIMS: the map claims the keys of its ACTIVE profile on a keyboard
     adapter that implements IKeyClaimingAdapter (CodeBrixKeyboardAdapter does),
     through ClaimKeys - so they are marked handled while the surface has focus.
@@ -1245,7 +1334,43 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
   Thread-safe; normally used on the engine thread only (Attach polls there,
   and FixedUpdate runs there). The constructor with (profile, keyboard func,
   gamepads func) reads your own adapters instead of the engine's, for a game
-  that owns its loop and for tests with fake adapters.
+  that owns its loop and for tests with fake adapters. A longer one also takes
+  funcs for the mouse adapter and the touch source; without them the map reads no
+  mouse, and gestures only beside its VirtualControls.
+
+  CONTROL PROFILES AS TEXT: InputProfileFormat writes an InputBindingProfile as
+  JSON and reads it back. The engine for the web has the same format, so one file
+  serves both. The engine stores nothing: the game puts the text where it keeps
+  its options.
+      string json = InputProfileFormat.ToJson(input.Profile);
+      try { input.Profile = InputProfileFormat.FromJson(json); }
+      catch (FormatException e) { Report(e.Message); }   // keep the old profile
+  Also ToJson(profiles) / AllFromJson(text) for several in one document, and
+  Write(profile or profiles, stream) / Read(stream) / ReadAll(stream).
+      { "format": "codebrix-input-profile", "version": 1, "name": "Classic",
+        "actions": {
+          "Left": [ { "key": "Left" }, { "key": "A" }, { "dpad": "Left" } ],
+          "Fire": [ { "key": "Space", "display": "Space" }, { "button": "A" } ],
+          "Up":   [ { "stick": "Left", "direction": "Up" } ],
+          "Shot": [ { "mouse": "Left" } ],
+          "Bomb": [ { "touch": "bomb" } ],
+          "Dash": [ { "gesture": "Swipe", "direction": "Right" } ],
+          "Jump": [ { "gesture": "Tap" } ] } }
+  * Directions are Up, Down, Left, Right; a diagonal is "Up|Left" (not for a
+    swipe).
+  * Keys have the names of VirtualKey, and those of browsers where that has none
+    ("Minus", "BracketLeft"). Both are read ("A" and "KeyA"). "Shift", "Control"
+    and "Menu" read as the left and the right key.
+    KeyNames.GetProfileName(code) and KeyNames.GetKeyCodes(name) are the table.
+  * Members a reader does not know are skipped. An unknown key, button or gesture
+    is a FormatException that names the action.
+  * Writing throws InvalidOperationException for a key without a name (F13, media
+    keys) and for a GamepadButton with a name of the game's own: bind that one
+    with VirtualButton.
+  * A name follows the key code. With another keyboard layout a code can be at
+    another place, while the web engine goes by the place.
+  * The Enter of the number pad has the same code as the other one, so
+    "NumpadEnter" reads as Enter.
 
   TOUCH AND GESTURES: Engine.Instance.Input.TouchEventPoller (TouchEventPoller,
   which implements ITouchInput):
@@ -1343,7 +1468,8 @@ Two complementary paths — EVENTS (edge-triggered) and POLLING (level):
           static int? GetKeyCodeFromString(string keyName)
       CodeBrixMouseAdapter(UIElement element) : IMouseAdapter, IDisposable
           CurrentPosition; PressedButtons; CurrentKeyboardModifiers;
-          ScrollDelta (reading it returns the accumulated delta and resets it)
+          ScrollDelta (reading it returns the accumulated delta and resets it);
+          GetPressCount(MouseButton); IsTouch (the "button" is a finger)
       CodeBrixTouchInputAdapter(UIElement element, bool emulateMouse = false)
           : ITouchAdapter, IDisposable
           ActiveTouches; ConsumeEndedTouches(); ConsumeBeganTouches()
@@ -1550,7 +1676,7 @@ GetMove and the hints should change as soon as the player walks with the pad.
 The usual controls are ready to use, and a game changes what it wants:
 
     var input = new InputActionMap(StandardActions.CreateProfile()
-        .Bind("Run", InputBinding.Key(0x10),
+        .Bind("Run", InputBinding.Key(0xA0), InputBinding.Key(0xA1), // both Shift keys
               InputBinding.GamepadButton(GamepadButtons.RightShoulder)));
     Vector2 walk = input.GetMove();   // WASD, D-pad, left stick; Y is ahead
     Vector2 look = input.GetLook();   // arrows, right stick
@@ -1572,6 +1698,20 @@ paused. Offer the player an option to switch it off: that is the game's part.
 An IGamepadAdapter of your own compiles without these members. Implement Style,
 GetButtonLabel, HasRumble and Rumble when the device has them.
 
+Without a gamepad, in tests and demos, use a simulated one. It can be used from
+any thread:
+
+    var pad = new SimulatedGamepad("one") { Style = GamepadStyle.PlayStation };
+    var pads = new SimulatedGamepadManager(pad);
+    Engine.Instance.Input.GamepadManager = pads;   // or () => pads.ConnectedAdapters
+    pad.Press(GamepadButtons.A);                   // Release, ReleaseAll
+    pad.LeftStick = new GamepadStickState(0f, 1f); // RightStick, LeftTrigger, ...
+    pads.Disconnect(pad);                          // Connect
+    pad.RumbleRequests                             // what the game asked for
+
+A gamepad SDL does not know needs a mapping for SDL, not code in the game: then
+its buttons have their names here too.
+
 STICKS AND BUTTONS ON THE SCREEN
 --------------------------------------------------------------------------------
 VirtualControls (CodeBrix.GameEngine.Input.Touch) act like a gamepad for the
@@ -1584,6 +1724,13 @@ same InputActionMap. The game reads its actions as before.
     // one of your own, for an action bound to GamepadButtons.RightShoulder
     _controls.Add(new VirtualButton(GamepadButtons.RightShoulder, "Run",
         ScreenCorner.BottomRight, new Vector2(0.45f, 0.1f)));
+
+    // one that no gamepad has, for an action bound to InputBinding.VirtualButton("bomb")
+    _controls.Add(new VirtualButton("bomb", "Bomb",
+        ScreenCorner.BottomRight, new Vector2(0.45f, 0.3f)));
+
+A button acts as the gamepad button it is made with. Its Name, by which a
+VirtualButton binding finds it, is the same unless it is set.
 
 Offsets and radii are shares of the shorter side of the screen, measured from
 the corner. SmallestSide and LargestSide limit the sizes, Margin keeps the
@@ -1726,7 +1873,10 @@ device, so overlapping sounds are cheap):
   SfxVolume, the three sliders a settings screen expects. A voice's audible
   gain is its own Volume x its bus x MasterVolume. Changing a bus reaches
   everything already playing on it — there is no walking of live voices, and
-  nothing to re-apply after a slider moves. All three default to 1.0, so a
+  nothing to re-apply after a slider moves. A change that is made while a sound
+  plays - of its Volume or Pan, a slider, a mute - is reached within about ten
+  milliseconds instead of in one step, so it does not click; a sound that starts
+  or resumes has its volume at once. All three sliders default to 1.0, so a
   game that never touches AudioMixer sounds exactly as it did before buses
   existed. Bus defaults: AudioResource, SoundChannel and pool voices are Sfx;
   StreamingAudioSource is Music (it is the endless-material path); everything
@@ -1734,6 +1884,47 @@ device, so overlapping sounds are cheap):
   override. MusicDuckMultiplier is read-only here and owned by MusicManager's
   ducking — duck through that, never by writing MusicVolume, so the player's
   own setting survives and can be restored.
+
+  BUSES OF THE GAME'S OWN — AudioMixer.GetBus(name) gives a bus by name and
+  makes it on first use. It is an AudioBus like the others, for everything that
+  takes one:
+      AudioBus voices = AudioMixer.GetBus("voices");
+      AudioBus ambience = AudioMixer.GetBus("ambience");
+      AudioMixer.SetBusVolume(voices, settings.Voices);       // its slider
+      channel.Bus = voices;                                   // also StreamingAudioSource
+      AudioResourceManager.Instance.Get("hello")!.Bus = voices;
+      AudioResourceManager.Instance.TryPlaySfxOnBus("hm", voices, 0.8f);
+      stage.TryPlayOnBus("hey", voices, place);
+      PlacedSound wind = stage.Start("wind", place); wind.Bus = ambience;
+      forestTrack.Bus = ambience;                             // a MusicTrack
+  The rule is the same: volume of the sound x its bus x MasterVolume. No other
+  slider and no ducking reaches such a bus; that goes for a MusicTrack on it too.
+  - An AudioResource on an own bus plays there on EVERY way: by itself, through
+    TryPlaySfx, TryPlay and Start of a SoundStage, as a clone and after a saved
+    state is loaded. One on a built-in bus plays on the bus of the pool (Sfx at
+    first) when the pool plays it. Music and stingers say their bus themselves: a
+    FileMusicTrack takes its sound to Music until track.Bus is set.
+  - Save settings by NAME (GetBusName; Buses lists them), never the number of an
+    AudioBus: it is good for one run. Case counts. "music", "effects" and
+    "master" name Music, Sfx and None, as in the web engine.
+  - None has no volume of its own: SetBusVolume, FadeBus and SetBusMuted throw an
+    ArgumentException for it; use MasterVolume, FadeMaster and MasterMuted.
+
+  MUTE — SetBusMuted(bus, true), IsBusMuted(bus), MasterMuted. The volume is
+  kept, can be changed meanwhile, and counts again afterwards. Sounds play on
+  unheard.
+
+  FADES OF A BUS — FadeBus(ambience, 0.2f, TimeSpan.FromSeconds(2)) and
+  FadeMaster(volume, duration) move a volume evenly.
+  - A new fade goes on from where the running one stands. Setting the volume ends
+    a fade. Muting ends it at its goal, and on a muted bus a fade is done at once.
+  - The goal is the SETTING from the first moment: MusicVolume, SfxVolume,
+    MasterVolume and GetBusVolumeSetting(bus) give it, so a settings screen shows
+    the right value. GetBusVolume(bus) is what is heard now: fade, mute and
+    ducking count.
+  - Bus fades go on during the pause of the engine; fades and ducks of
+    MusicManager wait. To fade one piece of music use MusicManager, to lower the
+    music under a voice use PushDuck. A fade of a bus changes the player's slider.
 
 A COMPUTER WITHOUT A SOUND DEVICE needs no code in the game. The engine writes
 one line to the log and goes on in silence: loading and playing never throw for
@@ -1797,7 +1988,7 @@ also while sounds play and in the pause of the engine:
     // in the settings or on the pause screen: "Use 3D sound: on / off"
     _settings.Use3DSound = !_settings.Use3DSound;
     _stage.Use3DSound = _settings.Use3DSound;    // heard at once, without a click
-    SaveSettings();                              // the game's own, with GameStorage
+    SaveSettings();                              // the game's own, with Engine.Storage
 
 Started sounds go over from the same point. Short sounds that play already end as
 they began.
@@ -2907,9 +3098,8 @@ COLLISIONS:
     the way to build one by hand.
   * Resolution is AUTOMATIC, once per cycle, per layer: Solid vs Solid gets
     a minimum-axis push-out with velocity canceled on the hit axis (slide);
-    Trigger reports without push-out. (Overlap events are currently
-    engine-internal — collision response is automatic-only; query manually
-    via SceneLayer.ColliderRegistry.QueryAabb for game logic.)
+    Trigger reports without push-out. What touched can be read, see COLLISION
+    CONTACTS; for other questions query SceneLayer.ColliderRegistry.QueryAabb.
   * SceneLayer.ShowCollisionBoxes = true overlays collision bounds for
     debugging — for tiles whose collisions are actually enabled, only.
 
@@ -3019,6 +3209,54 @@ THE COLLISION MODEL TYPES (namespace ...Physics.Collisions):
   step for one layer: no push-out, no overlap callbacks. The colliders stay
   registered for queries. It is independent of Visible (a hidden layer still
   collides) and is not saved.
+
+COLLISION CONTACTS. The automatic step can list what touched. Switch it on once
+and take the list in the game's own step:
+
+    var collisions = Engine.Managers.Collisions;       // CollisionManager
+    collisions.CollectContacts = true;                 // default false: no cost
+    ...
+    foreach (var contact in collisions.TakeContacts())  // and empties the list
+        if (contact.Kind == ContactKind.Trigger && contact.Second == coin)
+            Collect(coin);
+
+    CollisionContact  Layer, First, Second (ICollisionEntity: the Sprite or
+                      SceneLayerTile), FirstCollider, SecondCollider,
+                      Kind (ContactKind.Solid | Trigger), Push (Vector2: how far
+                      First was moved, zero for a trigger)
+
+  * First is the one that moves. When both move, either may be First: test both.
+  * The engine resolves collisions in every cycle, which is far more often than a
+    fixed step. So two colliders are listed ONCE until the list is taken, with the
+    first push. While they still touch they are listed again after that.
+  * There are no begin and end events. Keep the pairs of the last step in a set and
+    compare when a game needs them.
+  * A body that rests exactly against a wall does not touch it. Gravity pushes it
+    in again and again, so a standing body is listed.
+  * Take the contacts regularly. Beyond MaxPendingContacts the oldest are dropped
+    (DroppedContacts counts them, and a warning is logged once).
+    TakeContacts(list) adds to a list of yours without an allocation; PendingContacts
+    looks without taking.
+  * Use the list on the engine thread.
+
+FAST MOVERS. Normally only the place where a body ends counts, so a fast bullet
+can pass through a thin wall. Sweeping looks at the way too:
+
+    layer.SweepFastMovers = true;          // every mover of the layer
+    bullet.SweepFastMovement = true;       // one sprite; false = not this one;
+                                           // null (default) = as the layer
+
+  * A swept mover stops at the first solid on its way, slides on along it, and is
+    pushed back out of the side it came in by. This also differs from the normal
+    push-out for slow movers, so try a finished game again after switching it on.
+  * Triggers on the way, up to the place where it stopped, are reported as contacts.
+  * The way is from where the mover was after the last collision step. Call
+    sprite.ForgetMotion() after putting a sprite somewhere else. A move of more than
+    layer.ColliderRegistry.TeleportDistancePx (512) counts as that by itself.
+  * A move is divided into short steps of half the size of the mover, at most
+    64 of them: a mover of 2 pixels can still miss a thin wall when it moves more than
+    64 pixels in one cycle.
+  * Both settings are saved with the game; SpriteTemplate has SweepFastMovement too.
 
 FINDING WAYS (Mode A; namespace ...Navigation)
 --------------------------------------------------------------------------------
@@ -3132,6 +3370,21 @@ only the picture is clipped to the view.
             OnSpawn = (ref Particle p) => { /* per-particle custom */ } });
         // plus Burst(emitter, count), ActiveParticleCount, GlobalEmitScale,
         // CullingMarginX for off-surface emitters
+
+PARTICLES THAT REPEAT, for replays and tests. The same seed and the same steps
+give the same particles:
+
+    sparks.UpdatesItself = false;      // the engine no longer moves them per frame
+    sparks.Restart(seed: 1234);        // empty, with Random = new SeededRandom(1234)
+    sparks.Advance((float)step.DeltaSeconds);         // in each fixed step
+
+  * Without UpdatesItself = false the seed alone is not enough: the time between
+    two frames is never the same twice.
+  * Use sparks.Random in OnSpawn, and change the emitters only in the fixed steps.
+  * Particles is a view of the live ones; Clear() removes them.
+  * SeededRandom(ulong seed) is useful for the rules of a game too: NextSingle(),
+    Range(min, max), Below(count), Gaussian(). Its numbers never change, unlike those
+    of System.Random, and State can be saved and set again.
 
 TextBlock.SetPadding(float horizontal, float vertical) and
 TextBlock.SetSize(Size size) are fluent setters that validate their arguments
@@ -3280,15 +3533,23 @@ last published copy. Namespace CodeBrix.GameEngine.Drawing.Direct.DrawLists.
     var hit = hud.Published.HitTest(pointerX, pointerY);   // DrawHitRegion?
     if (hit?.Id == "pause-button") { ... }
 
-  * Commands: Image (GfxImage, Frame, or asset key + frame name), Rectangle
-    (fill, outline, corner radius; centre + size, or an GfxRect), Circle (fill
-    and/or outline), Text (one line; FontManager key or GfxTypeface; size,
-    color, GfxTextAlign Left/Center/Right at X, Y = the middle of the line).
-    Every command takes alpha (0..1) and, except circles, a clockwise rotation
-    in degrees about its point. Images fit their box keeping their aspect
-    (DrawImageFit.Contain, the default) or stretch to it. Commands are drawn
-    back to front in the order added. DrawCommand.ForImage/ForRectangle/
-    ForCircle/ForText + DrawList.Add(command) build the same thing by value.
+  * Commands: Image (GfxImage, Frame, or asset key + frame name; tint
+    multiplies its colors), ImageRegion (a part of a GfxImage), ImageTarget (a render target, below), Rectangle
+    (fill, outline, corner radius; centre + size, or an GfxRect), Circle and
+    Ellipse (fill and/or outline), Line, Polyline (open, corners joined),
+    Polygon (fill and/or outline; any outline that does not cross itself,
+    convex or concave), Text (one line; FontManager key or GfxTypeface; size,
+    color, GfxTextAlign Left/Center/Right at X, Y = the middle of the line),
+    TextBox (a paragraph, below). Every command takes alpha (0..1); images,
+    rectangles, ellipses and text take a clockwise rotation in degrees about
+    their point. Outlines are centred on the edge. Images fit their box keeping
+    their aspect (DrawImageFit.Contain, the default) or stretch to it. Commands
+    are drawn back to front in the order added. DrawCommand.ForImage/
+    ForRectangle/... + DrawList.Add(command) build the same thing by value; keep
+    a ForPolygon or ForPolyline command whose points do not change and Add it
+    every frame, because the list methods copy the points.
+  * A position, size or angle that is not finite (0 / 0 in the game's
+    arithmetic) is not added; it is counted in SkippedCount and logged once.
   * Coordinates: world pixels for a scene-layer drawing, screen pixels for a
     view drawing (as ParticleSurface). Painting is clipped to the drawing's
     bounds and scales with the camera zoom.
@@ -3321,7 +3582,8 @@ last published copy. Namespace CodeBrix.GameEngine.Drawing.Direct.DrawLists.
     mipmaps). It is an ordinary direct drawing: ZOrder, Visible, Opacity,
     FadeTo, Dispose.
   * Keep every picture, tilesheet and font a published list uses alive while
-    it is published (they stay caller-owned; nothing here disposes them).
+    it is published (they stay caller-owned; nothing here disposes them). A
+    RenderTarget is the exception: disposing one is safe at any time.
   * Two lists are published one after the other. When they are built on another
     thread than the engine's, a frame can pair one list's frame N with the
     other's frame N+1; when that matters, publish both in one object and use the
@@ -3331,6 +3593,82 @@ last published copy. Namespace CodeBrix.GameEngine.Drawing.Direct.DrawLists.
     GfxTypeface objects: a test project references the
     CodeBrix.GraphicsCore.<platform> package of its machine, since only an
     application head brings the native library with it.
+
+  TRANSFORMS, CLIPS, BLEND MODES apply to the commands after them:
+    hud.PushTransform(Matrix3x2.CreateRotation(angle, centre));  // System.Numerics
+    hud.PushClip(new GfxRect(left, top, right, bottom));         // a scrolled panel
+    ...
+    hud.PopClip(); hud.PopTransform();
+    hud.SetBlend(DrawBlendMode.Additive);   // light, glow; Multiply: shade; Alpha: back
+  * Both nest, and they are two separate stacks. The transform pushed last is
+    the innermost (applied first). A clip lies in the transforms of its moment,
+    is cut to the clips already pushed, and is always upright: under a rotation
+    it is the box around the turned rectangle.
+  * Hit regions follow them: a region is the upright box around what is drawn,
+    cut to the clips. One that is clipped away is not added.
+  * Under Multiply the alpha of a color or command does not weaken the effect
+    (use a lighter color); a transparent part of a picture leaves what is under
+    it. Alpha 0 still draws nothing. Blending is done on the colors as they
+    are stored (sRGB), like all 2D drawing of the engine.
+  * Every list starts without any of them, and a push that is never popped ends
+    with its list. A pop without a push does nothing.
+
+  TEXT IN A BOX: wrapped, aligned, limited, measured.
+    var laid = hud.TextBox(story, left, top, width, "ui-font", 18, GfxColors.White,
+                           GfxTextAlign.Left, maxHeight: 200, shrinkToFit: 10);
+    hud.HitRegion(laid.Bounds(left, top), "story");
+  * (left, top) is the TOP-LEFT corner of the box, and the default alignment is
+    Left; Text is placed by the middle of its line and centred. Rotation turns
+    about the corner.
+  * Lines break at \n and wrap after spaces; breakAnywhere: true is for scripts
+    written without spaces. maxLines and maxHeight cut the rest. shrinkToFit is
+    the smallest allowed size: the text becomes as large as it can be, up to
+    size, with all of it in the box. lineSpacing multiplies the distance of the
+    lines. A word wider than the box is broken inside itself; there is no
+    hyphenation, no full justification and no fallback font.
+  * The returned TextBoxLayout tells the result: Lines (TextStart, TextEnd, X,
+    Baseline, Width, BrokenInsideWord), Size, Height, ContentWidth, LineHeight,
+    Ascent, Descent, Fits, Truncated, TextEnd (where the cut is),
+    MissingCharacters; Bounds(x, y), LineBounds(line, x, y), InkBounds(x, y).
+    TextBoxLayout.Create(...) makes one before drawing (to size a panel), and
+    TextBox(laid, x, y, color) draws it. Layouts of the same text are remembered,
+    so a list may ask for them every frame.
+
+  RENDER TARGETS: a RenderTarget is a picture of a fixed size that lists draw
+  into and then show like an image: a light map, a mini-map, a panel drawn once,
+  a small picture shown large for a coarse-pixel look.
+    var light = new RenderTarget(320, 180);          // up to RenderTarget.MaxDimension
+    // every frame:
+    world.BeginTarget(light, clear: ambientColor);   // null: draw over what it holds
+    world.SetBlend(DrawBlendMode.Additive);
+    world.Circle(lampX / 4, lampY / 4, 30, GfxColors.White);   // in the target's pixels
+    world.EndTarget();
+    world.SetBlend(DrawBlendMode.Multiply);
+    world.ImageTarget(light, 640, 360, 1280, 720, fit: DrawImageFit.Stretch);
+    world.SetBlend(DrawBlendMode.Alpha);
+  * Between BeginTarget and EndTarget nothing is pushed and the blend mode is
+    Alpha; what was in force before is back afterwards. Targets may nest. A
+    target cannot be drawn into itself (left out, logged once).
+  * A target keeps its picture until it is drawn into again. The part for a
+    target is carried out ONCE per published list, when a DrawListDrawing takes
+    that list (also a hidden one), before anything of the frame reaches the
+    screen. An image in the same list shows what the commands before it drew; an
+    image in another list shows the newest picture. When one list draws a target
+    and another shows it, the other can be one frame behind: put both parts in
+    one list when that matters.
+  * Without any drawing: target.Draw(list.Publish(), clear) draws a list into the
+    target at once, for example at load time or in a 3D game.
+  * For everything that is not a list: DrawTo(canvas, rect, alpha) on any thread,
+    for example in an ISceneOverlay of a GameScene3D; ToImage() (a copy, the
+    caller disposes it) for a DirectImage; ToBitmap() for
+    TilesheetRegistry.Instance.LoadFromBitmap(name, bitmap), so that sprites and
+    tiles show it.
+  * It is drawn by the CPU on both render tiers, holds no GPU memory of its own
+    and survives a lost graphics device. Under GpuRendering each new picture is
+    uploaded: a target that changes every frame should be small (a quarter of the
+    screen size is plenty for light); one that changes rarely may be large.
+  * Resize makes it transparent until it is drawn into. Dispose it when the game
+    no longer needs it; lists that still name it draw nothing for it.
 
 LIGHTING (Mode A)
 --------------------------------------------------------------------------------
@@ -4065,7 +4403,7 @@ FILES OF THE GAME AND FILES OF THE PLAYER (both modes)
 --------------------------------------------------------------------------------
     using CodeBrix.GameEngine.Files;
 
-GameFiles opens what the game brings with it, GameStorage keeps what the game
+GameFiles opens what the game brings with it, Engine.Storage keeps what the game
 writes. The same code works on every system. Do not use
 AppContext.BaseDirectory or File.* for either: an application package has no
 folder for its files on every system.
@@ -4084,24 +4422,164 @@ GAMEFILES
     part that ends with a dot or a space are refused (ArgumentException).
   * ListFiles does not look into folders below. Its names can be opened.
   * GameFiles.Source can be replaced, for tests or for files from elsewhere.
+  * Files that a GameFileLoader has loaded are found too; see the next part.
 
-GAMESTORAGE
-    GameStorage storage = GameStorage.Open("My Game");
-    storage.WriteJson("settings.json", settings);
-    if (!storage.TryReadJson("settings.json", out Settings? settings))
-        settings = new Settings();
-    storage.Write("saves/1.bin", stream => world.Save(stream));
-    foreach (string name in storage.ListFiles("saves")) { ... }
+LOADING WITH PROGRESS, AND FILES FROM A SERVER (opt-in)
+GameFileLoader loads files into memory while the game goes on. Nothing uses it by
+itself. Each item is a file of the game, or a function of the game that fetches
+it. THE ENGINE NEVER CONTACTS A SERVER: the game does, with its own HttpClient.
 
+    private static readonly HttpClient Http = new() { BaseAddress = new Uri("https://game.example/files/") };
+    private readonly GameFileLoader _loader = new();
+
+    void BeginLevel()
+    {
+        _loader.Add("Assets/sounds/river.ogg");               // comes with the game
+        foreach (var file in _level.Files)                    // comes from the server
+            _loader.AddStream(file.Name, Fetch, file.Size);   // Size: if it is known
+        _loader.Start();                                      // returns at once
+    }
+
+    static async ValueTask<Stream> Fetch(GameFileRequest request)
+    {
+        var answer = await Http.GetAsync(request.Name, HttpCompletionOption.ResponseHeadersRead, request.CancellationToken);
+        answer.EnsureSuccessStatusCode();
+        request.Report(0, answer.Content.Headers.ContentLength);   // the size, if the server says it
+        return await answer.Content.ReadAsStreamAsync(request.CancellationToken);
+    }
+
+    void StepLoadingScreen(DrawList list)                     // in every step
+    {
+        GameFileLoadProgress progress = _loader.Progress;
+        list.Rectangle(100, 300, 440 * progress.Fraction, 16, GfxColors.White);
+        if (!progress.IsComplete)
+            return;
+        if (progress.Failed == 0)
+            StartLevel();                                     // GameFiles.OpenRead finds them all
+        else if (_playerWantsToTryAgain)                      // _loader.Failures: Name and Error
+            _loader.Retry();                                  // only those that failed
+    }
+
+  * Add(name, function) is for a function that gives a whole byte[]. With it call
+    request.Report(received, total) for the progress within a file.
+  * The functions run on OTHER THREADS, MaximumAtOnce (6) at the same time. Do not
+    touch the game in them. Everything of the loader can be used from any thread,
+    and nothing of it waits.
+  * Progress: Done, Failed, Total (items), BytesReceived, BytesExpected (null while
+    a size is missing), Fraction, IsComplete. Fraction goes by bytes when every
+    size is known and else by items, so give the sizes if you have them: a size that
+    comes late can move the bar back.
+  * A failed item throws nothing and stops nothing. Failures has each with its
+    exception. Retry() and Retry(name) fetch again.
+  * Cancel() keeps what is loaded; a later Start() goes on with the rest.
+  * Code that waits: await _loader.LoadAsync(progress, token), with an
+    IProgress<GameFileLoadProgress>. It throws only when it is cancelled. The event
+    Completed comes on a thread of the loader: Post to the EngineDispatcher there.
+  * IN FRONT OF THE OTHERS. A loaded file is found before one of the same name that
+    came with the game. So a server can bring a newer one, and a file of the game
+    that was loaded ahead is read from memory. Of several loaders the one started
+    last comes first. ListFiles has the loaded files too.
+  * MEMORY. The loaded files stay in memory only; nothing is written to the disk.
+    When they have become sounds and pictures, free them: Remove(name) for one,
+    Clear() for all, Dispose() for good. TakeBytes(name) hands the bytes to the
+    game instead. Keep the loader while its files are needed.
+
+GAMESTORAGE: Engine.Storage AND IGameStorage
+THE ENGINE KEEPS NOTHING UNTIL THE GAME REGISTERS A STORAGE. Do it once, when the
+game starts; it works before Initialize:
+
+    Engine.Instance.Storage = LocalFolderGameStorage.Open("My Game");
+
+Without that, every use of Engine.Storage throws a NotImplementedException that
+says so. Then use it anywhere, always through the interface:
+
+    IGameStorage storage = Engine.Instance.Storage;
+    await storage.WriteJsonAsync("settings.json", settings);
+    Settings settings =
+        await storage.ReadJsonAsync<Settings>("settings.json") ?? new Settings();
+    await storage.WriteTextAsync("note.txt", text);      // ReadTextAsync
+    await storage.WriteAsync("saves/1.bin", bytes);
+    byte[]? saved = await storage.ReadAsync("saves/1.bin");  // null: no such file
+    foreach (string name in await storage.ListAsync("saves")) { ... }
+    bool wasThere = await storage.DeleteAsync("saves/1.bin");
+
+  * A write is complete or does not happen: the old file stays when writing
+    fails. Writing throws when it fails.
+  * ReadTextAsync and ReadJsonAsync give null for a missing file AND for one
+    whose content is damaged; the latter is also in the log. Start with defaults
+    then. (A value type gives its default.)
+  * Everything that reads throws when the storage itself fails: no connection, no
+    permission, no storage registered. IF READING THROWS, DO NOT SAVE OVER IT: the
+    file may be there and be good. Start with defaults if you like, but write only
+    what the player changes then, or nothing:
+
+        try
+        {
+            _scores = await storage.ReadJsonAsync<Scores>("scores.json") ?? new();
+            _mayKeepScores = true;
+        }
+        catch (Exception problem)
+        {
+            Engine.Logger.LogWarning(problem, "The scores could not be read.");
+        }
+
+  * Names follow the same rules as those of GAMEFILES. ListAsync gives them with
+    the folder, as the other members take them.
+  * For trimmed applications use the overloads that take a JsonTypeInfo.
+  * Wait for a write before the next one of the same file begins.
+  * Setting Storage to null goes back to "no storage". Engine.Dispose keeps it.
+
+LocalFolderGameStorage keeps the files in a folder on this computer:
   * Open uses the folder the system has for the data of applications.
     OpenBesideApplication uses the folder of the program instead, as far as
     the system has such a folder. Open("My Game", folder) is for tests.
-  * A write is complete or does not happen: the old file stays when writing
-    fails.
-  * TryReadText and TryReadJson give false for a missing AND for a damaged
-    file; a damaged one is also in the log. Start with defaults then.
-  * For trimmed applications use the overloads that take a JsonTypeInfo.
+  * TryReadText and TryReadJson also give false for a file that cannot be read.
+  * Its asynchronous members are finished when they return, so a game can also
+    save while its window closes.
+  * The same class has direct methods for code that is not asynchronous, for
+    streams and for paths: Exists, OpenRead, TryReadText, TryReadJson, Write,
+    WriteText, WriteJson, Delete, ListFiles, GetFullPath. Keep the object of this
+    type in a field if the game needs them.
   * Nothing is created before the first write.
+
+A STORAGE OF YOUR OWN. Implement the five members, for a database, a web server or
+anything else; text and JSON come with them. One on a web server:
+
+    public sealed class ServerStorage(HttpClient http) : IGameStorage
+    {
+        private static string Url(string name)
+        {
+            GameFileName.Check(name);            // the rules for names
+            return "saves/" + name;              // below http.BaseAddress
+        }
+
+        public async ValueTask<byte[]?> ReadAsync(
+            string name, CancellationToken cancellationToken = default)
+        {
+            using var answer = await http.GetAsync(Url(name), cancellationToken);
+            if (answer.StatusCode == HttpStatusCode.NotFound)
+                return null;                     // no such file
+            answer.EnsureSuccessStatusCode();    // a failure is thrown, never null
+            return await answer.Content.ReadAsByteArrayAsync(cancellationToken);
+        }
+
+        public async ValueTask WriteAsync(string name,
+            ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
+        {
+            using var body = new ReadOnlyMemoryContent(content);
+            using var answer = await http.PutAsync(Url(name), body, cancellationToken);
+            answer.EnsureSuccessStatusCode();
+        }
+
+        // ExistsAsync, DeleteAsync (true if it was there) and ListAsync (check
+        // the folder with GameFileName.CheckFolder) in the same way
+    }
+
+    Engine.Instance.Storage = new ServerStorage(http);
+
+With a database: one table with the name as its key and the content as a blob;
+WriteAsync replaces the row in one statement, so it is all or nothing.
+Such a storage needs time: wait for the last write before the game closes.
 
 LOADING FROM STREAMS
 The loaders that take a path have one that takes a stream (the exceptions are at
@@ -4129,9 +4607,12 @@ A definition that names other files finds them from its own folder
 
 A saved state works in the same way:
 
-    storage.Write("save.json", file => new EngineState().SaveToStream(file));
-    using var saved = storage.OpenRead("save.json");
-    EngineState.LoadFromStream(saved, GameFiles.OpenRead);
+    using var file = new MemoryStream();
+    new EngineState().SaveToStream(file);
+    await Engine.Instance.Storage.WriteAsync("save.json", file.ToArray());
+
+    if (await Engine.Instance.Storage.ReadAsync("save.json") is { } saved)
+        EngineState.LoadFromStream(new MemoryStream(saved), GameFiles.OpenRead);
 
   * The function gets the path as it is written in the state. What it opened
     is saved under the same name the next time.
@@ -4194,6 +4675,112 @@ immediately.
     still checks the keys). Run-time loading stays permissive, and the inspected
     bundle is NOT added to AssetsFile.AllAssetsFiles.
 
+TILED MAPS: TiledMap
+--------------------------------------------------------------------------------
+    using CodeBrix.GameEngine.Assets.Tiled;
+    using CodeBrix.GameEngine.Assets.Providers;   // TiledMapImport, TiledObject ...
+
+Reads the maps (.tmx) and tile sets (.tsx) of the Tiled map editor and makes scene
+layers of them. Nothing has to be registered first.
+
+    TiledMap map = TiledMap.Read("Assets/maps/town.tmx");
+    TiledMapImport import = map.ImportInto("town", scene);
+    foreach (string warning in import.Warnings) { Engine.Logger.LogWarning(warning); }
+
+    foreach (TiledObject spot in map.FindObjectGroup("spawns")!.Objects)
+        PlaceEnemy(spot.Type, spot.Bounds.Location);
+
+OPENING THE FILES. A map names its tile sets, and a tile set its picture. They are
+asked for by name, put together from the folder of the file that names them:
+
+  * TiledMap.Read(name) takes everything from GameFiles.
+  * TiledMap.Read(name, openFile) asks a function of the game:
+    name => bundle.Open(name). The engine disposes the streams.
+  * TiledMap.Read(stream, name, openFile) has the map already; the name only says
+    which folder the others are in. The stream stays open.
+  * TiledMap.Parse(text, name) reads the map alone. ReadTilesets(openFile) brings
+    the external tile sets later; without them the map cannot be imported.
+  * TiledTileset.Read / Parse read a .tsx alone.
+  * A name that leads out of the files of the game ("../../x") is refused.
+
+WHAT IS READ. All four orientations; finite and infinite maps (chunks become one
+layer with StartColumn and StartRow); layer data as CSV, XML, or base64 plain, zlib
+or gzip; external and embedded tile sets; flips and rotations; animations; tile,
+object and image layers; layer groups (opened up: offset, opacity, parallax and
+visibility are worked into the layers, GroupPath keeps the names); all object
+shapes, texts and tile objects; collision shapes; properties with their types
+(TiledProperties.GetInt, GetBool, GetColor ...; null when missing or of another
+type).
+Not read: zstd compression (save the map with zlib or gzip) and the files of object
+templates (a warning; TiledObject.Template has the name).
+
+THE IMPORT. ImportInto adds one SceneLayer for each tile layer and registers one
+tilesheet for each tile set, as "<mapKey>#<name of the tile set>":
+
+  * Every tile is where Tiled draws it, also in isometric, staggered and hexagonal
+    maps, with layer offsets, tile offsets, and tiles larger or smaller than a cell
+    (bottom left corner; the overhang of the region does it).
+  * The tiles are in the region "tiles" (TiledMap.TilesRegionName). A tile of an
+    engine sheet cannot be flipped or tinted when it is drawn, so for every flip,
+    rotation, opacity and tint that the map uses, the picture is drawn once more
+    into the sheet as another region. Give an animated fade another way (an effect,
+    a drawing on top), not through many layers of different opacity.
+  * In a staggered map, and a hexagonal one that moves the even lines, the engine
+    counts the cells in another way: map.EngineCell(layer, column, row) gives the
+    cell of the scene layer for a cell of the map.
+  * Z order is the place of the layer in the document plus ZOrderBase, so that
+    object and image layers leave a gap.
+  * COLLISION: a property "collision" of the tile, or of its tile set, with the value
+    blocking, true or trigger; or CollisionSelector of the options. A tile with ONE
+    plain rectangle as its collision shape collides with that rectangle; other
+    shapes are a warning, and can be read from TiledTile.Collision.
+  * ANIMATED TILES stand still until the game starts them:
+        for (int i = 0; i < import.AnimatedTiles.Count; i++)
+            import.AnimatedTiles[i].Start($"town-{i}");
+    The name is that of the Cycle and has to be a different one for each. Flipped
+    cells are an entry of their own.
+  * OBJECT AND IMAGE LAYERS ARE DATA (ObjectGroups, ImageLayers). Nothing is spawned
+    from them, and the Offset of a group is not worked into the Bounds of its objects.
+  * The pictures can come from the game: ImportInto(key, scene, set => bitmap). The
+    bitmap belongs to the engine then.
+  * A sheet that is registered under its name already is used as it is, so importing
+    a map again is cheap. The layers are added again.
+
+WHAT IS REFUSED, before anything is changed:
+  * TiledMapException: the document is damaged, or larger than a game needs
+    (TiledMap.MaxLayerCells, MaxMapCells; elements nested without end). DocumentPath
+    says which file. It is a FormatException.
+  * UnsupportedGameAssetException: Tiled can draw the map and the engine cannot: a
+    staggered map that moves COLUMNS (stagger axis x), an infinite map that is not
+    orthogonal, hexagons whose side is not half a tile, and a tile layer that uses a
+    tile set with one picture per tile. Reading such a map works; only ImportInto
+    refuses it.
+  * FileNotFoundException, InvalidDataException: a file is missing, or a picture
+    cannot be decoded.
+
+XML SPRITE ATLASES: TextureAtlas
+--------------------------------------------------------------------------------
+    using CodeBrix.GameEngine.Drawing.Tilesheets;
+
+One image with many pictures, and an XML document that says where each one is
+(<TextureAtlas imagePath=".."><SubTexture name=".." x=".." y=".." width=".."
+height=".."/>):
+
+    Tilesheet ships = TextureAtlas.Read("Assets/ships.xml").RegisterTilesheet("ships");
+    Frame beam = ships["beam0.png", 0, 0];
+    drawList.Image("ships", "beam0.png", x, y, 24, 32);   // the same two names
+
+  * The image is opened the same way as the files of a map: GameFiles, a function of
+    the game, or a bitmap that RegisterTilesheet(name, bitmap) takes over.
+  * Each picture is a region with one frame, by the name in the document.
+  * What is wrong with one picture (no name, no size, a name twice) does not stop the
+    others; Warnings says what was left out. OutsideOf(imageSize) finds the pictures
+    that reach beyond the image; they get no region.
+  * Where empty space was cut off round a picture (frameX, frameY, frameWidth,
+    frameHeight), SubTexture.Trim has the size before. The region is the cut one.
+  * A picture that lies turned in the image (rotated="true") is a warning and is
+    shown turned. Save the atlas without rotation.
+
 ASSET PROVIDERS: Engine.Managers.AssetProviders
 --------------------------------------------------------------------------------
 An asset PROVIDER catalogs assets that live in somebody else's layout — a
@@ -4239,7 +4826,8 @@ in the engine.
     the message without suggestions. The same goes for sheet["name"] on a
     Tilesheet that has no region of that name: its ArgumentException names the
     closest region names (atlas frame names). Message text only - never parse it.
-  * TILE MAPS: TiledMapImport carries the Scene, the Layers in the map's own
+  * TILE MAPS (a game with map files of its own needs no provider, see TILED MAPS):
+    TiledMapImport carries the Scene, the Layers in the map's own
     order, the Tilesheets (one per tile set the map REFERENCES, so the list does
     not vary with a layer filter), MapSizePx, TileSize, Warnings, and the
     ObjectGroups — object layers arrive as DATA and nothing is spawned from
@@ -4250,6 +4838,7 @@ in the engine.
     (degrees clockwise), Visible, Properties, and Tile — a TiledTileInfo naming
     the tile set, the global and local tile id, the tile and tile-set properties
     and the flip flags — for a TILE OBJECT, null for a shape, point or text one.
+    TiledObject.Shape says which it is; Points and Text have the rest.
   * 3D MODELS, TWO ROUTES for a model of a provider. (A 3D scene of the engine
     does not need them: it loads .glb files itself, see 3D SCENES.) A provider
     offers a model either way, or both:
@@ -4316,6 +4905,8 @@ Engine.Instance.Configuration (loaded by Initialize; default file
                                          RENDER RESOLUTION AND PRESENTATION
     RenderScalingFilter = Linear      -- presentation filtering: Linear or
                                          NearestNeighbor (pixel art)
+    IntegerScaling = false            -- true = show the picture at a whole-number
+                                         scale with bars around it
     VSync = true                      -- a request to a GPU adapter that presents
                                          its own surface; no effect with
                                          GameSurfaceCanvas
@@ -4374,6 +4965,7 @@ defaults. The shipped file looks like this:
         "TargetFPS": 60,
         "RenderScale": 1,
         "RenderScalingFilter": "Linear",
+        "IntegerScaling": false,
         "SamplingTimeForCPS": 1.5,
         "TimeBetweenKeyboardEvents": 0.03,
         "TimeBetweenGamepadEvents": 0.03,
@@ -4402,7 +4994,7 @@ defaults. The shipped file looks like this:
     necessarily where the executable lives. Pass an absolute path for a
     predictable location:
 
-        var configPath = GameStorage.OpenBesideApplication("My Game")
+        var configPath = LocalFolderGameStorage.OpenBesideApplication("My Game")
             .GetFullPath("gameengine.json");
         host.Initialize(configPath: configPath, autoSaveConfig: true);
 
@@ -4830,6 +5422,8 @@ THREADS
      the engine thread on both tiers. Under GpuRendering its canvas only records:
      no pixels to read, no GPU-only images, nothing to keep after the call.
   [] Build a DrawList on one thread; read only DrawList.Published elsewhere.
+  [] Draw into one RenderTarget on one thread at a time; DrawTo, ToImage and
+     Dispose may be called anywhere.
 
 PAUSE CORRECTNESS
   [] Wire the hosting app: minimize -> Pause(), restore -> Resume()
@@ -4852,6 +5446,14 @@ MUTUAL-EXCLUSIVITY RULES (each throws if violated)
      one or the other, not both).
   [] ConfigureSingleFullView / Bind only from FirstStarted onward, on the UI
      thread.
+
+SETTINGS AND SAVED GAMES
+  [] Set Engine.Instance.Storage when the game starts, before anything reads
+     its settings. Until then every use of it throws NotImplementedException.
+  [] If reading throws, do not save over it: the storage has failed, and the
+     file may be good. null means missing or damaged, an exception does not.
+  [] Use it through IGameStorage and with await. Only code that needs a real
+     path or a stream uses LocalFolderGameStorage directly.
 
 RESOURCES AND SHUTDOWN
   [] Dispose the game host on page close; it stops the loop, unhooks events,
@@ -4937,12 +5539,19 @@ API TRAPS
   [] Save/load: compress flags must agree; load tilesheets with the scenes
      that use them; keep EngineSaveContractResolver if you replace
      SerializerOptions; ValueBags and subclasses do not round-trip.
+  [] A TILED MAP has its tiles in the region "tiles", not in the default one, and
+     its animated tiles stand still until AnimatedTiles is used. Ask
+     TiledMap.EngineCell for the cell of a staggered or hexagonal map.
   [] MusicDuckMultiplier is owned by MusicManager — duck through PushDuck/
      Duck, never by writing AudioMixer.MusicVolume. ClearDucks() rescues a
      leaked duck handle.
   [] PlayStinger rides the music bus: the music slider and any duck turn it
      down. A warning cue the player must hear goes on AudioBus.Sfx through
      PlayStingerOnBus or PlayStingerWithHeldDuck.
+  [] An AudioBus of the game's own (AudioMixer.GetBus) is kept in files by its
+     NAME; the number is another one in the next run.
+  [] The functions of a GameFileLoader run on other threads: no game state in
+     them. Clear() or Dispose() the loader when its files are no longer needed.
   [] AN INSTRUMENT FROM AN ASSET PACK MUST REACH THE DISK, EXCEPT .sf2. A .sfz
      and a .dspreset REFERENCE sample files beside them; a .dslibrary or
      .dsbundle IS one file, but it is read IN PLACE BY PATH and nothing is
@@ -4959,6 +5568,9 @@ API TRAPS
      cross-fade rather than taking the whole export.
   [] Never call IGamepadManager.Update() yourself — the engine refreshes
      gamepad state in both modes.
+  [] InputBinding.Key(0x10) (any Shift) does not act on the desktop: the keyboard
+     reports the left (0xA0) or the right one (0xA1). Bind both. The same goes
+     for Ctrl (0xA2, 0xA3) and Alt (0xA4, 0xA5).
 
 MOVING FROM THE SKIASHARP-BASED VERSIONS
 ========================================
@@ -5026,6 +5638,9 @@ WHAT THIS PACKAGE DOES NOT DO
   * It brings no native graphics library of its own — the CodeBrix.Platform head
     package does; a headless consumer references a
     CodeBrix.GraphicsCore.<platform> package.
+  * Tiled maps: no zstd compression, no object templates, no staggered map with
+    the stagger axis x, and no tile layers of tile sets with one picture per tile.
+    XML atlases: no turned pictures. No pictures with a palette cycle.
   * No lock around the scene: a game that changes it from another thread than the
     engine's races with the drawing, on both tiers.
 
@@ -5050,9 +5665,9 @@ consumer for the subsystems it exercises. None of them is in the repository
       Engine.EngineDispatcher.Post; a second one with the rules (How to Play);
       a pause while a dialog is open that resumes only what it paused itself
       (src/libs/Spot.Brix.Game/GameDialogGate.cs); option persistence (music, sound effects,
-      jiggle, clouds, GPU) in the "spot" section of a gameengine.json kept with
-      GameStorage; and EngineState.SaveToFile("savegame.json") when
-      a game ends.
+      jiggle, clouds, GPU) in the "spot" section of a gameengine.json kept
+      through Engine.Storage (src/libs/Spot.Brix.Game/SpotSettings.cs); and
+      EngineState.SaveToFile("savegame.json") when a game ends.
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/Platformer.Brix
       Mode A via CodeBrixGameHost, at a pinned 960x576 render resolution
       (GameSurfaceCanvas.SetRenderResolution): a side-view platform game and the
@@ -5087,8 +5702,8 @@ consumer for the subsystems it exercises. None of them is in the repository
       a forest as a setting of the player (Audio/GameSounds.cs). GameScreens with PausesEngine off, opened by the
       phase of the game and renamed in place for another controller
       (Hosting/CampfireScreens.cs). Names of keys and buttons from the bindings
-      (Hosting/GameControls.cs), rumble (Hosting/GameRumble.cs), a setting in a
-      GameStorage (Hosting/GameSettings.cs), and models out of a Kenney zip with
+      (Hosting/GameControls.cs), rumble (Hosting/GameRumble.cs), settings kept
+      through Engine.Storage (Hosting/GameSettings.cs), and models out of a Kenney zip with
       OpenModelAsGlb (Rendering/GameModels.cs).
   https://github.com/ellisnet/CodeBrix.Platform.GameEngine/tree/main/samples/EffectsDemo
       The reference for 3D scenes: a Game3DView on a page shows a GameScene3D
@@ -5205,7 +5820,11 @@ suite and a host suite:
       ViewportScalingTests.cs, BackbufferBaseTests.cs — the presentation
           transform, establishing and pinning a logical resolution, letterbox
           pointer mapping, and the post-tile overlay pass
-      TimerTests.cs — length validation, schedule preservation, one-shot timers
+      TimerTests.cs — length validation, schedule preservation, one-shot timers,
+          missed ticks
+      CollisionContactTests.cs — the contacts a game can read, and swept movers
+      SeededRandomTests.cs — the fixed numbers of a seed
+      SmoothStepMovementTests.cs — the guide's example of smooth 2D movement
       ViewTests.cs, ViewportTests.cs, TextBlockTests.cs — zoom direction,
           anchored zoom, fixed-duration zoom tweens, the render-pass snapshot
       HexAxialCoordinatesTests.cs, SceneLayerCoordinateSystemTests.cs — the
@@ -5243,11 +5862,21 @@ suite and a host suite:
           suppression, hold-to-repeat timing, stick hysteresis and the
           spring-back settle window, every pad aggregated through hot-plug,
           last device, key claims, and a tap caught by an attached map
+      InputActionMapScreenAndMouseTests.cs — actions bound to the mouse, to taps
+          and swipes, to buttons on the screen and to diagonals, and the simulated
+          gamepad
+      InputProfileFormatTests.cs — control profiles as JSON: texts of the web
+          engine, every kind of binding, bad documents, the table of the keys
       DrawListTests.cs, DrawListSnapshotTests.cs, DrawCommandTests.cs,
           DrawImageLibraryTests.cs, DrawListDrawingTests.cs — building and
           publishing draw lists (including a reader thread that only ever
           sees whole frames), hit tests, picture lookup and missing-key
           reports, and the pixels each command kind paints on both tiers
+      DrawListShapesTests.cs, TextBoxLayoutTests.cs, RenderTargetTests.cs —
+          lines, polygons, ellipses, tints, nested transforms and clips, blend
+          modes and hit regions under them; where a text box breaks, cuts and
+          shrinks its text; what an image of a render target shows, nesting,
+          disposal at every moment, and one thread reading while another draws
       DirectRectangleTests.cs, DirectImageTests.cs, ImageInstanceLayerTests.cs,
           DirectDrawingMovableBaseTests.cs, ParticleSurfaceTests.cs,
           MovementControllerTests.cs, PathMovementTests.cs, RefreshQueueTests.cs,
@@ -5263,6 +5892,10 @@ suite and a host suite:
           advanced by hand and every instrument, MIDI file and stems export
           built in code (SyntheticInstrumentAssets.cs), so no binary fixture is
           needed to run them
+      AudioBusTests.cs — buses of a game's own, mute and fades, with the clock
+          of the fades moved by hand and the sound calculated without a device
+      GameFileLoaderTests.cs — loading with progress from a fetch function that
+          the test answers: sizes, failures, retry, cancel, lookup, freeing
       MusicManagerStingerTests.cs, IMusicManagerTests.cs — stingers on a chosen
           bus and with a held duck (voices go to an internal hook, not an audio
           device), and a music policy tested against a recording IMusicManager
@@ -5324,6 +5957,7 @@ LIFECYCLE (Engine.Instance)
     IEngineDispatcher EngineDispatcher   -- Post(Action), PostAsync(Func<Task>), IsOnEngineThread
     IUiDispatcher? UiDispatcher          -- Post(Action), Send(Action), IsOnUIThread
     EngineConfiguration Configuration;  EngineState State;  EngineInputSystems Input
+    IGameStorage Storage                 -- NoGameStorage (throws) until the game sets one
     static ILogger<Engine> Logger
 
 HOST (CodeBrix.GameEngine.Host.*)
@@ -5416,9 +6050,17 @@ INPUT
     InputBindingProfile(string name): Bind/Rebind(string action, params InputBinding[]);
         Unbind(action); GetBindings(action); Copy(string name); Actions; KeyCodes
     InputBinding: Key(int keyCode, string? displayName = null); GamepadButton(string);
-        DPad(StickDirection); StickPush(GamepadStick, StickDirection); Kind; Device
+        DPad(StickDirection); StickPush(GamepadStick, StickDirection); MouseButton(MouseButton);
+        VirtualButton(string); Tap(); Swipe(SwipeDirection); Kind; Device
+    InputProfileFormat: ToJson(profile | profiles); FromJson(string); AllFromJson(string);
+        Write(profile | profiles, Stream); Read(Stream); ReadAll(Stream)
+    KeyNames: GetName(int | MouseButton); GetProfileName(int); GetKeyCodes(string)
+    SimulatedGamepad(string id = "simulated"): Press/Release(params string[]); ReleaseAll();
+        LeftStick/RightStick; LeftTrigger/RightTrigger; Style; SetButtonLabel; HasRumble;
+        RumbleRequests; ClearRumbleRequests()
+    SimulatedGamepadManager(params IGamepadAdapter[]): Connect/Disconnect(gamepad)
     InputActionMap(InputBindingProfile) | (profile, Func<IKeyboardAdapter?>,
-        Func<IEnumerable<IGamepadAdapter>?>): Profile (swappable); Attach(Engine); Detach();
+        Func<IEnumerable<IGamepadAdapter>?>[, Func<IMouseAdapter?>, Func<ITouchInput?>]): Profile (swappable); Attach(Engine); Detach();
         Poll(double); Update(double stepSeconds); IsHeld/WasPressed/WasReleased/IsTriggered(action);
         AnyPressed; PressedBindings; GetAxis(neg, pos, GamepadStick? = null, bool vertical = false);
         GetStick(GamepadStick); SetRepeat(action, InputRepeat(delay, interval)); ClearRepeat;
@@ -5433,7 +6075,7 @@ TIMERS
         (length must be finite, > 0, >= 1 high-res tick and fit a positive Int64
          of ticks, or ArgumentOutOfRangeException)
     static void Timer.Remove(string timerID);  static void Timer.ClearAll();  static bool Timer.PausedAll
-    Timer: event Tick; Paused; Dispose()
+    Timer: event Tick; Paused; SkipMissedTicks (false); MissedTicks; TickCount; Dispose()
     Fixed-step hook: Configuration.FixedUpdateRate (0 = off), MaxFixedUpdateSteps (5);
         Engine events FixedUpdate (Action<FixedUpdateStep>), AfterFixedUpdates (Action<int>);
         FixedUpdateStep: StepNumber, DeltaSeconds, Tick, IndexInCycle, StepsInCycle, IsLastInCycle
@@ -5454,6 +6096,7 @@ SCENE GRAPH
         SceneLayerTile? ResolveWrappedTile(int column, int row);
         PointF WrapGrid(PointF); GetWrappedOffsets(RectangleF contentBounds,
         RectangleF queryBounds), ColliderRegistry, CollisionResolutionEnabled (true),
+        SweepFastMovers (false),
         RefreshQueue, ValueBag
     Tile (SceneLayerTile, Sprite): CurrentFrame, Visible, CollisionsEnabled, CollisionType,
         CollisionTypeByFrame, CollisionArea, AdjustCollisionArea (CollisionAdjust),
@@ -5469,9 +6112,11 @@ SCENE GRAPH
         bool GpuDrawCurrentFrameToCanvas(GfxCanvas); GfxImage? GpuRenderAndSnapshot();
         GfxImage? GpuSnapshotCurrentFrame()
     RenderSurfaceAdapterBase: PresentationTransform Presentation; float PresentationScale;
-        Point AdapterPxToScreenPx(PointF); void DrawImage(GfxCanvas, GfxImage, GfxColor)
+        Point AdapterPxToScreenPx(PointF); void DrawImage(GfxCanvas, GfxImage, GfxColor);
+        protected SetDevicePixels(float devicePixelsPerUnit, int deviceWidth, int deviceHeight)
     PresentationTransform (readonly record struct): float Scale; GfxRect DestinationRect;
-        static Fit(int bufferW, int bufferH, int adapterW, int adapterH);
+        static Fit(int bufferW, int bufferH, int adapterW, int adapterH); FitInteger(same
+        [, int deviceW, int deviceH, float devicePixelsPerUnit]);
         bool TryAdapterPxToScreenPx(PointF, out PointF); Rectangle ScreenRectToAdapterRect(Rectangle)
     RenderScalingFilter: Linear, NearestNeighbor
     ViewManager: ConfigureSingleFullView(float zoom = 1f, int zOrder = 0);
@@ -5498,6 +6143,11 @@ TILESHEETS / SPRITES / ANIMATION
         Spacing? regionMargin = null, CollisionAdjust? collisionAdjust = null,
         TileCollisionType collisionType = None);
         PersistImageToFile(string path, GfxEncodedImageFormat format = Png, int quality = 100)
+    TextureAtlas: static Read(string name, Func<string, Stream>? openFile = null);
+        static Read(Stream, string documentPath = "", openFile = null); static Parse(xml, documentPath = "");
+        RegisterTilesheet(sheetName[, GfxBitmap]); Find(name); SubTextures; Repeated; Warnings;
+        ImagePath; ImageFileName; OutsideOf(Size)
+        (SubTexture: Name, Area, Trim; sheet["beam0.png", 0, 0])
     TilesheetRegion: CollisionAdjust; CollisionType; CollisionArea;
         Get/TryGet…Override/Set/Clear FrameCollisionAdjust(x, y, …);
         Get/TryGet…Override/Set/Clear FrameCollisionType(x, y, …); GetFrameCollisionArea(x, y)
@@ -5581,7 +6231,14 @@ MOVEMENT / COLLISION
         (unique CANONICAL colliders)
     ColliderRegistry.QueryInstances(in Aabb area, int layerMask, int collidesWithMask,
                                List<ColliderInstance> results, ICollider? ignore = null)
+    ColliderRegistry: TeleportDistancePx (512); ForgetMotion(ICollider)
     ColliderInstance(ICollider Collider, Aabb BoundsWorldPx)
+    CollisionManager (Engine.Managers.Collisions): CollectContacts (false); TakeContacts();
+        TakeContacts(List<CollisionContact>); PendingContacts; MaxPendingContacts;
+        DroppedContacts; Clear()
+    CollisionContact: Layer; First; Second; FirstCollider; SecondCollider; Kind; Push
+    ContactKind: Solid, Trigger
+    Sprite: bool? SweepFastMovement (null = as SceneLayer.SweepFastMovers); ForgetMotion()
     Aabb(float minX, float minY, float maxX, float maxY): Intersects(in Aabb), Center, ToRectangle()
 
 EFFECTS / LIGHTING / COMPONENTS
@@ -5611,18 +6268,51 @@ EFFECTS / LIGHTING / COMPONENTS
         SetThresholdColors / SetThresholds / Show / Hide / SetAnchor; AnchorPx;
         HasAnchorProvider; Target (null for an anchored bar)
 
+PARTICLES (Drawing.Direct.Particles)
+    ParticleSurface: Emitters; Burst(emitter, count); ActiveParticleCount; GlobalEmitScale;
+        Random (SeededRandom?); UpdatesItself (true); Advance(float seconds); Restart(ulong seed);
+        Clear(); Particles
+    SeededRandom(ulong seed = DefaultSeed): static FromInt32(int); State; NextUInt64();
+        NextDouble(); NextSingle(); Range(min, max); Below(count); Gaussian();
+        GaussianRange(min, max, stdDev01)
+
 DRAW LISTS (Drawing.Direct.DrawLists)
     DrawList(DrawImageLibrary? images = null, int capacity = 256): Clear(); Publish() ->
         DrawListSnapshot; Published; Count; Commands; HitRegions; Images; Add(in DrawCommand)
         bool Image(GfxImage?|Frame|string assetKey, string? frameName, x, y, width, height,
-            rotation = 0, alpha = 1, DrawImageFit fit = Contain)
+            rotation = 0, alpha = 1, DrawImageFit fit = Contain, GfxColor? tint = null)
+        bool ImageRegion(GfxImage?, GfxRect source, x, y, width, height, ... as Image)
+        bool ImageTarget(RenderTarget target, x, y, width, height, rotation = 0, alpha = 1,
+            fit = Contain, tint = null)
         Rectangle(x, y, width, height, GfxColor fill, GfxColor stroke = default, strokeWidth = 0,
             cornerRadius = 0, alpha = 1, rotation = 0);  Rectangle(GfxRect, fill, ...)
         Circle(x, y, radius, fill, stroke = default, strokeWidth = 0, alpha = 1)
+        Ellipse(x, y, width, height, fill, stroke = default, strokeWidth = 0, alpha = 1,
+            rotation = 0)
+        Line(x1, y1, x2, y2, color, thickness = 1, alpha = 1)
+        bool Polyline(ReadOnlySpan<GfxPoint>, color, thickness = 1, alpha = 1)
+        bool Polygon(ReadOnlySpan<GfxPoint>, fill, stroke = default, strokeWidth = 0, alpha = 1)
         Text(text, x, y, string typefaceKey|GfxTypeface, size, GfxColor color,
             GfxTextAlign align = Center, alpha = 1, rotation = 0)
-        HitRegion(x, y, width, height, string id)
-    DrawListSnapshot: Empty; Commands; HitRegions; Number; HitTest(x, y) -> DrawHitRegion?
+        TextBoxLayout TextBox(text, left, top, width, string typefaceKey|GfxTypeface, size, color,
+            GfxTextAlign align = Left, alpha = 1, rotation = 0, bool breakAnywhere = false,
+            int? maxLines = null, double? maxHeight = null, double? shrinkToFit = null,
+            lineSpacing = 1);  TextBox(TextBoxLayout, left, top, color, alpha = 1, rotation = 0)
+        PushTransform(Matrix3x2); PopTransform(); PushClip(GfxRect); PopClip();
+        SetBlend(DrawBlendMode Alpha|Additive|Multiply);
+        BeginTarget(RenderTarget, GfxColor? clear); EndTarget()
+        HitRegion(x, y, width, height, string id);  HitRegion(GfxRect, string id); SkippedCount
+    DrawListSnapshot: Empty; Commands; HitRegions; Number; HitTest(x, y) -> DrawHitRegion?;
+        HitRegion(id) -> DrawHitRegion?
+    TextBoxLayout.Create(text, width, string typefaceKey|GfxTypeface, size, align = Left,
+        breakAnywhere = false, maxLines = null, maxHeight = null, shrinkToFit = null,
+        lineSpacing = 1): Lines; Size; Width; Height; ContentWidth; LineHeight; Ascent; Descent;
+        Fits; Truncated; TextEnd; MissingCharacters; Bounds(x, y); LineBounds(line, x, y);
+        InkBounds(x, y)
+    RenderTarget(width, height): Width; Height; Resize(width, height);
+        Draw(DrawListSnapshot, GfxColor? clear); DrawTo(GfxCanvas, GfxRect, alpha = 1,
+        filterQuality = Low); GfxImage ToImage(); GfxBitmap ToBitmap(); IsDisposed; Dispose();
+        MaxDimension
     DrawListDrawing(host, SceneLayer|View, Rectangle bounds, DrawList | Func<DrawListSnapshot?>,
         nickname = null): Current; FilterQuality
     DrawImageLibrary: Get(assetKey, frameName = null); Preload(assetKey, frameNames);
@@ -5631,7 +6321,8 @@ DRAW LISTS (Drawing.Direct.DrawLists)
 AUDIO / MUSIC
     AudioResourceManager.Instance: LoadFromFile / LoadFromStream / LoadFromPcm(key, data, rate,
         bits, channels) / LoadFromEngineAssetsFile(pack); bool TryPlaySfx(string key, float volume,
-        float pan, int priority); SfxPool; PreloadShortSoundEffectMaxSeconds;
+        float pan, int priority); TryPlaySfxOnBus(key, AudioBus, volume, pan, priority); SfxPool;
+        PreloadShortSoundEffectMaxSeconds;
         AudioResource? Clone(key, newKey = null, volume = null, pan = null)
     AudioResource: Play(fromStart) / Pause / Resume / Stop / Seek; IsLooping; Volume; Pan;
         PlaybackSpeed (1.0 default, clamped MinimumPlaybackSpeed 0.25 - MaximumPlaybackSpeed 4.0;
@@ -5639,7 +6330,15 @@ AUDIO / MUSIC
     AudioSystem.Initialize(int sampleRate, int channels); AudioSystem.Shutdown()
     SoundChannel: SetClip(key); Play(volume, pan, pitch); Volume/Pan/Pitch; State
     StreamingAudioSource: FillAudioBuffer(Span<float>) callback or ISampleProvider; Start/Stop; Volume
-    AudioMixer: MasterVolume, MusicVolume, SfxVolume, MusicDuckMultiplier (read-only)
+    AudioMixer: MasterVolume, MusicVolume, SfxVolume, MusicDuckMultiplier (read-only); MasterMuted;
+        GetBus(name) -> AudioBus; GetBusName(bus); Buses; GetBusVolume(bus) (heard now);
+        GetBusVolumeSetting(bus); SetBusVolume(bus, volume); FadeBus(bus, volume, TimeSpan);
+        FadeMaster(volume, TimeSpan); IsBusMuted(bus); SetBusMuted(bus, muted);
+        EffectiveVolume(volume, bus); Reset()
+    AudioBus: None (master only), Music, Sfx, or one of the game's own. Bus property on AudioResource,
+        SoundChannel, StreamingAudioSource, SfxVoicePool, PlacedSound, MusicTrack
+    SfxVoicePool: TryPlay / TryPlayOnBus(.., AudioBus, ..)(CachedSound | AudioResource | key);
+        SoundStage: TryPlay / TryPlayOnBus(key | CachedSound, AudioBus, place, volume, priority, falloff)
     MusicManager.Instance: Play(track, fadeIn[, MusicTransitionQuantize]); CrossfadeTo(track,
         TimeSpan duration[, MusicTransitionQuantize]); Stop(fadeOut[, quantize]); Pause(); Resume();
         Seek(); PushDuck(depth, attack, release) -> IDisposable; Duck(depth, attack, hold, release);
@@ -5678,6 +6377,19 @@ SAVE / LOAD / ASSETS / CONFIG
         static AssetsFile Load(Stream stream, string? password = null, bool register = true)
             (caller owns the stream; empty FilePath, so no Save and not in engine saves)
         static void Validate(string path, string? password = null, bool testData = true)
+    TiledMap: static Read(string name, Func<string, Stream>? openFile = null);
+        static Read(Stream, string documentPath = "", openFile = null); static Parse(xml, documentPath = "");
+        ReadTilesets(openFile = null); ImportInto(mapKey, Scene[, Func<TiledTileset, GfxBitmap> imageFor],
+        TiledMapImportOptions? options = null); EngineCell(layer, column, row); TilesetFor(gid);
+        TileInfo(gid); FindTileLayer(name); FindObjectGroup(name); Tilesets; TileLayers;
+        ObjectGroups; ImageLayers; Properties; Warnings; MaxLayerCells; MaxMapCells
+    TiledMapImport: Scene; Layers; LayerNames; Tilesheets; ObjectGroups; ImageLayers;
+        AnimatedTiles (Start(cycleKey), CreateSequence()); CoordinateSystem; MapSizePx; TileSize; Warnings
+    TiledTileset: static Read(Stream, documentPath = ""); static Parse(xml, documentPath = "");
+        FindTile(id); Tiles (TiledTile: Type, Properties, Animation, Collision, Image)
+    TiledTileLayer: Gids; GidAt(column, row); StartColumn; StartRow; Width; Height; Opacity; TintColor
+    TiledProperties: GetString / GetInt / GetDouble / GetBool / GetColor(name) (null = missing); Find(name)
+    TiledGid (static): GetTileId(gid); IsEmpty(gid); IsFlippedHorizontally / Vertically / Diagonally(gid)
     Engine.Managers.AssetProviders (GameAssetProviderRegistry): Register(IGameAssetProvider);
         Unregister(id, dispose = true); Providers; TryFind(key, out provider);
         TryDescribe(key, out descriptor); Describe(GameAssetQuery? query = null);
@@ -5689,7 +6401,13 @@ SAVE / LOAD / ASSETS / CONFIG
          ITiledMapAssetSource, IModelAssetSource; model data = the GameModel family
          in Assets.Models; model sprites = TilesheetMaterializeOptions.ModelRender,
          region per animation, sheet["walk", frame, direction])
-    EngineConfiguration: TargetFPS, RenderScale, RenderScalingFilter, VSync,
+    GameFileLoader: Add(name); Add(name, Func<GameFileRequest, ValueTask<byte[]>>, bytesExpected);
+        AddStream(name, Func<GameFileRequest, ValueTask<Stream>>, bytesExpected); Start(); Cancel();
+        LoadAsync(IProgress<GameFileLoadProgress>?, token); Retry([name]); Progress; IsRunning; Items;
+        Failures; MaximumAtOnce (6); Completed; TakeBytes(name); Remove(name); Clear(); Dispose()
+    GameFileRequest: Name; CancellationToken; Report(bytesReceived, bytesExpected)
+    GameFileLoadProgress: Done; Failed; Total; Fraction; BytesReceived; BytesExpected; IsComplete
+    EngineConfiguration: TargetFPS, RenderScale, RenderScalingFilter, IntegerScaling, VSync,
         TimeBetween*Events, TimeBetweenGamepadStateUpdates, AllowGamepadInputWithoutFocus,
         StartInitializationWaitTimeout,
         TimerDrivenSimulationRate, MaxTimerDrivenSimulationSteps, FixedUpdateRate (0 = off),
@@ -5700,6 +6418,18 @@ SAVE / LOAD / ASSETS / CONFIG
         bool? autoSave = null); FileName; FilePath; AutoSave; EngineConfig; Save();
         Save(string jsonPath); Dispose()  -- JSON root key "EngineConfig";
         the default file name is RELATIVE to the working directory; read once
+    IGameStorage (Engine.Instance.Storage), all asynchronous with a CancellationToken last:
+        ExistsAsync(name); ReadAsync(name) -> byte[]?; WriteAsync(name, bytes);
+        DeleteAsync(name) -> bool; ListAsync(folder = "") -> IReadOnlyList<string>
+        extensions: ReadTextAsync; WriteTextAsync(name, text);
+            ReadJsonAsync<T>(name[, options | JsonTypeInfo<T>]);
+            WriteJsonAsync<T>(name, value[, options | JsonTypeInfo<T>])
+        LocalFolderGameStorage: static Open(gameName, folder = null);
+            static OpenBesideApplication(gameName); static SystemFolder; Folder;
+            GetFullPath(name); OpenRead; Write(name, Action<Stream>); TryReadText; WriteText;
+            TryReadJson; WriteJson; Exists; Delete; ListFiles
+        NoGameStorage: the default, throws NotImplementedException
+        GameFileName (static): Check(name); CheckFolder(folder)  -- throw ArgumentException
     TypedValueBag: Set<T>(ValueKey<T>, T); Get<T>(ValueKey<T>, T defaultValue = default);
         TryGet<T>(ValueKey<T>, out T?); Remove<T>; Contains; Clear(); Clone()
 

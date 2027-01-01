@@ -54,7 +54,8 @@ internal sealed class MusicFade
 /// allocates nothing — allocation happens when a fade STARTS, which is a scene change, not a frame.
 /// </para>
 /// <para>
-/// It FREEZES with the global engine pause (<see cref="AudioPauseRegistry"/> drives that), so a
+/// The one of <see cref="MusicManager"/> FREEZES with the global engine pause (<see cref="AudioPauseRegistry"/>
+/// drives that; the one of <see cref="AudioMixer"/>, for the volumes of the buses, goes on), so a
 /// two-second crossfade spanning a ten-minute pause is still a two-second crossfade. Elapsed time is
 /// accumulated from a stopwatch delta per tick rather than from wall-clock arithmetic, so a frozen
 /// interval simply never accumulates.
@@ -71,9 +72,15 @@ internal sealed class MusicFadeTicker : IDisposable
     private readonly List<MusicFade> _fades = new();
     private readonly AutoResetEvent _wake = new(false);
 
+    private readonly string _threadName;
+
     private Thread? _thread;
     private volatile bool _frozen;
     private volatile bool _stopped;
+
+    /// <summary>Creates a ticker; its thread starts with the first fade.</summary>
+    /// <param name="threadName">The name of that thread, for a debugger.</param>
+    internal MusicFadeTicker(string threadName = "CodeBrix music fades") => _threadName = threadName;
 
     /// <summary>The number of fades currently in flight. For diagnostics and tests.</summary>
     internal int ActiveFadeCount
@@ -269,7 +276,7 @@ internal sealed class MusicFadeTicker : IDisposable
         _thread = new Thread(RunLoop)
         {
             IsBackground = true,        // never keeps a closing game alive
-            Name = "CodeBrix music fades",
+            Name = _threadName,
         };
 
         _thread.Start();

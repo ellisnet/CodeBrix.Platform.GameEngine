@@ -35,7 +35,7 @@ public sealed class FileMusicTrack : MusicTrack
         _resource = resource ?? throw new ArgumentNullException(nameof(resource));
         _ownsResource = ownsResource;
 
-        _resource.Bus = AudioBus.Music;
+        _resource.Bus = Bus;
 
         // Music is long and usually looping, so it always suspends with the global pause - the
         // short-effect exemption is for fire-and-forget sounds, not for a soundtrack.
@@ -85,6 +85,15 @@ public sealed class FileMusicTrack : MusicTrack
             // AudioResource applies the music bus and master volume itself (it is an IMixerVoice),
             // so this sets only the track's own level.
             _resource.Volume = volume;
+        }
+    }
+
+    /// <inheritdoc/>
+    internal override void ApplyBus(AudioBus bus)
+    {
+        if (!_disposed)
+        {
+            _resource.Bus = bus;
         }
     }
 

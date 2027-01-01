@@ -159,6 +159,7 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
         visible = sprite.visible;
         _sceneLayerCoordinates = sprite.SceneLayerCoordinates;
         NavigationProfileName = sprite.NavigationProfileName;
+        SweepFastMovement = sprite.SweepFastMovement;
 
         CopyCollisionSettingsFrom(sprite);
 
@@ -375,6 +376,26 @@ public partial class Sprite : Tile, IMovableOnSceneLayer, ICollisionMovableEntit
     public void CancelVelocityComponent(bool cancelX, bool cancelY)
     {
         Movement.ZeroVelocityComponent(cancelX, cancelY);
+    }
+
+    /// <summary>
+    /// Gets or sets whether this sprite is stopped by every wall on its way, however fast it is;
+    /// <see langword="null"/>, the default, leaves it to <see cref="SceneLayer.SweepFastMovers"/>, which also
+    /// describes what it does.
+    /// </summary>
+    /// <remarks>The setting is saved with the game and is copied to clones.</remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SweepFastMovement { get; set; }
+
+    /// <summary>
+    /// Makes the next move of this sprite a jump to another place. Call it after you have put a swept sprite
+    /// somewhere else on purpose, for example through a door or for a new life; otherwise the first wall on the
+    /// way stops it. For a sprite that is not swept it does nothing.
+    /// </summary>
+    public void ForgetMotion()
+    {
+        if (_collider is { } collider)
+            _sceneLayer.ColliderRegistry.ForgetMotion(collider);
     }
 
     #endregion IMovable / ICollisionMovableEntity Members

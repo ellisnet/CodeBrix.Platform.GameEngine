@@ -559,7 +559,7 @@ USE THE CONSTANTS, not string literals; the dictionary is case-insensitive.
 
 TiledMapParseException (namespace …KenneyAssets.Parsing)
 -------------------------------------------------------
-    public sealed class TiledMapParseException : FormatException
+    public sealed class TiledMapParseException : TiledMapException
     {
         public TiledMapParseException(string message);
         public TiledMapParseException(string message, string? documentPath);
@@ -570,7 +570,9 @@ TiledMapParseException (namespace …KenneyAssets.Parsing)
 
 It is public because importing a map can throw it and a game catches it. The
 message names the feature that could not be read, and DocumentPath names the
-document inside the pack.
+document inside the pack. Its base class TiledMapException is the one of the engine
+(namespace CodeBrix.GameEngine.Assets.Tiled) and a FormatException, so one catch
+serves the maps of a bundle and those of the game.
 
 THE ENGINE-SIDE CALLS YOU ACTUALLY USE
 --------------------------------------
@@ -760,6 +762,10 @@ loose image: the `default` region is the whole bitmap as one tile.
 
 TILED MAPS (.tmx, with its .tsx tile sets)
 ------------------------------------------
+This is for the maps INSIDE A BUNDLE. Maps of the game's own files, also those that
+use Kenney tiles the game has as files, are read with TiledMap.Read of the engine,
+which takes more kinds of maps (see TILED MAPS in the guide of the engine package).
+
 A map is imported INTO A SCENE THE CALLER OWNS: one SceneLayer per tile layer,
 one registered Tilesheet per tile set, and the map's object layers handed back as
 data.
@@ -828,14 +834,17 @@ anything from that data is the game's job, which is the point: a map says where
 the player starts, and only the game knows what a player is.
 
 WHAT IS IMPORTED, AND WHAT IS REFUSED:
-  * Imported: ORTHOGONAL, FINITE maps whose layer data is CSV or base64
-    (uncompressed, zlib or gzip); external and inline tile sets that cut their
-    tiles from one grid image.
-  * UnsupportedGameAssetException, with the feature named: an isometric,
-    hexagonal or staggered map (the orientation is in the message), an infinite
-    map, a tile set holding ONE IMAGE PER TILE, a tile set whose tiles are
-    SMALLER than the map's grid cell, and a tile set with no grid image or no
-    column count.
+  * Imported: ORTHOGONAL and ISOMETRIC, FINITE maps whose layer data is CSV or
+    base64 (uncompressed, zlib or gzip); external and inline tile sets that cut
+    their tiles from one grid image. A tile set that states no column count gets
+    it from the width of its image, if the document states that.
+    TiledMapImport.CoordinateSystem says how the map is laid out: an isometric
+    one becomes IsometricRhombic layers.
+  * UnsupportedGameAssetException, with the feature named: a hexagonal or
+    staggered map (the orientation is in the message), an infinite map, a cell
+    that shows a tile of a set holding ONE IMAGE PER TILE, a tile set whose tiles
+    are SMALLER than the map's grid cell, and a tile set with no image, or with
+    neither a column count nor an image size.
   * TiledMapParseException: the map document could not be read at all — and
     note that a map REFUSED WHILE THE PACK WAS CATALOGUED surfaces this way too,
     because the reason was recorded then (it is also in
@@ -850,7 +859,8 @@ WHAT IS IMPORTED, AND WHAT IS REFUSED:
   * WARNINGS, not failures: a layer opacity below 1 (the engine has no
     per-layer opacity, so the layer is imported fully opaque, or hidden when the
     opacity is 0), differing horizontal and vertical parallax factors, an image
-    layer, a layer group, a stray global tile id no tile set owns, a layer
+    layer, a layer group, a stray global tile id no tile set owns, a tile set
+    holding one image per tile that no cell uses (it gets no tilesheet), a layer
     larger than the map's grid, per-tile collision SHAPES (the engine's tile
     collision is a rectangle), and an object layer offset.
   * HALF IDEMPOTENT, BY DESIGN: a tilesheet already registered under its key is
@@ -1470,9 +1480,13 @@ COMMON PITFALLS TO AVOID
     group's Offset is not folded into an object's Bounds. The game reads the
     data and builds its own objects.
   * A MAP THAT WILL NOT IMPORT SAYS SO BEFORE YOU TRY. The reason is in
-    Properties["tiledMapError"] from cataloging time; three of the twenty maps
-    in Kenney's own collection are isometric and simply cannot be imported by
-    this version.
+    Properties["tiledMapError"] from cataloging time, for everything the map
+    document itself shows. What only its tile sets and pictures show comes up when
+    the map is imported.
+  * A MAP CAN IMPORT AND SHOW NOTHING. The isometric maps of Kenney's Sketch packs
+    are empty templates for the Tiled editor: every cell is free. They give a
+    layer of the right size and layout, a warning about their tile set, and no
+    tilesheet; the game fills the layer.
 
 WHAT THIS PACKAGE DOES NOT DO
 =============================
@@ -1480,16 +1494,17 @@ WHAT THIS PACKAGE DOES NOT DO
     the bundles.
   * IT DOES NOT WRITE. Bundles are opened read-only; nothing is extracted to
     disk, nothing is cached on disk, and no file beside a bundle is created.
-  * NO ISOMETRIC, HEXAGONAL OR STAGGERED TILED MAPS, and no infinite maps. The
-    engine has the coordinate systems; mapping Tiled's staggered geometry onto
-    them is not in this version. The refusal names the orientation.
-  * NO IMAGE-COLLECTION TILE SETS (one image per tile). Such a map is refused;
+  * NO HEXAGONAL OR STAGGERED TILED MAPS, and no infinite maps, out of a
+    bundle. The refusal names the orientation. TiledMap of the engine imports such
+    maps from the files of the game.
+  * NO TILES FROM IMAGE-COLLECTION TILE SETS (one image per tile). A map that
+    shows one is refused;
     the individual pictures are addressable as ordinary images instead, which is
     the useful route for that art.
   * NO PER-TILE COLLISION SHAPES. A tile's collision box is a rectangle, so the
     <objectgroup> inside a <tile> is reported in Warnings, not honoured.
-  * NO PER-LAYER OPACITY. A partly transparent Tiled layer is imported fully
-    opaque with a warning; a zero-opacity layer is imported hidden.
+  * NO PER-LAYER OPACITY. A partly transparent Tiled layer of a bundle is imported
+    fully opaque with a warning; a zero-opacity layer is imported hidden.
   * IT SPAWNS NOTHING FROM AN OBJECT LAYER, and it never creates sprites: it
     hands back layers, sheets and data.
   * IT DOES NOT DRAW 3D ITSELF. This package reads model DATA, can PRE-RENDER

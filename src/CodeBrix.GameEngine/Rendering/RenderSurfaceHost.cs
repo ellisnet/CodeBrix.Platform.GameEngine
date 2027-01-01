@@ -1237,7 +1237,7 @@ public sealed class RenderSurfaceHost<TBackbuffer> : RenderSurfaceHostBase
         // with the same fit the complete image is presented with.
         Engine.Instance.UiDispatcher!.Post(() =>
             RenderSurfaceAdapter!.Present(img, clamped.ToGfxRectI(),
-                PresentationTransform.Fit(img.Width, img.Height, RenderSurfaceAdapter.Width, RenderSurfaceAdapter.Height)
+                RenderSurfaceAdapter.FitImage(img.Width, img.Height)
                     .ScreenRectToAdapterRect(clamped).ToGfxRect()));
     }
 

@@ -6,7 +6,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CodeBrix.GameEngine;
-using CodeBrix.GameEngine.Files;
 using CodeBrix.GameEngine.Host;
 using CodeBrix.GameEngine.Host.Rendering;
 using CodeBrix.GameEngine.Input.Keyboard;
@@ -57,6 +56,7 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
     private SliderStatus _status;
     private IPuzzleDialogs _dialogs;
     private BestTimeList _bestTimes = new();
+    private bool _areBestTimesLoaded;
     private bool _isBusy;
 
     /// <summary>
@@ -68,12 +68,11 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
 
         Debug.WriteLine("Main view model startup.");
 
-        _bestTimes = BestTimeList.ReadFrom(_storage, BestTimesFile);
+        _ = LoadBestTimesAsync();
     }
 
-    //Kept beside the program, so that the sample leaves nothing behind in the player's own folders.
+    //In the storage that App has registered with the engine.
     private const string BestTimesFile = "best-times.json";
-    private static readonly GameStorage _storage = GameStorage.OpenBesideApplication("Slider");
 
     #region | Bindable properties |
 
@@ -458,16 +457,41 @@ public class MainViewModel : SimpleViewModel, IManageGameCanvas
         SolvedText = place == 1 ? $"{result}\nThis is the best time for {status.Columns} x {status.Rows}!" : result;
 
         if (place > 0)
-            KeepBestTimes();
+            _ = KeepBestTimesAsync();
     }
 
-    private void KeepBestTimes()
+    private async Task LoadBestTimesAsync()
     {
         try
         {
-            _bestTimes.WriteTo(_storage, BestTimesFile);
+            var kept = await BestTimeList.ReadFromAsync(Engine.Instance.Storage, BestTimesFile);
+
+            //With a slow storage the player may have solved a puzzle already.
+            bool hasNewTimes = _bestTimes.Times.Count > 0;
+            _bestTimes = new BestTimeList(kept.Times.Concat(_bestTimes.Times));
+            _areBestTimesLoaded = true;
+
+            if (hasNewTimes)
+                await KeepBestTimesAsync();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+        {
+            Engine.Logger.LogWarning(ex, "Slider could not read the best times. Those of this run are not kept.");
+        }
+    }
+
+    private async Task KeepBestTimesAsync()
+    {
+        //The list is not complete before the kept times are here. Writing it would lose them, above all when reading has
+        //failed.
+        if (!_areBestTimesLoaded)
+            return;
+
+        try
+        {
+            await _bestTimes.WriteToAsync(Engine.Instance.Storage, BestTimesFile);
+        }
+        catch (Exception ex)
         {
             //The times stay in the list until the sample is closed; a read-only folder must not spoil the win.
             Engine.Logger.LogWarning(ex, "Slider could not keep the best times.");

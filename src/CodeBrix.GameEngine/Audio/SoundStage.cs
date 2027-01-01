@@ -211,8 +211,7 @@ public sealed class SoundStage : IDisposable
     /// <param name="falloff">How it becomes quieter; <see langword="null"/> takes <see cref="Falloff"/>.</param>
     /// <returns><see langword="true"/> if it plays; <see langword="false"/> if it is too far away, not loaded, or if no voice was free.</returns>
     public bool TryPlay(string key, Vector3 place, float volume = 1f, int priority = 0, SoundFalloff? falloff = null) =>
-        TryHear(place, volume, falloff, out HeardSound heard, out float loudness)
-        && Pool.TryPlay(key, loudness, heard.Pan, priority, AimShort(SoundUnder(key), place));
+        PlayShort(key, null, place, volume, priority, falloff);
 
     /// <summary>Plays a short sound of a flat game once; see the overload with <see cref="Vector3"/>.</summary>
     /// <param name="key">The key of the sound in <see cref="AudioResourceManager"/>.</param>
@@ -234,8 +233,46 @@ public sealed class SoundStage : IDisposable
     public bool TryPlay(CachedSound sound, Vector3 place, float volume = 1f, int priority = 0, SoundFalloff? falloff = null)
     {
         ArgumentNullException.ThrowIfNull(sound);
-        return TryHear(place, volume, falloff, out HeardSound heard, out float loudness)
-            && Pool.TryPlay(sound, loudness, heard.Pan, priority, AimShort(sound, place));
+        return PlayShort(sound, null, place, volume, priority, falloff);
+    }
+
+    /// <summary>
+    /// Plays a short loaded sound once, at a place, as <see cref="TryPlay(string, Vector3, float, int, SoundFalloff?)"/>
+    /// does, on another mixer bus than that of the pool.
+    /// </summary>
+    /// <param name="key">The key of the sound in <see cref="AudioResourceManager"/>.</param>
+    /// <param name="bus">The bus for this play only, such as <c>AudioMixer.GetBus("voices")</c>.</param>
+    /// <param name="place">The place.</param>
+    /// <param name="volume">The volume at the place itself, 0 to 1.</param>
+    /// <param name="priority">The importance, for a pool that gives up the least important sound.</param>
+    /// <param name="falloff">How it becomes quieter; <see langword="null"/> takes <see cref="Falloff"/>.</param>
+    /// <returns><see langword="true"/> if it plays.</returns>
+    public bool TryPlayOnBus(string key, AudioBus bus, Vector3 place, float volume = 1f, int priority = 0, SoundFalloff? falloff = null) =>
+        PlayShort(key, bus, place, volume, priority, falloff);
+
+    /// <summary>Plays a short sound of a flat game once, on another bus; see the overload with <see cref="Vector3"/>.</summary>
+    /// <param name="key">The key of the sound in <see cref="AudioResourceManager"/>.</param>
+    /// <param name="bus">The bus for this play only.</param>
+    /// <param name="place">The place on the screen or on the ground.</param>
+    /// <param name="volume">The volume at the place itself, 0 to 1.</param>
+    /// <param name="priority">The importance.</param>
+    /// <param name="falloff">How it becomes quieter; <see langword="null"/> takes <see cref="Falloff"/>.</param>
+    /// <returns><see langword="true"/> if it plays.</returns>
+    public bool TryPlayOnBus(string key, AudioBus bus, Vector2 place, float volume = 1f, int priority = 0, SoundFalloff? falloff = null) =>
+        PlayShort(key, bus, OnGround(place), volume, priority, falloff);
+
+    /// <summary>Plays a short sound from memory once, at a place, on another mixer bus than that of the pool.</summary>
+    /// <param name="sound">The sound.</param>
+    /// <param name="bus">The bus for this play only.</param>
+    /// <param name="place">The place.</param>
+    /// <param name="volume">The volume at the place itself, 0 to 1.</param>
+    /// <param name="priority">The importance, for a pool that gives up the least important sound.</param>
+    /// <param name="falloff">How it becomes quieter; <see langword="null"/> takes <see cref="Falloff"/>.</param>
+    /// <returns><see langword="true"/> if it plays.</returns>
+    public bool TryPlayOnBus(CachedSound sound, AudioBus bus, Vector3 place, float volume = 1f, int priority = 0, SoundFalloff? falloff = null)
+    {
+        ArgumentNullException.ThrowIfNull(sound);
+        return PlayShort(sound, bus, place, volume, priority, falloff);
     }
 
     /// <summary>
@@ -255,7 +292,7 @@ public sealed class SoundStage : IDisposable
             throw new KeyNotFoundException($"No sound is loaded under the key '{key}'.");
 
         if (resource.CachedData is { } cached)
-            return Start(cached, place, volume, loop, falloff);
+            return Start(cached, place, volume, loop, falloff, resource.Bus);
 
         return Add(
             sound =>
@@ -263,7 +300,7 @@ public sealed class SoundStage : IDisposable
                 WaveStream stream = resource.CreateIndependentReader();
                 return new PlacedVoice(sound, new LoopingSampleProvider(stream, loop), loop ? null : stream.TotalTime, this);
             },
-            place, volume, loop, falloff);
+            place, volume, loop, falloff, resource.Bus);
     }
 
     /// <summary>Starts a loaded sound of a flat game; see the overload with <see cref="Vector3"/>.</summary>
@@ -286,10 +323,12 @@ public sealed class SoundStage : IDisposable
     public PlacedSound Start(CachedSound sound, Vector3 place, float volume = 1f, bool loop = true, SoundFalloff? falloff = null)
     {
         ArgumentNullException.ThrowIfNull(sound);
-        return Add(
-            placed => new PlacedVoice(placed, new LoopingSampleProvider(sound, loop), loop ? null : sound.Duration, this, sound.MonoLevel),
-            place, volume, loop, falloff);
+        return Start(sound, place, volume, loop, falloff, AudioBus.Sfx);
     }
+
+    private PlacedSound Start(CachedSound sound, Vector3 place, float volume, bool loop, SoundFalloff? falloff, AudioBus bus) => Add(
+        placed => new PlacedVoice(placed, new LoopingSampleProvider(sound, loop), loop ? null : sound.Duration, this, sound.MonoLevel),
+        place, volume, loop, falloff, bus);
 
     /// <summary>
     /// Lets every started sound follow: call it once per step, after the listener and the sounds have moved. It is not
@@ -424,6 +463,14 @@ public sealed class SoundStage : IDisposable
 
     private SfxVoicePool Pool => _pool ?? AudioResourceManager.Instance.SfxPool;
 
+    private bool PlayShort(string key, AudioBus? bus, Vector3 place, float volume, int priority, SoundFalloff? falloff) =>
+        TryHear(place, volume, falloff, out HeardSound heard, out float loudness)
+        && Pool.TryPlay(key, loudness, heard.Pan, priority, AimShort(SoundUnder(key), place), bus);
+
+    private bool PlayShort(CachedSound sound, AudioBus? bus, Vector3 place, float volume, int priority, SoundFalloff? falloff) =>
+        TryHear(place, volume, falloff, out HeardSound heard, out float loudness)
+        && Pool.TryPlay(sound, loudness, heard.Pan, priority, AimShort(sound, place), bus);
+
     private bool TryHear(Vector3 place, float volume, SoundFalloff? falloff, out HeardSound heard, out float loudness)
     {
         heard = Hear(place, falloff);
@@ -507,9 +554,10 @@ public sealed class SoundStage : IDisposable
         }
     }
 
-    private PlacedSound Add(Func<PlacedSound, PlacedVoice> createVoice, Vector3 place, float volume, bool loop, SoundFalloff? falloff)
+    private PlacedSound Add(Func<PlacedSound, PlacedVoice> createVoice, Vector3 place, float volume, bool loop, SoundFalloff? falloff, AudioBus bus)
     {
         var sound = new PlacedSound(this, createVoice, place, volume, loop, falloff);
+        sound.Bus = AudioMixer.OwnBusOr(bus, sound.Bus);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);

@@ -1,6 +1,8 @@
 using System;
 using CodeBrix.GameEngine.Input.Actions;
 using CodeBrix.GameEngine.Input.Gamepad;
+using CodeBrix.GameEngine.Input.Mouse;
+using CodeBrix.GameEngine.Input.Touch.Gestures;
 using SilverAssertions;
 using Xunit;
 
@@ -44,8 +46,10 @@ public class InputBindingTests
 
     [Theory]
     [InlineData(StickDirection.None)]
-    [InlineData(StickDirection.Up | StickDirection.Left)]
-    public void a_stick_or_dpad_binding_needs_exactly_one_direction(StickDirection direction)
+    [InlineData(StickDirection.Up | StickDirection.Down)]
+    [InlineData(StickDirection.Left | StickDirection.Right)]
+    [InlineData(StickDirection.Up | StickDirection.Left | StickDirection.Right)]
+    public void a_stick_or_dpad_binding_needs_one_direction_or_a_diagonal(StickDirection direction)
     {
         //Arrange + Act
         var stick = () => InputBinding.StickPush(GamepadStick.Left, direction);
@@ -75,4 +79,42 @@ public class InputBindingTests
         names.Should().Equal("key Enter", "key 32", "button A", "stick Right Down");
         InputBinding.Key(32).Device.Should().Be(InputDeviceKind.KeyboardMouse);
     }
+
+    [Fact]
+    public void the_mouse_the_screen_and_diagonals_have_names_and_devices()
+    {
+        //Arrange
+        (InputBinding Binding, string Name, InputDeviceKind Device)[] expected =
+        [
+            (InputBinding.MouseButton(MouseButton.Left), "mouse Left", InputDeviceKind.KeyboardMouse),
+            (InputBinding.VirtualButton("bomb"), "touch bomb", InputDeviceKind.Touch),
+            (InputBinding.Tap(), "gesture Tap", InputDeviceKind.Touch),
+            (InputBinding.Swipe(SwipeDirection.Left), "gesture Swipe Left", InputDeviceKind.Touch),
+            (InputBinding.DPad(StickDirection.Left | StickDirection.Up), "dpad Up|Left", InputDeviceKind.Gamepad),
+            (InputBinding.StickPush(GamepadStick.Left, StickDirection.Left | StickDirection.Up), "stick Left Up|Left", InputDeviceKind.Gamepad),
+        ];
+
+        //Act & Assert
+        foreach (var (binding, name, device) in expected)
+        {
+            binding.ToString().Should().Be(name);
+            binding.Device.Should().Be(device);
+        }
+    }
+
+    [Fact]
+    public void bindings_of_the_screen_and_the_mouse_differ_by_what_they_read()
+    {
+        (InputBinding.Swipe(SwipeDirection.Right) == InputBinding.Tap()).Should().BeFalse();
+        (InputBinding.Swipe(SwipeDirection.Right) == InputBinding.Swipe(SwipeDirection.Left)).Should().BeFalse();
+        (InputBinding.MouseButton(MouseButton.Left) == InputBinding.MouseButton(MouseButton.Right)).Should().BeFalse();
+        (InputBinding.VirtualButton("A") == InputBinding.GamepadButton("A")).Should().BeFalse();
+        (InputBinding.Tap() == InputBinding.Tap()).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(MouseButton.None)]
+    [InlineData(MouseButton.Left | MouseButton.Right)]
+    public void a_mouse_binding_needs_one_button(MouseButton button) =>
+        ((Func<InputBinding>)(() => InputBinding.MouseButton(button))).Should().Throw<ArgumentOutOfRangeException>();
 }

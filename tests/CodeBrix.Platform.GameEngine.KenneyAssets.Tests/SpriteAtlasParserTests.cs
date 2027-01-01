@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.GameEngine.KenneyAssets.Sources;
 using SilverAssertions;
@@ -59,11 +60,11 @@ public class SpriteAtlasParserTests : IDisposable
             archive.ReadText(documentPath), documentPath, out SpriteAtlasDocument? atlas);
 
         //Assert
-        SpriteAtlasFrame frame = atlas!.Frames.Single(f => f.Name == "ballBlue.png");
-        frame.Width.Should().Be(22);
-        frame.Height.Should().Be(22);
-        frame.X.Should().Be(27);
-        frame.Y.Should().Be(338);
+        SubTexture frame = atlas!.Frames.Single(f => f.Name == "ballBlue.png");
+        frame.Area.Width.Should().Be(22);
+        frame.Area.Height.Should().Be(22);
+        frame.Area.X.Should().Be(27);
+        frame.Area.Y.Should().Be(338);
     }
 
     [Theory]

@@ -166,6 +166,7 @@ public sealed class SpriteManager : IDisposable
 
             sprite.AdjustCollisionAreaByFrame = template.AdjustCollisionAreaByFrame;
             sprite.CollisionTypeByFrame = template.CollisionTypeByFrame;
+            sprite.SweepFastMovement = template.SweepFastMovement;
 
             if (template.StateMachine is not null)
             {

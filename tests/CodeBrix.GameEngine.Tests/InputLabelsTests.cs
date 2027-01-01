@@ -49,7 +49,7 @@ public class InputLabelsTests
     {
         //Arrange
         var pad = new SimulatedGamepad("one") { Style = GamepadStyle.PlayStation };
-        pad.Labels[GamepadButtons.Back] = "Create";
+        pad.SetButtonLabel(GamepadButtons.Back, "Create");
 
         //Act & Assert
         GamepadLabels.GetLabel(pad, GamepadButtons.Back).Should().Be("Create");
@@ -79,10 +79,10 @@ public class InputLabelsTests
 
         //Act
         string atFirst = map.GetActionLabel(StandardActions.Action1);
-        playStation.Pressed.Add(GamepadButtons.Y);
+        playStation.Press(GamepadButtons.Y);
         map.Update(Step);
         string second = map.GetActionLabel(StandardActions.Action1);
-        xbox.Pressed.Add(GamepadButtons.X);
+        xbox.Press(GamepadButtons.X);
         map.Update(Step);
         string first = map.GetActionLabel(StandardActions.Action1);
         _keys.Down.Add('E');

@@ -1,3 +1,4 @@
+using System.Linq;
 using CodeBrix.GameEngine.CardsAndDice.Assets;
 using CodeBrix.GameEngine.CardsAndDice.Cards;
 using SilverAssertions;
@@ -29,5 +30,24 @@ public class BuiltInDecksTests
             deck.Cards.Should().AllSatisfy(card => card.Definition.Back.Should().Be("custom/back"));
         BuiltInDecks.PlayingCards().Cards[0].Definition.Back.Should().Be("backs/royal.svg");
         BuiltInDecks.Tarot().Cards[0].Definition.Back.Should().Be("backs/celestial.svg");
+    }
+
+    [Fact]
+    public void Playing_cards_carry_suit_and_rank_and_their_definitions_make_smaller_decks()
+    {
+        //Arrange
+        var definitions = BuiltInDecks.PlayingCardDefinitions(jokers: true);
+
+        //Act
+        var small = new Deck(definitions.Where(d => d.Data is PlayingCardData { Rank: 1 or >= 7 }), "Piquet");
+        var queen = (PlayingCardData)definitions.Single(d => d.Key == "QH").Data!;
+
+        //Assert
+        small.Cards.Count.Should().Be(32);
+        queen.Should().Be(new PlayingCardData(PlayingCardSuit.Hearts, 12));
+        queen.IsRed.Should().BeTrue();
+        definitions[53].Data.Should().Be(new PlayingCardData(null, 0));
+        BuiltInDecks.PlayingCards().Cards[13].Definition.Name.Should().Be("A of Hearts");
+        BuiltInDecks.TarotDefinitions().Count.Should().Be(78);
     }
 }

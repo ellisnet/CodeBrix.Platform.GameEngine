@@ -321,4 +321,31 @@ public class CodeBrixMouseAdapterTests
         //Assert
         surface.PointerCaptures.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Presses_are_counted_for_actions_the_side_button_too_but_not_those_of_a_finger()
+    {
+        //Arrange
+        using var adapter = new CodeBrixMouseAdapter(_surface);
+
+        //Act
+        TestPointerEvents.Raise(_surface, UIElement.PointerPressedEvent,
+            TestPointerEvents.Create(_surface, WuxPointerUpdateKind.XButton1Pressed, backPressed: true));
+        var side = adapter.PressedButtons;
+        TestPointerEvents.Raise(_surface, UIElement.PointerReleasedEvent,
+            TestPointerEvents.Create(_surface, WuxPointerUpdateKind.XButton1Released));
+        bool mouseIsTouch = adapter.IsTouch;
+        TestPointerEvents.Raise(_surface, UIElement.PointerPressedEvent,
+            TestPointerEvents.Create(_surface, WuxPointerUpdateKind.LeftButtonPressed, leftPressed: true,
+                deviceType: Windows.Devices.Input.PointerDeviceType.Touch, pointerId: 7));
+
+        //Assert
+        side.Should().Equal(MouseButton.Back);
+        adapter.GetPressCount(MouseButton.Back).Should().Be(1);
+        mouseIsTouch.Should().BeFalse();
+        adapter.IsTouch.Should().BeTrue();
+        adapter.PressedButtons.Should().Contain(MouseButton.Left);
+        adapter.GetPressCount(MouseButton.Left).Should().Be(0);
+        adapter.GetPressCount(MouseButton.None).Should().Be(0);
+    }
 }

@@ -1,9 +1,12 @@
 using System;
+using CodeBrix.GameEngine.Assets.Tiled;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
-/// Thrown when a Tiled document cannot be parsed, or uses a feature this library does not support.
+/// Thrown when a Tiled document cannot be parsed, or uses a feature this library does not support. It is
+/// the <see cref="TiledMapException"/> of the engine for a document of a Kenney bundle, so a game that
+/// reads maps of its own as well can catch that one for both.
 /// </summary>
 /// <remarks>
 /// The message always says what the document did and what is supported instead, because "the map did
@@ -11,7 +14,7 @@ namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 /// catch can use the <c>TryParse</c> methods of <see cref="TiledMapParser"/>, which hand back the same
 /// message as a string.
 /// </remarks>
-public sealed class TiledMapParseException : FormatException
+public sealed class TiledMapParseException : TiledMapException
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="TiledMapParseException"/> class.
@@ -27,10 +30,7 @@ public sealed class TiledMapParseException : FormatException
     /// <param name="message">The message that describes what could not be parsed.</param>
     /// <param name="documentPath">The archive path of the document, or <see langword="null"/> when it is unknown.</param>
     public TiledMapParseException(string message, string? documentPath)
-        : base(message)
-    {
-        DocumentPath = documentPath;
-    }
+        : base(message, documentPath) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TiledMapParseException"/> class with the document
@@ -40,14 +40,5 @@ public sealed class TiledMapParseException : FormatException
     /// <param name="documentPath">The archive path of the document, or <see langword="null"/> when it is unknown.</param>
     /// <param name="innerException">The exception that caused this one, such as an XML syntax error.</param>
     public TiledMapParseException(string message, string? documentPath, Exception innerException)
-        : base(message, innerException)
-    {
-        DocumentPath = documentPath;
-    }
-
-    /// <summary>
-    /// Gets the archive path of the document that could not be parsed, or <see langword="null"/> when
-    /// it is unknown.
-    /// </summary>
-    public string? DocumentPath { get; }
+        : base(message, documentPath, innerException) { }
 }

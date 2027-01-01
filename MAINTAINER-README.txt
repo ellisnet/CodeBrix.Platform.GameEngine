@@ -97,12 +97,14 @@ Engine-core source is grouped into sub-folders that mirror the sub-namespaces
 (Assets, Audio, Configuration, Drawing, Extensibility, Input, Logging, Physics,
 Rendering, Scenes, Serialization, Skia, Timers); entry types (Engine.cs,
 EngineState.cs, EngineDispatcher.cs, ...) sit at the project root. The asset
-PROVIDER contract lives in Assets/Providers/ and the format-neutral model data
-types in Assets/Models/. The Host project follows the same rule (Hosting/, Input/,
+PROVIDER contract lives in Assets/Providers/, the format-neutral model data
+types in Assets/Models/, and the reader and importer of Tiled maps in
+Assets/Tiled/; XML atlases are Drawing/Tilesheets/TextureAtlas.cs. The Host project follows the same rule (Hosting/, Input/,
 Rendering/, ...); its gamepad support is in Input/Gamepad/. The KenneyAssets
 project does so with Sources/ (archive readers and the pack catalog), Parsing/ (the
-classifier and the atlas and Tiled document parsers), Materialize/ (tilesheet,
-audio, font and Tiled-import work) and Models/ (the glTF reader and the software
+classifier, and the rules for the atlases and Tiled maps of a bundle on top of the
+readers of the core), Materialize/ (tilesheet,
+audio and font work, and the files of a map inside a bundle) and Models/ (the glTF reader and the software
 model sprite renderer), and EngineKenneyAssetsExtensions.cs,
 KenneyGameAssetProvider.cs, KenneyAssetsOptions.cs and KenneyPackSummary.cs at
 the root. The CardsAndDice project groups its source into Cards/ (definitions,
@@ -656,7 +658,29 @@ CodeBrix.Platform.GameEngine.Host
     gives up its surface then and makes it again on the next paint.
     IMAGES THAT ARE DRAWN ON THE GPU go through GpuTextureCache. It keeps several
     GfxGpuImageCache pages, because one of them holds a limited number of images and
-    a game can show more than that in one frame.
+    a game can show more than that in one frame. An image of a render target has a page
+    of its own that goes as soon as a frame does not draw it: such images are replaced
+    all the time and would otherwise fill the whole budget.
+
+    DRAW LISTS (Drawing/Direct/DrawLists). DrawListPainter draws the commands, for a
+    DrawListDrawing and for RenderTarget.Draw alike. What is easy to break there:
+      * DrawCommand is copied at every publish and its size matters: what only one kind of
+        command needs shares a field. Filling a list must not allocate, apart from the
+        points of a polygon; a test watches that.
+      * DrawListState holds the pushed transforms and clips, for the painter and for the
+        hit regions of the list, so that both agree. They are two stacks: a clip outlives
+        the pop of a transform. The canvas state is therefore rebuilt from them and not
+        nested with Save and Restore.
+      * Render targets are drawn in Update and not in OnDraw: OnDraw runs once per view,
+        wrapped copy and repaint, and a part that draws over what a target holds must run
+        once per published list. The snapshot remembers that it is done, and which picture
+        each of its images has to show when a list draws one target several times.
+      * A RenderTarget is a raster surface. Each finished picture is a snapshot of it, and
+        pictures are disposed and drawn under the target's lock only. A replaced picture is
+        kept until the painter that made it draws into the target again, because the lists
+        of that painter still show it.
+      * TextBoxLayout measures with the same font settings as the painter draws
+        (TextBoxLayout.NewFont); change them in that one place.
 
     TILES ARE DRAWN IN BATCHES ON THE GPU. RenderToBackbufferGpuFull hands each layer to
     BackbufferBase.DrawLayer; GpuBackbuffer overrides it, and without a graphics context
@@ -702,10 +726,32 @@ CodeBrix.Platform.GameEngine.Host
       * LightMood is plain data; MoodSky makes the sky of a mood, which is slow, and so
         only after a change that can be seen.
 
-    GameFiles and GameStorage are the only places where a game touches the disk. A host
-    for a system without a folder for the application sets GameFiles.Source and
-    GameStorage.SystemFolder. Names are checked for all systems on every system, upper and
-    lower case included, so that a mistake is found by the author.
+    The engine keeps nothing by itself. What a game keeps goes through IGameStorage
+    (Engine.Storage), and the default, NoGameStorage, throws, so that a game cannot forget to
+    choose. Engine code must use Engine.Storage and never a storage class, and nothing in
+    src/ may write lasting files unless the game asked for it with a path, a flag or a
+    storage. Temporary files in the temporary folder of the system are allowed.
+
+    A storage that fails must never look like a missing file: GameStorageExtensions catches only
+    what the content causes, because a game would save its defaults over a good file.
+
+    LocalFolderGameStorage does its work before its asynchronous members return. Keep that:
+    games save while their window closes, and nothing waits for a task then.
+
+    A host for a system without a folder for the application sets GameFiles.Source and
+    LocalFolderGameStorage.SystemFolder; that names a place and registers nothing. Names are
+    checked for all systems on every system, upper and lower case included, so that a mistake
+    is found by the author.
+
+    GameFileLoader holds loaded files in memory. While it does, GameFiles.Source is a
+    LayeredGameFileSource with them in front; the setter unwraps one, so that code that
+    reads Source and gives it back later does no harm. What a fetch function brings counts
+    only while it is the current attempt of its item (Item.Attempt), so cancelled and
+    removed items need no waiting. No callback of a game runs under the lock of the loader.
+
+    AudioMixer keeps the volume of every bus in a BusState. A bus of the game's own is an
+    AudioBus value above those of the enum; saves keep its name. Bus fades have their own
+    MusicFadeTicker, which the pause of the engine does not stop.
 
     GameScreens (core) has all rules of the introduction, pause and end screens;
     GameScreenView (host) only draws them and passes clicks on. The view is C# and not
@@ -719,6 +765,16 @@ CodeBrix.Platform.GameEngine.Host
     VirtualControls are a gamepad without a device: InputActionMap reads their pad beside
     the real ones. The map reads the controls while it holds its own lock, so the controls
     must never call the map while they hold theirs.
+
+    Taps and swipes reach InputActionMap through its GestureCounter, not through the
+    recognizers of TouchEventPoller: those also see the fingers on VirtualControls. With
+    controls the fingers come from them, and only those no control took. It only counts,
+    and never calls the map.
+
+    InputProfileFormat is a format shared with CodeBrix.WebPlatform.GameEngine
+    (input/profile_format.rs there). A change is made in both, and a reader of a version
+    skips members it does not know. The names of the keys are a table in KeyNames;
+    KeyProfileNamesTests in the Host tests compares it with VirtualKey, which Core cannot see.
 
     A rumble needs somebody who updates the gamepads, because SDL ends it in Update. It is
     therefore stopped and refused wherever that ends: engine pause, loss of the focus, end
@@ -765,8 +821,13 @@ CodeBrix.Platform.GameEngine.KenneyAssets
     a CATALOG (Sources/ + Parsing/) that reads only the archive listing and the
     small atlas, tile set and map documents, and MATERIALIZING (Materialize/ +
     Models/) that turns one catalogued asset into an engine object registered
-    under the asset's own key. All transformation lives here — the engine core
-    knows nothing Kenney-shaped, and the contract stays describe-and-materialize.
+    under the asset's own key. The engine core knows nothing Kenney-shaped, and the
+    contract stays describe-and-materialize. TILED MAPS AND XML ATLASES are read and
+    imported by the core; this package only finds the files in the bundle, refuses
+    what it never imported (TiledMapParser.cs: orientations, infinite maps, image
+    collections), and takes out of a map what it reports as a warning instead
+    (TiledMapImporter.cs: opacity, tint, collision shapes). Lifting one of these
+    rules changes what a registered bundle looks like in a game.
     Only six types are public; the rest is internal and reached by the test seam.
     The model work is the largest piece: a glTF reader onto the engine's
     GameModel family, and a pure-managed z-buffered software rasterizer that
@@ -775,6 +836,16 @@ CodeBrix.Platform.GameEngine.KenneyAssets
 
 NOTES
 =====
+  * TILED MAPS (Assets/Tiled). TiledMapReader reads and never looks at the engine;
+    TiledGridPlan says how the cells of a map lie in a scene layer;
+    TiledTilesheetBuilder draws the sheets; TiledMapImporter puts it together.
+      * Everything that refuses a map comes before the first change. A new check goes
+        into Prepare or before it, never behind Register.
+      * Files come from anywhere, so no number of a document is used for an
+        allocation before it was compared with a limit, and packed data is unpacked
+        only as far as the layer has cells. XmlTree reads the XML instead of
+        XDocument.Load, whose time grows much faster than the depth of a document.
+      * TiledMapImportTests compare the place of every tile with the place in Tiled.
   * The CPU tier redraws only what changed. Each changed screen rectangle is
     cleared, and every layer is then drawn in exactly that rectangle, once: the
     rectangles of a view never overlap. A drawing therefore has to report all it

@@ -17,13 +17,14 @@ namespace CodeBrix.GameEngine.Audio; //CodeBrix (not from Gondwana)
 /// </para>
 /// <para>
 /// Every track plays on <see cref="AudioBus.Music"/>, so the player's music slider and any active
-/// duck apply automatically (see <see cref="AudioMixer"/>).
+/// duck apply automatically (see <see cref="AudioMixer"/>). Set <see cref="Bus"/> for a track with a slider of its own.
 /// </para>
 /// <para>Dispose a track when the game is finished with it; the manager disposes the ones it owns.</para>
 /// </remarks>
 public abstract class MusicTrack : IDisposable
 {
     private float _volume = 1.0f;
+    private AudioBus _bus = AudioBus.Music;
 
     /// <summary>Creates a track with the given key.</summary>
     /// <param name="key">A name for the track, used in logs and by <see cref="MusicPlaylist"/>.</param>
@@ -75,6 +76,26 @@ public abstract class MusicTrack : IDisposable
             _volume = Math.Clamp(value, 0f, 1f);
             ApplyVolume(_volume);
         }
+    }
+
+    /// <summary>
+    /// The mixer bus the track plays on, <see cref="AudioBus.Music"/> at first. It can be changed while the track plays.
+    /// On another bus, such as one of the game's own (<see cref="AudioMixer.GetBus"/>), neither the music slider nor
+    /// ducking reaches it: both belong to the music bus.
+    /// </summary>
+    public AudioBus Bus
+    {
+        get => _bus;
+        set
+        {
+            _bus = value;
+            ApplyBus(value);
+        }
+    }
+
+    /// <summary>Hands the bus to whatever is actually producing sound.</summary>
+    internal virtual void ApplyBus(AudioBus bus)
+    {
     }
 
     /// <summary>Moves playback to a position.</summary>

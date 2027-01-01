@@ -39,6 +39,7 @@ public sealed class FortuneTableGame : IDisposable
     private TableArea? _dealerBoard;
     private DealSequence? _dealerSequence;
     private bool _dealAfterShuffle;
+    private bool _gathering;
     private ArtworkPreparation? _preparation;
     private Action? _afterPreparation;
     private double _shuffleStartedAt;
@@ -81,6 +82,7 @@ public sealed class FortuneTableGame : IDisposable
             if (_mode == 6 && !card.IsFaceUp && !ReferenceEquals(card.Pile, _deck.DrawPile))
             { card.IsSelected = false; _table.Flip(card); }
         };
+        _table.StepReached += _ => _gathering = false;
         _table.InspectRequested += card => { _inspect = card.Definition.Face; _table.InputEnabled = false; };
         _drawing = new(_canvas.Host, _canvas.Host.ViewManager.Views[0], new Rectangle(0, 0, 1280, 800), _hud, "Fortune table controls") { ZOrder = 100 };
         RegisterElementArt(); Setup();
@@ -98,7 +100,7 @@ public sealed class FortuneTableGame : IDisposable
     private void Setup()
     {
         _afterPreparation = null; _preparation = null; _loadingCaptured = false;
-        _dealAfterShuffle = false; _table.Clear(); _table.InputEnabled = true; _hand = new("Hand"); _bonus = new("Bonus"); _bonusDeck = null; _stage = 0; _score = 0; _inspect = null;
+        _dealAfterShuffle = false; _gathering = false; _table.Clear(); _table.InputEnabled = true; _hand = new("Hand"); _bonus = new("Bonus"); _bonusDeck = null; _stage = 0; _score = 0; _inspect = null;
         _players.Clear(); _dealerBoard = null; _dealerSequence = null;
         _message = "Deal, choose cards to KEEP, then replace once or bank your score.";
         if (_mode == 6) { SetupDealer(); return; }
@@ -172,17 +174,29 @@ public sealed class FortuneTableGame : IDisposable
         _dealerSequence = _table.DealTo(_deck, _dealerBoard!, new CardPose(new(CenterX + 180, 270), 18),
             animation: new DealAnimation { Style = DealStyle.Toss, Duration = .65 });
     }
+    private void GatherCards()
+    {
+        if (WaitForArtwork(GatherCards)) return;
+        if (_table.IsAnimating) return;
+        // Queued steps run one after the other; the marker tells the game when the last one has finished.
+        _gathering = true;
+        _table.QueueStep(new QueuedStep.GatherDeck(_deck));
+        _table.QueueWait(.2);
+        _table.QueueShuffle(_deck.DrawPile, _deck.Random);
+        _table.QueueMarker(1);
+    }
     private void DrawDealerHud()
     {
         _hud.Text($"DECK - {_deck.DrawPile.Count} cards", CenterX, 220, _font, 15, Muted);
         foreach (var area in _players)
             _hud.Text($"{area.Pile.Name.ToUpperInvariant()} - {area.Pile.Cards.Where(c => c.IsFaceUp).Sum(c => c.Definition.Value)} points",
                 area.Bounds.MidX, area.Bounds.Top - 15, _font, 15, Gold);
-        _hud.Text(_table.IsDealing ? "Dealing one card at a time: player 1, player 2, player 3..." :
+        _hud.Text(_gathering ? "Bringing every card back to the deck, then shuffling..." : _table.IsDealing ? "Dealing one card at a time: player 1, player 2, player 3..." :
             "Click a hidden card to flip it. Select or drag revealed cards around the table.", CenterX, 665, _font, 15, Cream);
         Button("deal-players", "DEAL 3 EACH", CenterX - 330, 700, 200, true);
         Button("deal-point", "DEAL TO A POINT", CenterX - 110, 700, 220);
         Button("reset", "CLEAR TABLE", CenterX + 130, 700, 200);
+        Button("gather", "GATHER & SHUFFLE", CenterX + 350, 700, 220);
     }
     private void ResizeTable()
     {
@@ -370,6 +384,7 @@ public sealed class FortuneTableGame : IDisposable
             {
                 case "deal-players": DealPlayers(); break;
                 case "deal-point": DealPoint(); break;
+                case "gather": GatherCards(); break;
                 case "act": Act(); break;
                 case "bank": Bank(); break;
                 case "prev": _galleryPage = Math.Max(0, _galleryPage - 1); break;

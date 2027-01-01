@@ -50,13 +50,18 @@ public static class MusicAssetFactory
     private static readonly double _secondsPerBeat = 60.0 / BeatsPerMinute;
     private static readonly double _loopSeconds = _secondsPerBeat * BeatsPerBar * Bars; // 8 s
 
-    private static readonly GameStorage _storage = GameStorage.OpenBesideApplication("MusicDemo");
+    /// <summary>
+    /// The folder beside the executable that the sample writes in. The application registers it as the storage of the
+    /// engine.
+    /// </summary>
+    public static LocalFolderGameStorage Storage { get; } = LocalFolderGameStorage.OpenBesideApplication("MusicDemo");
 
     /// <summary>
-    /// Where the generated assets live. They are addressed by path and not by stream, because an instrument and
-    /// a stems export are sets of files that find each other in their folder.
+    /// Where the generated assets live. They are addressed by path, and so with the class of the folder and not through
+    /// <see cref="IGameStorage"/>, because an instrument and a stems export are sets of files that find each other in
+    /// their folder.
     /// </summary>
-    public static string AssetDirectory { get; } = _storage.GetFullPath("GeneratedMusic");
+    public static string AssetDirectory { get; } = Storage.GetFullPath("GeneratedMusic");
 
     /// <summary>The three layers of the adaptive set. All the same length, rate and channel count.</summary>
     public static string[] StemPaths { get; } =

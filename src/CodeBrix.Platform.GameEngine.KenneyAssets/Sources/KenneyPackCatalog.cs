@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CodeBrix.GameEngine.Assets.Providers;
+using CodeBrix.GameEngine.Assets.Tiled;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Sources;
@@ -72,7 +73,7 @@ internal sealed class KenneyPackCatalog
         Dictionary<string, SpriteAtlasDocument> atlases =
             ReadAtlases(archive, warnings, coveredPaths);
         ReadTilesets(archive, warnings, coveredPaths);
-        Dictionary<string, TiledMapDocument> maps = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, TiledMap> maps = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, string> mapErrors = new(StringComparer.OrdinalIgnoreCase);
         ReadMaps(archive, warnings, coveredPaths, maps, mapErrors);
 
@@ -91,7 +92,7 @@ internal sealed class KenneyPackCatalog
 
             GameAssetKind kind = AssetClassifier.Classify(file.Path);
             bool materializable = AssetClassifier.IsMaterializable(kind, file.Extension);
-            maps.TryGetValue(file.Path, out TiledMapDocument? map);
+            maps.TryGetValue(file.Path, out TiledMap? map);
             mapErrors.TryGetValue(file.Path, out string? mapError);
             candidates.Add(new Candidate(file, kind, materializable, null, map, mapError));
         }
@@ -157,7 +158,7 @@ internal sealed class KenneyPackCatalog
         {
             if (!TryReadText(archive, file.Path, warnings, out string? xml)) { continue; }
             if (!TiledMapParser.TryParseTileset(
-                xml, file.Path, out TiledTilesetDocument? tileset, out string? error))
+                xml, file.Path, out TiledTileset? tileset, out string? error))
             {
                 warnings.Add(error);
                 continue;
@@ -172,14 +173,14 @@ internal sealed class KenneyPackCatalog
         IKenneyArchive archive,
         List<string> warnings,
         HashSet<string> coveredPaths,
-        Dictionary<string, TiledMapDocument> maps,
+        Dictionary<string, TiledMap> maps,
         Dictionary<string, string> mapErrors)
     {
         foreach (KenneyArchiveEntry file in archive.Entries
             .Where(e => e.Extension.Equals("tmx", StringComparison.OrdinalIgnoreCase)))
         {
             if (!TryReadText(archive, file.Path, warnings, out string? xml)) { continue; }
-            if (!TiledMapParser.TryParseMap(xml, file.Path, out TiledMapDocument? map, out string? error))
+            if (!TiledMapParser.TryParseMap(xml, file.Path, out TiledMap? map, out string? error))
             {
                 mapErrors[file.Path] = error;
                 warnings.Add(error);
@@ -190,11 +191,11 @@ internal sealed class KenneyPackCatalog
             foreach (string warning in map.Warnings) { warnings.Add(warning); }
 
             //An inline tile set names its image relative to the map itself
-            foreach (TiledTilesetReference reference in map.Tilesets)
+            foreach (TiledTileset tileset in map.Tilesets)
             {
-                if (reference.Inline is not null)
+                if (tileset.IsRead)
                 {
-                    CoverTilesetImages(archive, reference.Inline, file.Path, warnings, coveredPaths);
+                    CoverTilesetImages(archive, tileset, file.Path, warnings, coveredPaths);
                 }
             }
         }
@@ -202,18 +203,18 @@ internal sealed class KenneyPackCatalog
 
     private static void CoverTilesetImages(
         IKenneyArchive archive,
-        TiledTilesetDocument tileset,
+        TiledTileset tileset,
         string documentPath,
         List<string> warnings,
         HashSet<string> coveredPaths)
     {
-        if (tileset.ImagePath.Length > 0)
+        if (tileset.Image is { Source.Length: > 0 } image)
         {
-            string? resolved = archive.ResolveDependencyPath(documentPath, tileset.ImagePath);
+            string? resolved = archive.ResolveDependencyPath(documentPath, image.Source);
             if (resolved is null)
             {
                 warnings.Add(
-                    $"Tile set '{documentPath}' names the image '{tileset.ImagePath}', which is not in this " +
+                    $"Tile set '{documentPath}' names the image '{image.Source}', which is not in this " +
                     "pack; a map using it cannot be imported.");
             }
             else
@@ -278,7 +279,7 @@ internal sealed class KenneyPackCatalog
         GameAssetKind Kind,
         bool IsMaterializable,
         SpriteAtlasDocument? Atlas,
-        TiledMapDocument? Map,
+        TiledMap? Map,
         string? MapError)
     {
         public string KeySegment => IsMaterializable

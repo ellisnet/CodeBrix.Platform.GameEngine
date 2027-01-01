@@ -10,12 +10,14 @@ public sealed class VirtualButton : VirtualControl
     private const float SlideReach = 1.3f;
 
     private bool _pressedSinceSample;
+    private bool _wasPressed;
 
     /// <summary>Creates a button.</summary>
     /// <param name="button">
     /// The button of a gamepad it acts as, one of <see cref="Gamepad.GamepadButtons"/>: every action bound to that button
     /// reacts. Any other name works too, when an action is bound to it with
-    /// <see cref="Actions.InputBinding.GamepadButton"/>; no real gamepad has such a button.
+    /// <see cref="Actions.InputBinding.VirtualButton"/> or <see cref="Actions.InputBinding.GamepadButton"/>; no real
+    /// gamepad has such a button.
     /// </param>
     /// <param name="label">The text on it, short plain text such as "A" or "Jump"; empty for none.</param>
     /// <param name="corner">The corner of the screen it belongs to.</param>
@@ -26,11 +28,18 @@ public sealed class VirtualButton : VirtualControl
     {
         ArgumentException.ThrowIfNullOrEmpty(button);
         Button = button;
+        Name = button;
         Label = label ?? string.Empty;
     }
 
     /// <summary>Gets the button of a gamepad it acts as.</summary>
     public string Button { get; }
+
+    /// <summary>
+    /// Gets the name an <see cref="Actions.InputBinding.VirtualButton"/> binding finds it by: that of <see cref="Button"/>,
+    /// unless another one is given.
+    /// </summary>
+    public string Name { get; init; }
 
     /// <summary>Gets or sets the text on it.</summary>
     public string Label { get; set; }
@@ -72,11 +81,16 @@ public sealed class VirtualButton : VirtualControl
     /// <summary>Lets go without a trace: a press nobody has read yet is forgotten too.</summary>
     internal void Forget() => _pressedSinceSample = false;
 
-    /// <summary>Returns whether the button is pressed, or was for a moment since the last call.</summary>
+    /// <summary>
+    /// Returns whether the button is pressed, or was for a moment since the last call. One that came up and went down again
+    /// since then is up for this call and down for the next one, so that the second press counts.
+    /// </summary>
     internal bool Sample()
     {
-        bool pressed = IsPressed || _pressedSinceSample;
-        _pressedSinceSample = false;
+        bool isPressedAgain = _pressedSinceSample && _wasPressed;
+        bool pressed = !isPressedAgain && (IsPressed || _pressedSinceSample);
+        _pressedSinceSample = isPressedAgain;
+        _wasPressed = pressed;
         return pressed;
     }
 

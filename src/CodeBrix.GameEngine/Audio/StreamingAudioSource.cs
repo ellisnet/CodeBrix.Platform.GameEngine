@@ -1,6 +1,5 @@
 using System;
 using CodeBrix.Audio.Wave;
-using CodeBrix.Audio.Wave.SampleProviders;
 
 namespace CodeBrix.GameEngine.Audio; //CodeBrix (not from Gondwana)
 
@@ -31,7 +30,7 @@ public delegate void FillAudioBuffer(Span<float> buffer);
 public sealed class StreamingAudioSource : IDisposable, IEnginePausableAudio, IMixerVoice
 {
     private readonly WaveOutEvent _output = new();
-    private readonly VolumeSampleProvider _volumeProvider;
+    private readonly VolumeAndPanSampleProvider _volumeProvider;
     private float _volume = 1f;
     private AudioBus _bus = AudioBus.Music;
     private bool _isDisposed;
@@ -61,7 +60,7 @@ public sealed class StreamingAudioSource : IDisposable, IEnginePausableAudio, IM
         // The mixer's current gain applies from the first sample, as it does for every other engine
         // voice: a stream created while the music slider is down, or while a duck is active, must not
         // play at full level until something happens to change a volume.
-        _volumeProvider = new VolumeSampleProvider(source)
+        _volumeProvider = new VolumeAndPanSampleProvider(source, hasPan: false)
         {
             Volume = AudioMixer.EffectiveVolume(_volume, _bus),
         };
@@ -95,11 +94,14 @@ public sealed class StreamingAudioSource : IDisposable, IEnginePausableAudio, IM
     {
         if (!_isDisposed && _output.PlaybackState == PlaybackState.Paused)
         {
-            SoundOutput.Start(_output);
+            StartOutput();
         }
     }
 
-    /// <summary>The stream volume, 0.0 (silent) to 1.0 (full). May be changed while playing.</summary>
+    /// <summary>
+    /// The stream volume, 0.0 (silent) to 1.0 (full). May be changed while playing: it is reached within a few
+    /// milliseconds, without a click.
+    /// </summary>
     public float Volume
     {
         get => _volume;
@@ -141,6 +143,16 @@ public sealed class StreamingAudioSource : IDisposable, IEnginePausableAudio, IM
     public void Start()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        StartOutput();
+    }
+
+    private void StartOutput()
+    {
+        if (!IsPlaying)
+        {
+            _volumeProvider.Begin();
+        }
+
         SoundOutput.Start(_output);
     }
 

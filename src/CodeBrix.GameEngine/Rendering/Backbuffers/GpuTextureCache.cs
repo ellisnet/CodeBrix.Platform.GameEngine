@@ -11,7 +11,8 @@ namespace CodeBrix.GameEngine.Rendering.Backbuffers; //CodeBrix (not from Gondwa
 /// A <see cref="GfxGpuImageCache"/> holds a limited number of images and drops the oldest. A game that draws
 /// more tiles than that in one frame would upload every one of them again in every frame, so this class
 /// spreads the images over several of those caches ("pages") that are never filled up, and drops whole pages
-/// that no recent frame has used.
+/// that no recent frame has used. The images of a render target change all the time: each has a page to itself,
+/// which goes as soon as a frame does not draw it.
 /// </remarks>
 internal sealed class GpuTextureCache : IDisposable
 {
@@ -20,6 +21,12 @@ internal sealed class GpuTextureCache : IDisposable
 
     /// <summary>The memory the images may take before unused ones are dropped.</summary>
     internal const long DefaultBudgetBytes = 512L * 1024 * 1024;
+
+    // The images of render targets made last. A frame is often drawn after such an image was replaced, so they are
+    // not forgotten then; an image that is no longer known here is kept like any other.
+    private const int ShortLivedCapacity = 1024;
+    private static readonly HashSet<uint> ShortLived = [];
+    private static readonly Queue<uint> ShortLivedOrder = [];
 
     private sealed class Page
     {
@@ -31,6 +38,7 @@ internal sealed class GpuTextureCache : IDisposable
 
     private readonly Dictionary<(uint Id, bool Mipmapped), Page> _pageOf = [];
     private readonly List<Page> _pages = [];
+    private readonly List<Page> _shortLivedPages = [];
     private readonly long _budgetBytes;
     private long _frame;
 
@@ -40,7 +48,31 @@ internal sealed class GpuTextureCache : IDisposable
     internal long Bytes { get; private set; }
 
     /// <summary>The number of pages.</summary>
-    internal int PageCount => _pages.Count;
+    internal int PageCount => _pages.Count + _shortLivedPages.Count;
+
+    /// <summary>
+    /// Notes that an image will soon be replaced by another, so that no cache keeps it longer than it is drawn.
+    /// Can be called from any thread.
+    /// </summary>
+    internal static void NoteShortLived(uint id)
+    {
+        lock (ShortLived)
+        {
+            if (!ShortLived.Add(id))
+                return;
+
+            ShortLivedOrder.Enqueue(id);
+
+            if (ShortLivedOrder.Count > ShortLivedCapacity)
+                ShortLived.Remove(ShortLivedOrder.Dequeue());
+        }
+    }
+
+    private static bool IsShortLived(uint id)
+    {
+        lock (ShortLived)
+            return ShortLived.Contains(id);
+    }
 
     /// <summary>The recorder's image provider. Skia calls it while a frame is drawn.</summary>
     /// <param name="recorder">The recorder.</param>
@@ -72,12 +104,13 @@ internal sealed class GpuTextureCache : IDisposable
 
         if (!_pageOf.TryGetValue(key, out var page))
         {
-            page = _pages.Count > 0 && _pages[^1].Keys.Count < PageCapacity ? _pages[^1] : null;
+            var pages = IsShortLived(id) ? _shortLivedPages : _pages;
+            page = pages == _pages && _pages.Count > 0 && _pages[^1].Keys.Count < PageCapacity ? _pages[^1] : null;
 
             if (page is null)
             {
                 page = new Page();
-                _pages.Add(page);
+                pages.Add(page);
             }
 
             var bytes = (long)width * height * 4;
@@ -102,25 +135,31 @@ internal sealed class GpuTextureCache : IDisposable
     /// </summary>
     public void BeginFrame()
     {
+        for (int i = _shortLivedPages.Count - 1; i >= 0; i--)
+        {
+            if (_shortLivedPages[i].LastUsedFrame < _frame)
+                Drop(_shortLivedPages, i);
+        }
+
         if (Bytes > _budgetBytes)
         {
             for (int i = _pages.Count - 1; i >= 0; i--)
             {
                 if (_pages[i].LastUsedFrame < _frame)
-                    Drop(i);
+                    Drop(_pages, i);
             }
 
             while (Bytes > _budgetBytes && _pages.Count > 0)
-                Drop(_pages.Count - 1);
+                Drop(_pages, _pages.Count - 1);
         }
 
         _frame++;
     }
 
-    private void Drop(int index)
+    private void Drop(List<Page> pages, int index)
     {
-        var page = _pages[index];
-        _pages.RemoveAt(index);
+        var page = pages[index];
+        pages.RemoveAt(index);
 
         foreach (var key in page.Keys)
             _pageOf.Remove(key);
@@ -133,6 +172,9 @@ internal sealed class GpuTextureCache : IDisposable
     public void Dispose()
     {
         while (_pages.Count > 0)
-            Drop(_pages.Count - 1);
+            Drop(_pages, _pages.Count - 1);
+
+        while (_shortLivedPages.Count > 0)
+            Drop(_shortLivedPages, _shortLivedPages.Count - 1);
     }
 }

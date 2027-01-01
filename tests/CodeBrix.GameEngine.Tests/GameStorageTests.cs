@@ -1,90 +1,101 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json.Serialization;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using CodeBrix.GameEngine.Files;
 using SilverAssertions;
 using Xunit;
+using static CodeBrix.GameEngine.Tests.LocalFolderGameStorageTests;
 
 namespace CodeBrix.GameEngine.Tests;
 
 /// <summary>
-/// Covers <see cref="GameStorage"/>: saves survive a failed write, a missing or damaged file does no harm, and the
-/// files are where the system wants them. Everything is written to a temporary folder.
+/// Covers <see cref="Engine.Storage"/> and what every <see cref="IGameStorage"/> gets: without a registered one everything
+/// throws, a class of the game can be registered, and text and JSON work over it, damaged files included.
 /// </summary>
-public partial class GameStorageTests : IDisposable
+public class GameStorageTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"ge_storage_{Guid.NewGuid():N}");
-    private readonly GameStorage _storage;
+    private readonly MemoryStorage _storage = new();
 
-    /// <summary>Opens a storage in a folder that is not there yet.</summary>
-    public GameStorageTests() => _storage = GameStorage.Open("My Game", _folder);
-
-    /// <summary>Removes the folder.</summary>
+    /// <summary>Takes the storage out of the engine.</summary>
     public void Dispose()
     {
-        GameStorage.SystemFolder = null;
-        if (Directory.Exists(_folder))
-            Directory.Delete(_folder, recursive: true);
+        Engine.Instance.Storage = null;
         GC.SuppressFinalize(this);
     }
 
-    [Fact]
-    public void Opening_and_reading_create_nothing()
-    {
-        //Act
-        var exists = _storage.Exists("settings.json");
-        var read = _storage.TryReadText("settings.json", out var text);
-
-        //Assert
-        exists.Should().BeFalse();
-        read.Should().BeFalse();
-        text.Should().BeNull();
-        _storage.ListFiles().Should().BeEmpty();
-        _storage.Delete("settings.json").Should().BeFalse();
-        Directory.Exists(_folder).Should().BeFalse();
-    }
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void Text_json_and_bytes_come_back()
-    {
-        //Act
-        _storage.WriteText("note.txt", "Inanna \u2605");
-        _storage.WriteJson("saves/one.json", new Save("Fox", 3));
-        _storage.WriteJson("saves/two.json", new Save("Owl", 4), StorageJson.Default.Save);
-        _storage.Write("raw.bin", stream => stream.Write([1, 2]));
-
-        //Assert
-        _storage.TryReadText("note.txt", out var text).Should().BeTrue();
-        text.Should().Be("Inanna \u2605");
-        _storage.TryReadJson<Save>("saves/one.json", out var one).Should().BeTrue();
-        one.Should().Be(new Save("Fox", 3));
-        _storage.TryReadJson("saves/two.json", StorageJson.Default.Save, out var two).Should().BeTrue();
-        two.Should().Be(new Save("Owl", 4));
-        using var raw = _storage.OpenRead("raw.bin");
-        raw.Length.Should().Be(2);
-        _storage.ListFiles().Should().Equal("note.txt", "raw.bin");
-        _storage.ListFiles("saves").Should().Equal("saves/one.json", "saves/two.json");
-    }
-
-    [Fact]
-    public void A_failed_write_keeps_the_old_file()
+    public async Task Without_a_registered_storage_everything_says_how_to_register_one()
     {
         //Arrange
-        _storage.WriteText("save.json", "old");
+        IGameStorage storage = Engine.Instance.Storage;
+        Func<Task>[] uses =
+        [
+            async () => await storage.ExistsAsync("a.json", Token),
+            async () => await storage.ReadAsync("a.json", Token),
+            async () => await storage.WriteAsync("a.json", new byte[] { 1 }, Token),
+            async () => await storage.DeleteAsync("a.json", Token),
+            async () => await storage.ListAsync(cancellationToken: Token),
+            async () => await storage.ReadTextAsync("a.txt", Token),
+            async () => await storage.WriteTextAsync("a.txt", "x", Token),
+            async () => await storage.ReadJsonAsync<Save>("a.json", cancellationToken: Token),
+            async () => await storage.ReadJsonAsync("a.json", StorageJson.Default.Save, Token),
+            async () => await storage.WriteJsonAsync("a.json", new Save("Fox", 1), cancellationToken: Token),
+        ];
 
+        //Act + Assert
+        storage.Should().BeOfType<NoGameStorage>();
+        foreach (var use in uses)
+            (await use.Should().ThrowAsync<NotImplementedException>()).Which.Message.Should().Contain("Engine.Instance.Storage =");
+    }
+
+    [Fact]
+    public void A_game_registers_its_own_storage_and_null_goes_back_to_none()
+    {
         //Act
-        Action act = () => _storage.Write("save.json", stream =>
-        {
-            stream.WriteByte(1);
-            throw new IOException("disk full");
-        });
+        Engine.Instance.Storage = _storage;
+        var registered = Engine.Instance.Storage;
+        Engine.Instance.Storage = null;
 
         //Assert
-        act.Should().Throw<IOException>();
-        _storage.TryReadText("save.json", out var text).Should().BeTrue();
-        text.Should().Be("old");
-        Directory.GetFiles(_folder).Should().ContainSingle();
+        registered.Should().BeSameAs(_storage);
+        Engine.Instance.Storage.Should().BeOfType<NoGameStorage>();
+    }
+
+    [Fact]
+    public async Task Text_and_json_come_back_from_any_storage()
+    {
+        //Act
+        await _storage.WriteTextAsync("note.txt", "Inanna \u2605", Token);
+        await _storage.WriteJsonAsync("saves/one.json", new Save("Fox", 3), cancellationToken: Token);
+        await _storage.WriteJsonAsync("saves/two.json", new Save("Owl", 4), StorageJson.Default.Save, Token);
+
+        //Assert
+        (await _storage.ReadTextAsync("note.txt", Token)).Should().Be("Inanna \u2605");
+        (await _storage.ReadJsonAsync<Save>("saves/one.json", cancellationToken: Token)).Should().Be(new Save("Fox", 3));
+        (await _storage.ReadJsonAsync("saves/two.json", StorageJson.Default.Save, Token)).Should().Be(new Save("Owl", 4));
+        Encoding.UTF8.GetString(_storage.Files["saves/one.json"]).Should().Contain("\n");
+    }
+
+    [Fact]
+    public async Task A_file_with_a_byte_order_mark_is_read_as_well()
+    {
+        //Arrange
+        _storage.Files["save.json"] = [.. Encoding.UTF8.Preamble, .. "{\"Name\":\"Fox\",\"Level\":2}"u8];
+
+        //Act
+        var save = await _storage.ReadJsonAsync<Save>("save.json", cancellationToken: Token);
+        var text = await _storage.ReadTextAsync("save.json", Token);
+
+        //Assert
+        save.Should().Be(new Save("Fox", 2));
+        text.Should().StartWith("{");
     }
 
     [Theory]
@@ -93,105 +104,163 @@ public partial class GameStorageTests : IDisposable
     [InlineData("[1, 2]")]
     [InlineData("null")]
     [InlineData("\0\0\0\0")]
-    public void A_damaged_file_reads_as_none_and_can_be_written_again(string content)
+    public async Task A_damaged_file_reads_as_none(string content)
     {
         //Arrange
-        _storage.WriteText("save.json", content);
+        _storage.Files["save.json"] = Encoding.UTF8.GetBytes(content);
 
-        //Act
-        var read = _storage.TryReadJson<Save>("save.json", out var save);
-        _storage.WriteJson("save.json", new Save("Fox", 1));
-
-        //Assert
-        read.Should().BeFalse();
-        save.Should().BeNull();
-        _storage.TryReadJson("save.json", out save).Should().BeTrue();
-        save!.Name.Should().Be("Fox");
+        //Act + Assert
+        (await _storage.ReadJsonAsync<Save>("save.json", cancellationToken: Token)).Should().BeNull();
+        (await _storage.ReadJsonAsync("save.json", StorageJson.Default.Save, Token)).Should().BeNull();
     }
 
     [Fact]
-    public void OpenRead_of_a_missing_file_names_it()
+    public async Task A_missing_file_and_text_that_is_not_utf8_are_none()
     {
         //Act
-        Action act = () => _storage.OpenRead("none.json");
+        var missing = await _storage.ReadJsonAsync<Save>("save.json", cancellationToken: Token);
+        var missingNumber = await _storage.ReadJsonAsync<int>("count.json", cancellationToken: Token);
+        _storage.Files["note.txt"] = [(byte)'a', 0xFF, 0xFE];
+        _storage.Files["save.json"] = [.. "{\"Name\":\""u8, 0xFF, .. "\",\"Level\":2}"u8];
+        var damagedText = await _storage.ReadTextAsync("note.txt", Token);
+        var damagedJson = await _storage.ReadJsonAsync<Save>("save.json", cancellationToken: Token);
 
         //Assert
-        act.Should().Throw<FileNotFoundException>().Which.Message.Should().Contain("none.json");
+        missing.Should().BeNull();
+        missingNumber.Should().Be(0);
+        damagedText.Should().BeNull();
+        damagedJson.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_storage_that_fails_does_not_look_like_a_missing_file()
+    {
+        //Arrange
+        Exception[] failures = [new InvalidOperationException("no connection"), new IOException(), new JsonException(), new NotSupportedException()];
+        Func<Task>[] reads =
+        [
+            async () => await _storage.ReadTextAsync("save.json", Token),
+            async () => await _storage.ReadJsonAsync<Save>("save.json", cancellationToken: Token),
+            async () => await _storage.ReadJsonAsync("save.json", StorageJson.Default.Save, Token),
+        ];
+
+        //Act + Assert
+        foreach (var failure in failures)
+        {
+            _storage.Failure = failure;
+            foreach (var read in reads)
+                (await read.Should().ThrowAsync<Exception>()).Which.Should().BeSameAs(failure);
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_a_missing_implementation_and_a_wrong_name_are_not_hidden()
+    {
+        //Arrange
+        Func<Task> wrongName = async () => await _storage.ReadTextAsync("../save.json", Token);
+        Func<Task> cancelled = async () => await _storage.ReadTextAsync("save.json", new CancellationToken(canceled: true));
+        Func<Task> missing = async () => await _storage.ReadTextAsync("save.json", Token);
+
+        //Act + Assert
+        await wrongName.Should().ThrowAsync<ArgumentException>();
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+        _storage.Failure = new NotImplementedException();
+        await missing.Should().ThrowAsync<NotImplementedException>();
+    }
+
+    [Fact]
+    public async Task A_failed_write_is_not_hidden()
+    {
+        //Arrange
+        _storage.Failure = new IOException("disk full");
+
+        //Act
+        Func<Task> act = async () => await _storage.WriteTextAsync("save.json", "x", Token);
+
+        //Assert
+        await act.Should().ThrowAsync<IOException>();
+    }
+
+    [Fact]
+    public async Task The_state_of_the_engine_goes_through_any_storage()
+    {
+        //Arrange
+        using var written = new MemoryStream();
+        new EngineState().SaveToStream(written);
+
+        //Act
+        await _storage.WriteAsync("save.json", written.ToArray(), Token);
+        using var read = new MemoryStream((await _storage.ReadAsync("save.json", Token))!);
+        Action act = () => EngineState.LoadFromStream(read);
+
+        //Assert
+        act.Should().NotThrow();
     }
 
     [Theory]
-    [InlineData("../other/save.json")]
-    [InlineData("/etc/passwd")]
     [InlineData("a\\b")]
-    [InlineData("")]
-    public void A_name_cannot_leave_the_folder(string name)
+    [InlineData("saves/")]
+    [InlineData("con.txt")]
+    public void A_storage_of_a_game_can_check_names(string name)
     {
         //Act
-        Action act = () => _storage.WriteText(name, "x");
+        Action act = () => GameFileName.Check(name);
+        Action actFolder = () => GameFileName.CheckFolder(name);
+        Action topFolder = () => GameFileName.CheckFolder("");
 
         //Assert
-        act.Should().Throw<ArgumentException>();
-        Directory.Exists(_folder).Should().BeFalse();
+        act.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("name");
+        actFolder.Should().Throw<ArgumentException>();
+        topFolder.Should().NotThrow();
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("..")]
-    [InlineData("A/B")]
-    [InlineData("What?")]
-    public void The_name_of_the_game_must_be_the_name_of_a_folder(string gameName)
+    // What a game might write for itself. It is never finished at once, as a database or a server is not.
+    private sealed class MemoryStorage : IGameStorage
     {
-        //Act
-        Action act = () => GameStorage.Open(gameName);
+        public Dictionary<string, byte[]> Files { get; } = [];
 
-        //Assert
-        act.Should().Throw<ArgumentException>();
+        public Exception? Failure { get; set; }
+
+        public async ValueTask<bool> ExistsAsync(string name, CancellationToken cancellationToken = default)
+        {
+            await Begin(name, cancellationToken);
+            return Files.ContainsKey(name);
+        }
+
+        public async ValueTask<byte[]?> ReadAsync(string name, CancellationToken cancellationToken = default)
+        {
+            await Begin(name, cancellationToken);
+            return Files.GetValueOrDefault(name);
+        }
+
+        public async ValueTask WriteAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
+        {
+            await Begin(name, cancellationToken);
+            Files[name] = content.ToArray();
+        }
+
+        public async ValueTask<bool> DeleteAsync(string name, CancellationToken cancellationToken = default)
+        {
+            await Begin(name, cancellationToken);
+            return Files.Remove(name);
+        }
+
+        public async ValueTask<IReadOnlyList<string>> ListAsync(string folder = "", CancellationToken cancellationToken = default)
+        {
+            GameFileName.CheckFolder(folder);
+            await Task.Yield();
+            return [.. Files.Keys
+                .Where(name => name[..Math.Max(name.LastIndexOf('/'), 0)] == folder)
+                .Order(StringComparer.Ordinal)];
+        }
+
+        private async Task Begin(string name, CancellationToken cancellationToken)
+        {
+            GameFileName.Check(name);
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Failure is not null)
+                throw Failure;
+        }
     }
-
-    [Fact]
-    public void Without_a_folder_the_files_are_in_a_folder_of_the_game_where_the_system_wants_them()
-    {
-        //Arrange
-        var system = GameStorage.SystemFolder;
-
-        //Act
-        var storage = GameStorage.Open("My Game");
-
-        //Assert
-        storage.Folder.Should().Be(Path.Combine(system, "My Game"));
-        system.Should().Be(Environment.GetFolderPath(
-            Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
-    }
-
-    [Fact]
-    public void Beside_the_application_is_the_folder_of_the_program_unless_the_host_names_another()
-    {
-        //Act
-        var desktop = GameStorage.OpenBesideApplication("My Game");
-        GameStorage.SystemFolder = _folder;
-        var named = GameStorage.OpenBesideApplication("My Game");
-
-        //Assert
-        desktop.GetFullPath("save.json").Should().Be(Path.Combine(AppContext.BaseDirectory, "save.json"));
-        named.Folder.Should().Be(Path.Combine(_folder, "My Game"));
-    }
-
-    [Fact]
-    public void Delete_removes_a_file()
-    {
-        //Arrange
-        _storage.WriteText("save.json", "x");
-
-        //Act
-        var deleted = _storage.Delete("save.json");
-
-        //Assert
-        deleted.Should().BeTrue();
-        _storage.Exists("save.json").Should().BeFalse();
-    }
-
-    internal sealed record Save(string Name, int Level);
-
-    [JsonSerializable(typeof(Save))]
-    internal sealed partial class StorageJson : JsonSerializerContext;
 }

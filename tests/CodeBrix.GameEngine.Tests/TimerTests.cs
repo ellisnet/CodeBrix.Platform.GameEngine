@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using CodeBrix.GameEngine.Timers;
@@ -221,6 +222,34 @@ public class TimerTests : IDisposable
 
         //Assert
         ticks.Should().BeGreaterThanOrEqualTo(3);
+    }
+
+    [Theory]
+    [InlineData(false, 3, 0)]
+    [InlineData(true, 1, 2)]
+    public void a_timer_that_skips_missed_ticks_reports_them_and_keeps_its_schedule(
+        bool skip, int expectedTicks, long expectedMissed)
+    {
+        //Arrange
+        var timer = EngineTimer.Add("late", TimerType.PreCycle, TimerCycles.Repeating, 0.01);
+        timer.SkipMissedTicks = skip;
+        long start = GetLastEventTick(timer);
+        var missed = new List<long>();
+        timer.Tick += () => missed.Add(timer.MissedTicks);
+
+        //Act - three and a half intervals late, then on time
+        EngineTimer.RaiseTimerEvents(TimerType.PreCycle, start + (timer.Length * 7 / 2));
+        int lateTicks = missed.Count;
+        long lateMissed = missed[^1];
+        EngineTimer.RaiseTimerEvents(TimerType.PreCycle, start + (timer.Length * 4));
+
+        //Assert
+        lateTicks.Should().Be(expectedTicks);
+        lateMissed.Should().Be(expectedMissed);
+        missed.Should().HaveCount(expectedTicks + 1);
+        timer.MissedTicks.Should().Be(0);
+        timer.TickCount.Should().Be(expectedTicks + 1);
+        GetLastEventTick(timer).Should().Be(start + (timer.Length * 4));
     }
 
     [Fact]

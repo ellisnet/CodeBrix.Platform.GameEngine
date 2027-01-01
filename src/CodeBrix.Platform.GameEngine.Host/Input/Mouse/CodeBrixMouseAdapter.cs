@@ -2,9 +2,11 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Numerics;
 using System.Threading;
 using CodeBrix.GameEngine.Input.Keyboard;
 using CodeBrix.GameEngine.Input.Mouse;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -39,6 +41,9 @@ namespace CodeBrix.GameEngine.Host.Input.Mouse;
 /// Every press and release is kept with its position until the engine reads it
 /// (<see cref="ConsumeButtonChanges"/>), so a click shorter than the time between two polls is not lost.
 /// </para>
+/// <para>
+/// The side buttons of a mouse are <see cref="MouseButton.Back"/> and <see cref="MouseButton.Forward"/>.
+/// </para>
 /// </remarks>
 public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 {
@@ -54,7 +59,9 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 
     private readonly HashSet<MouseButton> _pressed = new(); // UI thread only
     private readonly ConcurrentQueue<MouseButtonChange> _changes = new();
+    private readonly int[] _presses = new int[8]; // by the number of the button's bit
     private volatile HashSet<MouseButton> _shownPressed = new();
+    private volatile bool _isTouch;
     private Point _currentPosition;
     private KeyboardModifierState _modifiers;
     private int _scrollDelta;
@@ -77,6 +84,15 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
     /// every change of a button gives a new one.
     /// </summary>
     public HashSet<MouseButton> PressedButtons => _shownPressed;
+
+    /// <inheritdoc/>
+    public int GetPressCount(MouseButton button) =>
+        BitOperations.IsPow2((int)button) && (int)button < 1 << _presses.Length
+            ? Volatile.Read(ref _presses[BitOperations.Log2((uint)button)])
+            : 0;
+
+    /// <inheritdoc/>
+    public bool IsTouch => _isTouch;
 
     /// <inheritdoc/>
     public IReadOnlyList<MouseButtonChange> ConsumeButtonChanges()
@@ -135,7 +151,8 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
         var point = e.GetCurrentPoint(_element);
         var props = point.Properties;
         UpdatePosition(point.Position, e.KeyModifiers);
-        SyncButtons(props.IsLeftButtonPressed, props.IsRightButtonPressed, props.IsMiddleButtonPressed);
+        _isTouch = e.Pointer.PointerDeviceType != PointerDeviceType.Mouse; // before the button is shown
+        SyncButtons(props);
         SurfacePointerEvents.Consume(e);
 
         // Keep the pointer until the button comes up, so the release reaches this adapter even when
@@ -152,7 +169,7 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
         var props = point.Properties;
         UpdatePosition(point.Position, e.KeyModifiers);
         // Re-sync from the live button state so the button that was just released is cleared.
-        SyncButtons(props.IsLeftButtonPressed, props.IsRightButtonPressed, props.IsMiddleButtonPressed);
+        SyncButtons(props);
         SurfacePointerEvents.Consume(e);
 
         if (_pressed.Count == 0) ReleaseCapture();
@@ -218,11 +235,13 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
         SurfacePointerEvents.Consume(e);
     }
 
-    private void SyncButtons(bool left, bool right, bool middle)
+    private void SyncButtons(PointerPointProperties properties)
     {
-        SyncButton(MouseButton.Left, left);
-        SyncButton(MouseButton.Right, right);
-        SyncButton(MouseButton.Middle, middle);
+        SyncButton(MouseButton.Left, properties.IsLeftButtonPressed);
+        SyncButton(MouseButton.Right, properties.IsRightButtonPressed);
+        SyncButton(MouseButton.Middle, properties.IsMiddleButtonPressed);
+        SyncButton(MouseButton.Back, properties.IsXButton1Pressed);
+        SyncButton(MouseButton.Forward, properties.IsXButton2Pressed);
         ShowPressed();
     }
 
@@ -243,6 +262,9 @@ public sealed class CodeBrixMouseAdapter : IMouseAdapter, IDisposable
 
     private void Note(MouseButton button, MouseButtonChangeKind kind)
     {
+        if (kind == MouseButtonChangeKind.Pressed && !_isTouch)
+            Interlocked.Increment(ref _presses[BitOperations.Log2((uint)button)]);
+
         _changes.Enqueue(new MouseButtonChange(button, kind, _currentPosition, _modifiers));
 
         // Nothing reads them while the engine stands still; what is that old is dropped anyway.

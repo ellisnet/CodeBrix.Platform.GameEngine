@@ -19,6 +19,9 @@ internal interface IStreamingMusicVoice : IDisposable
     /// <summary>Whether the output is currently pulling and playing.</summary>
     bool IsPlaying { get; }
 
+    /// <summary>The mixer bus the voice plays on.</summary>
+    AudioBus Bus { get; set; }
+
     /// <summary>Starts (or resumes) pulling.</summary>
     void Start();
 
@@ -58,6 +61,13 @@ internal sealed class StreamingAudioSourceVoice : IStreamingMusicVoice
     {
         get => Source.SuspendOnEnginePause;
         set => Source.SuspendOnEnginePause = value;
+    }
+
+    /// <inheritdoc/>
+    public AudioBus Bus
+    {
+        get => Source.Bus;
+        set => Source.Bus = value;
     }
 
     /// <inheritdoc/>

@@ -4,16 +4,24 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading;
+using System.Threading.Tasks;
 using CodeBrix.GameEngine.Serialization;
 using Microsoft.Extensions.Logging;
 
 namespace CodeBrix.GameEngine.Files;
 
 /// <summary>
-/// The files a game writes itself: settings, saved games, lists of best results. Each game has a folder of its own in
-/// the place the system has for it, and the same code works on every system.
+/// An <see cref="IGameStorage"/> that keeps the files of a game in a folder on this computer. Each game has a folder of its
+/// own in the place the system has for it, and the same code works on every system. The engine never uses it by itself: a
+/// game that wants it registers it as <see cref="Engine.Storage"/>.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The members of <see cref="IGameStorage"/> have finished when they return, and never go on in the background. So a game
+/// can also save while its window closes. The direct methods do the same work for code that is not asynchronous, with
+/// streams, or that needs a path.
+/// </para>
 /// <para>
 /// The place is XDG_DATA_HOME or ~/.local/share on Linux, the local application data of the user on Windows, and
 /// ~/Library/Application Support on macOS. Elsewhere the Host of the engine sets <see cref="SystemFolder"/>.
@@ -21,7 +29,9 @@ namespace CodeBrix.GameEngine.Files;
 /// <para>
 /// A file is either written completely or not changed at all, also when the power fails while it is written. The Try
 /// methods answer <see langword="false"/> for a file that is missing, damaged or cannot be read, and write a line to the log
-/// unless it is only missing: a game then goes on with its defaults. Writing throws when it fails.
+/// unless it is only missing: a game then goes on with its defaults. <see cref="ReadAsync"/>, and with it what
+/// <see cref="GameStorageExtensions"/> reads, throws for a file that is there and cannot be read. Writing throws when it
+/// fails.
 /// </para>
 /// <para>
 /// Names have forward slashes, such as "saves/first.json", follow the same rules on every system, and cannot lead out of
@@ -30,18 +40,14 @@ namespace CodeBrix.GameEngine.Files;
 /// </remarks>
 /// <example>
 /// <code>
-/// var storage = GameStorage.Open("My Game");
-/// if (!storage.TryReadJson("settings.json", out Settings? settings))
-///     settings = new Settings();
-/// storage.WriteJson("settings.json", settings);
+/// Engine.Instance.Storage = LocalFolderGameStorage.Open("My Game");
 /// </code>
 /// </example>
-public sealed class GameStorage
+public sealed class LocalFolderGameStorage : IGameStorage
 {
-    private static readonly JsonSerializerOptions ReadableJson = new() { WriteIndented = true };
     private static string? _systemFolder;
 
-    private GameStorage(string folder) => Folder = Path.GetFullPath(folder);
+    private LocalFolderGameStorage(string folder) => Folder = Path.GetFullPath(folder);
 
     /// <summary>
     /// Gets or sets the folder that holds the folders of all games. The Host of the engine sets it on a system where a
@@ -63,10 +69,10 @@ public sealed class GameStorage
     /// A folder to use in place of the one of the system and the game, for example a temporary one in a test.
     /// </param>
     /// <returns>The storage. Nothing is written yet.</returns>
-    public static GameStorage Open(string gameName, string? folder = null)
+    public static LocalFolderGameStorage Open(string gameName, string? folder = null)
     {
         GameFileName.CheckSinglePart(gameName, nameof(gameName));
-        return new GameStorage(string.IsNullOrEmpty(folder) ? Path.Combine(SystemFolder, gameName) : folder);
+        return new LocalFolderGameStorage(string.IsNullOrEmpty(folder) ? Path.Combine(SystemFolder, gameName) : folder);
     }
 
     /// <summary>
@@ -76,7 +82,7 @@ public sealed class GameStorage
     /// </summary>
     /// <param name="gameName">The name of the game.</param>
     /// <returns>The storage. Nothing is written yet.</returns>
-    public static GameStorage OpenBesideApplication(string gameName) =>
+    public static LocalFolderGameStorage OpenBesideApplication(string gameName) =>
         Open(gameName, _systemFolder is null ? AppContext.BaseDirectory : null);
 
     /// <summary>Says whether there is a file with a name.</summary>
@@ -163,7 +169,7 @@ public sealed class GameStorage
     /// <param name="value">The object.</param>
     /// <param name="options">How to write it; <see langword="null"/> for JSON with line breaks that people can read.</param>
     public void WriteJson<T>(string name, T value, JsonSerializerOptions? options = null) =>
-        Write(name, stream => JsonSerializer.Serialize(stream, value, options ?? ReadableJson));
+        Write(name, stream => JsonSerializer.Serialize(stream, value, options ?? GameStorageExtensions.ReadableJson));
 
     /// <summary>Writes an object to a JSON file with what the JSON source generator made for its type.</summary>
     /// <typeparam name="T">The type of the object.</typeparam>
@@ -193,7 +199,7 @@ public sealed class GameStorage
     /// <returns>The names as the other methods take them, in alphabetical order; empty if there is no such folder.</returns>
     public IReadOnlyList<string> ListFiles(string folder = "")
     {
-        ArgumentNullException.ThrowIfNull(folder);
+        GameFileName.CheckFolder(folder);
         string path = folder.Length == 0 ? Folder : GetFullPath(folder);
         var names = new List<string>();
         if (!Directory.Exists(path))
@@ -207,6 +213,64 @@ public sealed class GameStorage
         }
         names.Sort(StringComparer.Ordinal);
         return names;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> ExistsAsync(string name, CancellationToken cancellationToken = default) =>
+        AtOnce(() => Exists(name), cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<byte[]?> ReadAsync(string name, CancellationToken cancellationToken = default) =>
+        AtOnce(() => Read(name), cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask WriteAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled(cancellationToken);
+        try
+        {
+            Write(name, stream => stream.Write(content.Span));
+            return ValueTask.CompletedTask;
+        }
+        catch (Exception problem)
+        {
+            return ValueTask.FromException(problem);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> DeleteAsync(string name, CancellationToken cancellationToken = default) =>
+        AtOnce(() => Delete(name), cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<string>> ListAsync(string folder = "", CancellationToken cancellationToken = default) =>
+        AtOnce(() => ListFiles(folder), cancellationToken);
+
+    private byte[]? Read(string name)
+    {
+        if (!Exists(name))
+            return null;
+
+        using var stream = OpenRead(name);
+        byte[] content = new byte[stream.Length];
+        stream.ReadExactly(content);
+        return content;
+    }
+
+    // Does the work now, and gives a failure to the one who awaits, as every other storage does.
+    private static ValueTask<T> AtOnce<T>(Func<T> work, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<T>(cancellationToken);
+        try
+        {
+            return ValueTask.FromResult(work());
+        }
+        catch (Exception problem)
+        {
+            return ValueTask.FromException<T>(problem);
+        }
     }
 
     private bool TryRead<T>(string name, Func<Stream, T?> read, [NotNullWhen(true)] out T? value)
@@ -233,6 +297,6 @@ public sealed class GameStorage
         string folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
         return folder.Length > 0
             ? folder
-            : throw new InvalidOperationException("The system names no folder for the data of applications. Give GameStorage.Open a folder.");
+            : throw new InvalidOperationException("The system names no folder for the data of applications. Give LocalFolderGameStorage.Open a folder.");
     }
 }

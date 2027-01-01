@@ -42,7 +42,7 @@ internal sealed class SceneSlot
             Location = settings.Location,
         })
         {
-            MasterGain = AudioMixer.MasterVolume,
+            MasterGain = AudioMixer.HeardMasterVolume,
         };
         _framesToSleep = (int)(sampleRate * SecondsToSleep);
         _silentFrames = _framesToSleep;

@@ -621,7 +621,7 @@ public class KenneyGameAssetProviderTests : IDisposable
     public void An_image_collection_tile_set_does_not_hide_the_sprites_it_lists()
     {
         //Arrange - a pack whose tile set holds one image per tile, which is the shape three packs of
-        //  Kenney's own collection ship. No map can be imported from such a tile set, so its pictures
+        //  Kenney's own collection ship. No map can show tiles of such a tile set, so its pictures
         //  have to stay addressable as ordinary sprites.
         string bundle = SyntheticBundle("tile-collection", new Dictionary<string, byte[]>
         {

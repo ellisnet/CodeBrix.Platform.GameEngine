@@ -216,11 +216,23 @@ public sealed partial class MusicStemSet : MusicTrack
     {
         lock (_gate)
         {
-            // StreamingAudioSource is an IMixerVoice and applies the music bus itself, so this sets
+            // StreamingAudioSource is an IMixerVoice and applies the bus itself, so this sets
             // only the set's own level.
             if (_source is not null)
             {
                 _source.Volume = volume;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    internal override void ApplyBus(AudioBus bus)
+    {
+        lock (_gate)
+        {
+            if (_source is not null)
+            {
+                _source.Bus = bus;
             }
         }
     }
@@ -327,7 +339,7 @@ public sealed partial class MusicStemSet : MusicTrack
                 // not hold an output voice open until the game actually starts it.
                 _source = new StreamingAudioSource(_provider)
                 {
-                    Bus = AudioBus.Music,
+                    Bus = Bus,
                     SuspendOnEnginePause = true,
                     Volume = Volume,
                 };

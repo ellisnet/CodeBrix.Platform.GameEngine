@@ -1,16 +1,15 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.Linq;
-using System.Xml.Linq;
+using System.IO;
+using CodeBrix.GameEngine.Drawing.Tilesheets;
 using CodeBrix.GameEngine.KenneyAssets.Sources;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Parsing;
 
 /// <summary>
-/// Parses the <c>TextureAtlas</c> XML documents that accompany Kenney sprite sheet images, and
-/// resolves the sheet image such a document points at.
+/// Reads the <c>TextureAtlas</c> XML documents that accompany Kenney sprite sheet images, and
+/// resolves the sheet image such a document points at. The document itself is read by
+/// <see cref="TextureAtlas"/>; what is here is what is particular to a Kenney bundle.
 /// </summary>
 internal static class SpriteAtlasParser
 {
@@ -35,57 +34,28 @@ internal static class SpriteAtlasParser
         atlas = null;
         if (string.IsNullOrWhiteSpace(xmlText)) { return false; }
 
-        XElement? root;
+        TextureAtlas document;
         try
         {
-            root = XDocument.Parse(xmlText).Root;
+            document = TextureAtlas.Parse(xmlText, documentPath);
         }
-        catch (Exception)
+        catch (InvalidDataException)
         {
             return false;
         }
 
-        if (root is null || !root.Name.LocalName.Equals("TextureAtlas", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        string declaredImagePath = (string?)root.Attribute("imagePath") ?? string.Empty;
-        List<SpriteAtlasFrame> frames = [];
-
-        foreach (XElement subTexture in root.Elements()
-            .Where(e => e.Name.LocalName.Equals("SubTexture", StringComparison.OrdinalIgnoreCase)))
-        {
-            string name = (string?)subTexture.Attribute("name") ?? string.Empty;
-            if (name.Length == 0) { continue; }
-
-            if (TryReadInt(subTexture, "x", out int x) &&
-                TryReadInt(subTexture, "y", out int y) &&
-                TryReadInt(subTexture, "width", out int width) &&
-                TryReadInt(subTexture, "height", out int height) &&
-                width > 0 && height > 0)
-            {
-                frames.Add(new SpriteAtlasFrame
-                {
-                    Name = name,
-                    X = x,
-                    Y = y,
-                    Width = width,
-                    Height = height,
-                });
-            }
-        }
-
-        if (frames.Count == 0) { return false; }
+        if (document.SubTextures.Count == 0) { return false; }
 
         string archivePath = KenneyArchivePath.ToArchivePath(documentPath);
         atlas = new SpriteAtlasDocument
         {
             Name = KenneyArchivePath.GetFileStem(archivePath),
             DocumentPath = archivePath,
-            ImagePath = ResolveDeclaredImagePath(archivePath, declaredImagePath),
-            DeclaredImagePath = declaredImagePath,
-            Frames = frames,
+            ImagePath = ResolveDeclaredImagePath(archivePath, document.ImagePath),
+            DeclaredImagePath = document.ImagePath,
+            //A few of Kenney's documents name a frame twice. Every frame that is declared counts; the
+            //  first of a name is the one that is drawn
+            Frames = [.. document.SubTextures, .. document.Repeated],
         };
         return true;
     }
@@ -145,14 +115,6 @@ internal static class SpriteAtlasParser
         }
 
         return false;
-    }
-
-    private static bool TryReadInt(XElement element, string attributeName, out int value)
-    {
-        value = 0;
-        string? text = (string?)element.Attribute(attributeName);
-        return text is not null
-            && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
     //The imagePath attribute is relative to the folder holding the XML document

@@ -242,7 +242,11 @@ public sealed class Character3D : SceneObject
     {
         AnimationState? state = player.FindState(index);
         if (index == _playing && state is not null)
+        {
+            // A clip that was played once may be the next one as well.
+            state.LoopMode = loop;
             return state;
+        }
 
         _playing = index;
         if (player.StateCount == 0 || !(FadeSeconds > 0f))

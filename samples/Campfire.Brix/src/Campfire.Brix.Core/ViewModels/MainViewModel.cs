@@ -203,13 +203,13 @@ public class MainViewModel : SimpleViewModel, IRunGame
     #region | IRunGame implementation |
 
     /// <inheritdoc />
-    public void StartGame(UIElement keyboard)
+    public async void StartGame(UIElement keyboard)
     {
         Engine.Instance.Paused += () => Engine.Instance.UiDispatcher?.Post(() => IsPictureStill = Engine.Instance.IsPaused);
         Engine.Instance.Resumed += () => Engine.Instance.UiDispatcher?.Post(() => IsPictureStill = Engine.Instance.IsPaused);
         Engine.Instance.InitializeCodeBrixKeyboardAdapter(keyboard);
         Engine.Instance.InitializeSdlGamepadManager();
-        Session.Start();
+        await Session.StartAsync();
     }
 
     #endregion

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Drawing;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.GameEngine.Assets.Providers; //CodeBrix (not from Gondwana)
 /// <summary>
@@ -55,6 +56,28 @@ public sealed record TiledObjectGroup
     /// Gets the custom properties defined on the layer.
     /// </summary>
     public IReadOnlyDictionary<string, string> Properties { get; init; } = EmptyProperties;
+
+    /// <summary>
+    /// Gets the number the map gave the layer, or 0.
+    /// </summary>
+    public int Id { get; init; }
+
+    /// <summary>
+    /// Gets the names of the layer groups the layer is in, the outermost first. The offset, the opacity and the
+    /// visibility of the groups are worked into those of the layer.
+    /// </summary>
+    public IReadOnlyList<string> GroupPath { get; init; } = [];
+
+    /// <summary>
+    /// Gets the colour in which the editor shows the objects, or <see langword="null"/>.
+    /// </summary>
+    public GfxColor? Color { get; init; }
+
+    /// <summary>
+    /// Gets the order in which the editor draws the objects (<c>topdown</c> or <c>index</c>), or
+    /// <see langword="null"/> when the map does not say it, which means <c>topdown</c>.
+    /// </summary>
+    public string? DrawOrder { get; init; }
 
     private static readonly IReadOnlyDictionary<string, string> EmptyProperties =
         new Dictionary<string, string>(0);

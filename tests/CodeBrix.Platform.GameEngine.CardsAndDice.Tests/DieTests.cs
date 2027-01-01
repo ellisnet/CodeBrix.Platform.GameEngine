@@ -49,6 +49,28 @@ public class DieTests
         }
     }
 
+    [Fact]
+    public void A_result_can_be_set_by_index_or_found_by_value()
+    {
+        //Arrange
+        var die = new Die([new DieFace("A", 5), new DieFace("B", 7), new DieFace("C", 7)]) { HasPips = true };
+
+        //Act
+        die.SetResult(die.FaceIndexOfValue(7));
+        var found = die.Result;
+        Action tooLarge = () => die.SetResult(3);
+        Action negative = () => die.SetResult(-1);
+
+        //Assert
+        found!.Label.Should().Be("B");
+        die.FaceIndexOfValue(6).Should().BeNull();
+        tooLarge.Should().Throw<ArgumentOutOfRangeException>();
+        negative.Should().Throw<ArgumentOutOfRangeException>();
+        die.ResultIndex.Should().Be(1);
+        die.SetResult(null);
+        die.Result.Should().BeNull();
+    }
+
     private sealed class FixedRandom(int index) : Random
     {
         public override int Next(int maxValue) => index;

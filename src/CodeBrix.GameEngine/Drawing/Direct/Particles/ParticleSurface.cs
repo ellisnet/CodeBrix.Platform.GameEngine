@@ -81,7 +81,7 @@ namespace CodeBrix.GameEngine.Drawing.Direct.Particles; //was previously: Gondwa
 public sealed partial class ParticleSurface : DirectDrawingMovableBase
 {
     private readonly Particle[] _particles;
-    private readonly Random _rng = new();
+    private readonly System.Random _rng = new();
     private readonly GfxPaint _paint = new() { IsAntialias = true };
     private int _alive;
 
@@ -167,6 +167,28 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     /// </code>
     /// </example>
     public GfxColor GlobalColorTint { get; set; } = GfxColors.White;
+
+    /// <summary>
+    /// Gets or sets the generator the particles are made with, or <see langword="null"/>, the default, for random
+    /// numbers that are never the same. With a generator the same seed and the same steps give the same particles.
+    /// </summary>
+    /// <remarks>
+    /// The steps are the same only if the game makes them: see <see cref="UpdatesItself"/>. Use this generator in
+    /// <see cref="ParticleEmitter.OnSpawn"/> too.
+    /// </remarks>
+    public SeededRandom? Random { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the engine moves the particles on with every frame. The default is
+    /// <see langword="true"/>. Set it to <see langword="false"/> to move them on with <see cref="Advance"/>, for
+    /// example in the fixed steps of the game, because the time between two frames is never the same twice.
+    /// </summary>
+    public bool UpdatesItself { get; set; } = true;
+
+    /// <summary>
+    /// Gets the live particles. The span is valid until the particles are moved on.
+    /// </summary>
+    public ReadOnlySpan<Particle> Particles => _particles.AsSpan(0, _alive);
 
     /// <summary>
     /// Gets or sets the horizontal component of gravity, measured in pixels per second squared.
@@ -280,6 +302,31 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     public void Burst(ParticleEmitter emitter, int count) => EmitFrom(emitter, count);
 
     /// <summary>
+    /// Removes every live particle. The emitters stay.
+    /// </summary>
+    public void Clear()
+    {
+        _alive = 0;
+        _particleBounds = RectangleF.Empty;
+        ForceRefresh();
+    }
+
+    /// <summary>
+    /// Begins again from a seed: removes the live particles, forgets the part of a particle each emitter has left
+    /// over, and starts <see cref="Random"/> with the seed.
+    /// </summary>
+    /// <param name="seed">The seed.</param>
+    public void Restart(ulong seed)
+    {
+        Clear();
+
+        foreach (var emitter in Emitters)
+            emitter._accumulator = 0f;
+
+        Random = new SeededRandom(seed);
+    }
+
+    /// <summary>
     /// Releases the particle array back to the pool and disposes managed resources.
     /// </summary>
     /// <param name="disposing">True if disposing managed resources; false if called from finalizer.</param>
@@ -321,6 +368,31 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
 
         _particlesLastTick = tick;
 
+        if (UpdatesItself)
+            Simulate(dt);
+
+        base.Update(tick);
+    }
+
+    /// <summary>
+    /// Moves the particles on by a length of time: moves the emitters, makes new particles, and moves and removes
+    /// the live ones. The engine calls it with every frame while <see cref="UpdatesItself"/> is
+    /// <see langword="true"/>.
+    /// </summary>
+    /// <param name="seconds">The time in seconds. Zero or more.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="seconds"/> is negative or not finite.
+    /// </exception>
+    public void Advance(float seconds)
+    {
+        if (!float.IsFinite(seconds) || seconds < 0f)
+            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "The time must be finite and not negative.");
+
+        Simulate(seconds);
+    }
+
+    private void Simulate(float dt)
+    {
         // (A) per-emitter motion
         for (int i = 0; i < Emitters.Count; i++)
             Emitters[i].OnUpdate?.Invoke(Emitters[i], dt);
@@ -387,8 +459,6 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
         _particleBounds = MeasureParticles();
 
         ForceRefresh();
-
-        base.Update(tick);
     }
 
     /// <summary>
@@ -583,7 +653,9 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
         }
     }
 
-    private float NextRange(float min, float max) => (float)(_rng.NextDouble() * (max - min) + min);
+    private double NextDouble() => Random is { } random ? random.NextDouble() : _rng.NextDouble();
+
+    private float NextRange(float min, float max) => (float)(NextDouble() * (max - min) + min);
 
     private (float dx, float dy) SampleSpawnOffset(ParticleEmitter em)
     {
@@ -653,8 +725,8 @@ public sealed partial class ParticleSurface : DirectDrawingMovableBase
     {
         // Box–Muller transform (standard normal)
         // Guard u1 from 0 to avoid log(0)
-        double u1 = 1.0 - _rng.NextDouble();
-        double u2 = 1.0 - _rng.NextDouble();
+        double u1 = 1.0 - NextDouble();
+        double u2 = 1.0 - NextDouble();
         double mag = Math.Sqrt(-2.0 * Math.Log(u1));
         double z0 = mag * Math.Cos(Math.Tau * u2);
         return (float)z0;

@@ -1,21 +1,22 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 namespace CodeBrix.GameEngine.Files;
 
 /// <summary>
 /// The rules for the names of files: the same on every system, so that a name that works on one works on all of them,
-/// and no name leads out of the folder it belongs to.
+/// and no name leads out of the folder it belongs to. An <see cref="IGameStorage"/> checks its names here.
 /// </summary>
-internal static class GameFileName
+public static class GameFileName
 {
     private static readonly string[] DeviceNames = ["CON", "PRN", "AUX", "NUL"];
 
     /// <summary>Checks a name such as "Assets/sounds/step.ogg".</summary>
     /// <param name="name">The name.</param>
-    /// <param name="parameterName">The parameter to name in the exception.</param>
+    /// <param name="parameterName">The parameter to name in the exception; the compiler fills it in.</param>
     /// <exception cref="ArgumentException">The name breaks a rule; the message says which.</exception>
-    internal static void Check(string name, string parameterName)
+    public static void Check(string name, [CallerArgumentExpression(nameof(name))] string? parameterName = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name, parameterName);
         foreach (string part in name.Split('/'))
@@ -23,6 +24,17 @@ internal static class GameFileName
             if (Problem(part) is { } problem)
                 throw new ArgumentException($"\"{name}\" cannot be used as the name of a file: {problem}.", parameterName);
         }
+    }
+
+    /// <summary>Checks the name of a folder, such as "saves". An empty text is the top folder.</summary>
+    /// <param name="folder">The name of the folder.</param>
+    /// <param name="parameterName">The parameter to name in the exception; the compiler fills it in.</param>
+    /// <exception cref="ArgumentException">The name breaks a rule; the message says which.</exception>
+    public static void CheckFolder(string folder, [CallerArgumentExpression(nameof(folder))] string? parameterName = null)
+    {
+        ArgumentNullException.ThrowIfNull(folder, parameterName);
+        if (folder.Length > 0)
+            Check(folder, parameterName);
     }
 
     /// <summary>Checks a name that must not contain folders.</summary>

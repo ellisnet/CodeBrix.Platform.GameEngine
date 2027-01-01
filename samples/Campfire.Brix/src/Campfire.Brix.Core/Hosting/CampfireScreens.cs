@@ -155,7 +155,7 @@ internal sealed class CampfireScreens(GameControls controls, GameSettings settin
         button = new GameScreenButton(Text(), () =>
         {
             set(!isOn());
-            settings.Save();
+            _ = settings.SaveAsync();
             applySettings();
             button.Text = Text();
         })

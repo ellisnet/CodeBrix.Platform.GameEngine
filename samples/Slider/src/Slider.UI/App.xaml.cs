@@ -23,6 +23,11 @@ public partial class App : Application
         });
         SimpleViewModel.SetIsDesignMode(false);
 
+        //The engine keeps nothing until it is given a storage. The best times stay beside the program, so that the
+        //sample leaves nothing behind in the player's own folders.
+        CodeBrix.GameEngine.Engine.Instance.Storage =
+            CodeBrix.GameEngine.Files.LocalFolderGameStorage.OpenBesideApplication("Slider");
+
         InitializeComponent();
     }
 

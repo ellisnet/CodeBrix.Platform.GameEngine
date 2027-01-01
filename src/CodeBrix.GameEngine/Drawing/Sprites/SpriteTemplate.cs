@@ -97,6 +97,12 @@ public sealed record SpriteTemplate
     /// </summary>
     public TileCollisionType? CollisionType { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether the sprite is stopped by every wall on its way, see
+    /// <see cref="Sprite.SweepFastMovement"/>.
+    /// </summary>
+    public bool? SweepFastMovement { get; set; }
+
     /// <summary>Gets or sets whether the collision type follows the frame that is showing.</summary>
     public bool CollisionTypeByFrame { get; set; }
 }

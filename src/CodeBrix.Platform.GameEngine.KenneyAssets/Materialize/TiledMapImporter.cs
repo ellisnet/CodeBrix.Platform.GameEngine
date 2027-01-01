@@ -4,42 +4,29 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using CodeBrix.GameEngine.Assets.Providers;
-using CodeBrix.GameEngine.Drawing;
-using CodeBrix.GameEngine.Drawing.Coordinates;
-using CodeBrix.GameEngine.Drawing.Tilesheets;
+using CodeBrix.GameEngine.Assets.Tiled;
 using CodeBrix.GameEngine.KenneyAssets.Parsing;
 using CodeBrix.GameEngine.KenneyAssets.Sources;
-using CodeBrix.GameEngine.Physics.Collisions;
 using CodeBrix.GameEngine.Scenes;
+using CodeBrix.GraphicsCore.Skia;
 
 namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 
 /// <summary>
-/// Imports a Tiled map asset of a Kenney bundle into a <see cref="Scene"/>: one
-/// <see cref="SceneLayer"/> per tile layer, one registered <see cref="Tilesheet"/> per tile set, and
-/// the map's object layers handed back as data.
+/// Imports a Tiled map asset of a Kenney bundle into a <see cref="Scene"/>. The import itself is the
+/// engine's <see cref="TiledMap.ImportInto(string, Scene, Func{TiledTileset, GfxBitmap}, TiledMapImportOptions?)"/>;
+/// this class finds the tile sets and images inside the bundle and holds the map to what this library
+/// promises.
 /// </summary>
 /// <remarks>
 /// <para>
-/// What is imported: orthogonal, finite maps whose layer data is CSV or base64 (uncompressed, zlib or
-/// gzip); external and inline tile sets that cut their tiles from one grid image. Everything else is
-/// refused with a message naming the feature - an isometric, hexagonal, staggered or infinite map, a
-/// tile set that holds one image per tile, and a tile set whose tiles are smaller than the map's grid
-/// cell.
-/// </para>
-/// <para>
-/// Flip bits are pre-baked. An engine tilesheet frame has no flip of its own, so for every flip
-/// combination a map uses the tile set's whole grid is baked again into the same tilesheet bitmap as an
-/// extra region (see <see cref="TiledFlipVariants"/>) and the flipped cells are assigned from it. A
-/// tile set with tiles larger than the grid cell - Kenney's 24 pixel characters on an 18 pixel map -
-/// keeps Tiled's bottom-left anchoring through its regions' overhang, shifted by
-/// <c>&lt;tileoffset&gt;</c>.
-/// </para>
-/// <para>
-/// Collision comes from the tilesheet rather than from each tile: the collision type a tile takes is
-/// recorded on the frame it is assigned, and a tile inherits its first frame's collision type. A
-/// <see cref="TiledMapImportOptions.CollisionSelector"/> that answers differently for two cells sharing
-/// one tile is still honoured - the second cell gets an explicit tile-level type.
+/// What is imported: orthogonal and isometric, finite maps whose layer data is CSV or base64
+/// (uncompressed, zlib or gzip); external and inline tile sets that cut their tiles from one grid image.
+/// Everything else is refused with a message naming the feature - a hexagonal, staggered or infinite map,
+/// a cell that shows a tile of a set holding one image per tile, and a tile set whose tiles are smaller
+/// than the map's grid cell. A set holding one image per tile that no cell uses is left out with a
+/// warning. Layer opacity, collision shapes and, on an orthogonal map, a tile offset that leaves the cell
+/// on the opposite side are not reproduced, and a warning says so.
 /// </para>
 /// <para>
 /// Repeating an import is only half idempotent, by design: a tilesheet already registered under its
@@ -49,27 +36,6 @@ namespace CodeBrix.GameEngine.KenneyAssets.Materialize;
 /// </remarks>
 internal sealed class TiledMapImporter
 {
-    /// <summary>
-    /// The character between a map's key and a tile set's name in the key of a tilesheet the import
-    /// registers. It is not a legal character in a Kenney asset key, so a tilesheet key can never
-    /// collide with an asset key.
-    /// </summary>
-    public const char TilesheetKeySeparator = '#';
-
-    //One import at a time. Two threads importing maps that share a tile set key would otherwise both
-    //  find the key unregistered, both bake a sheet, and the second registration would dispose the
-    //  first sheet while the first map's tiles were still pointing at it.
-    private readonly object _gate = new();
-
-    /// <summary>
-    /// Builds the registry key an imported map's tile set is registered as a tilesheet under.
-    /// </summary>
-    /// <param name="mapKey">The registry key of the map asset.</param>
-    /// <param name="tilesetName">The tile set's name, as the import settled on it.</param>
-    /// <returns>The tilesheet's key, of the form <c>&lt;map key&gt;#&lt;tile set name&gt;</c>.</returns>
-    public static string GetTilesheetKey(string mapKey, string tilesetName) =>
-        $"{mapKey}{TilesheetKeySeparator}{tilesetName}";
-
     /// <summary>
     /// Imports a tile map asset into a scene.
     /// </summary>
@@ -110,15 +76,31 @@ internal sealed class TiledMapImporter
             throw new UnsupportedGameAssetException(entry.Kind, key);
         }
 
-        TiledMapDocument map = ReadMap(entry);
+        options ??= new TiledMapImportOptions();
 
-        lock (_gate)
+        if (string.IsNullOrWhiteSpace(options.CollisionProfileName))
         {
-            return ImportCore(entry, key, scene, options ?? new TiledMapImportOptions(), map);
+            options = options with { CollisionProfileName = null };
         }
+
+        IKenneyArchive archive = entry.Pack.Archive;
+        TiledMap map = ReadMap(entry);
+        List<string> warnings = [.. map.Warnings];
+
+        map = map with
+        {
+            Tilesets = [.. map.Tilesets.Select((tileset, index) =>
+                PrepareTileset(archive, map, tileset, index, warnings))],
+            TileLayers = [.. map.TileLayers.Select(layer =>
+                PrepareLayer(map, layer, options.LayerFilter?.Invoke(layer.Name) ?? true, warnings))],
+        };
+        map = map with { Warnings = warnings };
+
+        return TiledMapParser.Translate(
+            () => map.ImportInto(key, scene, tileset => Decode(archive, tileset), options), entry.Path);
     }
 
-    private static TiledMapDocument ReadMap(KenneyAssetEntry entry)
+    private static TiledMap ReadMap(KenneyAssetEntry entry)
     {
         if (entry.TiledMap is { } parsed) { return parsed; }
 
@@ -132,347 +114,167 @@ internal sealed class TiledMapImporter
         return TiledMapParser.ParseMap(entry.Pack.Archive.ReadText(entry.Path), entry.Path);
     }
 
-    private static TiledMapImport ImportCore(
-        KenneyAssetEntry entry,
-        string key,
-        Scene scene,
-        TiledMapImportOptions options,
-        TiledMapDocument map)
+    //Reads the tile set if it has a document of its own, finds its image in the bundle - the image's
+    //  FileName is an archive path afterwards - and takes out what this library does not reproduce
+    private static TiledTileset PrepareTileset(
+        IKenneyArchive archive, TiledMap map, TiledTileset tileset, int index, List<string> warnings)
     {
-        List<string> warnings = [];
+        if (!tileset.IsRead) { tileset = ReadExternal(archive, map, tileset); }
 
-        //Whatever the parser could not reproduce - an image layer, a layer group - is already a
-        //  warning on the document, and it is the import's business too.
-        foreach (string warning in map.Warnings)
+        string label = Label(tileset, index);
+
+        //The engine leaves such a tile set out with a warning, and refuses a layer that uses it
+        if (tileset.IsImageCollection) { return tileset; }
+
+        if (tileset.Image is not { Source.Length: > 0 } image)
         {
-            AddWarning(warnings, warning);
+            throw new UnsupportedGameAssetException(
+                $"{label} names no image, and an engine tilesheet cuts its tiles from one grid image.");
         }
 
-        TiledTilesheetBuilder builder = new(entry.Pack.Archive, map, key, warnings);
-        IReadOnlyList<TiledImportedTileset> tilesets = builder.BuildAll();
-        Dictionary<FrameIdentity, TileCollisionType> frameCollisionTypes = [];
-        List<SceneLayer> layers = [];
-
-        foreach (TiledTileLayer layer in map.TileLayers)
+        if (tileset.TileWidth < map.TileWidth || tileset.TileHeight < map.TileHeight)
         {
-            if (options.LayerFilter is not null && !options.LayerFilter(layer.Name)) { continue; }
-
-            layers.Add(ImportLayer(scene, map, layer, tilesets, options, warnings, frameCollisionTypes));
+            throw new UnsupportedGameAssetException(
+                $"{label} has {tileset.TileWidth} by {tileset.TileHeight} pixel tiles, which are " +
+                $"smaller than the map's {map.TileWidth} by {map.TileHeight} pixel grid cell; a tile " +
+                "set smaller than the grid cannot be imported.");
         }
 
-        return new TiledMapImport
+        int shapes = tileset.Tiles.Count(tile => tile.HasCollisionShapes);
+
+        if (shapes > 0)
         {
-            Scene = scene,
-            Layers = layers,
-            Tilesheets = [.. tilesets.Select(tileset => tileset.Sheet)],
-            ObjectGroups = options.ImportObjectLayers
-                ? BuildObjectGroups(map, tilesets, warnings)
-                : [],
-            MapSizePx = new Size(map.Width * map.TileWidth, map.Height * map.TileHeight),
-            TileSize = new Size(map.TileWidth, map.TileHeight),
-            Warnings = warnings,
+            warnings.Add(
+                $"{label} gives {shapes} of its tiles their own collision shapes; an engine tile " +
+                "collides as a rectangle, so the shapes were not imported.");
+        }
+
+        //An inline tile set's image is written relative to the map, an external one's relative to its
+        //  own document. Resolution is strict on purpose: a bundle can hold several same-named images
+        //  and guessing one would put the wrong art on the map.
+        string imagePath = archive.ResolveDependencyPath(tileset.DocumentPath, image.Source)
+            ?? throw new FileNotFoundException(
+                $"{label} names the image '{image.Source}', which is not in '{archive.SourcePath}' " +
+                $"relative to '{tileset.DocumentPath}' or any folder above it.",
+                image.Source);
+
+        return tileset with
+        {
+            Image = image with { FileName = imagePath, TransparentColor = null },
+            TileOffset = map.Orientation == TiledOrientation.Orthogonal
+                ? ClampTileOffset(map, tileset, label, warnings)
+                : tileset.TileOffset,
+            Tiles = shapes == 0
+                ? tileset.Tiles
+                : [.. tileset.Tiles.Select(tile => tile with { Collision = null })],
         };
     }
 
-    private static SceneLayer ImportLayer(
-        Scene scene,
-        TiledMapDocument map,
-        TiledTileLayer layer,
-        IReadOnlyList<TiledImportedTileset> tilesets,
-        TiledMapImportOptions options,
-        List<string> warnings,
-        Dictionary<FrameIdentity, TileCollisionType> frameCollisionTypes)
+    private static TiledTileset ReadExternal(IKenneyArchive archive, TiledMap map, TiledTileset reference)
     {
-        SceneLayer sceneLayer = scene.AddLayer(
-            columnCount: map.Width,
-            rowCount: map.Height,
-            width: map.TileWidth,
-            height: map.TileHeight,
-            zOrder: options.ZOrderBase + layer.DocumentIndex,
-            parallax: ResolveParallax(layer, options, warnings),
-            coordinateSystem: CoordinateSystemTypes.Orthogonal);
+        string path = archive.ResolveDependencyPath(map.DocumentPath, reference.Source)
+            ?? throw new FileNotFoundException(
+                $"Tiled map '{map.DocumentPath}' references the tile set '{reference.Source}', which is not " +
+                $"in '{archive.SourcePath}' relative to the map or any folder above it.",
+                reference.Source ?? string.Empty);
 
-        sceneLayer.Visible = layer.Visible && layer.Opacity > 0f;
-
-        //A layer offset moves the layer's content; the engine's origin is the pixel the content is
-        //  drawn back from, so it is the offset negated.
-        if (layer.OffsetX != 0f || layer.OffsetY != 0f)
+        return TiledMapParser.ParseTileset(archive.ReadText(path), path) with
         {
-            sceneLayer.OriginPx = new Point(
-                -(int)MathF.Round(layer.OffsetX), -(int)MathF.Round(layer.OffsetY));
+            FirstGid = reference.FirstGid,
+            Source = reference.Source,
+        };
+    }
+
+    //A tile stands on the bottom left corner of its cell, moved by the tile offset. Its picture is kept
+    //  over the whole cell: it may go beyond it, but not leave it on one side.
+    private static Point ClampTileOffset(
+        TiledMap map, TiledTileset tileset, string label, List<string> warnings)
+    {
+        Point offset = tileset.TileOffset;
+        Point clamped = new(
+            Math.Clamp(offset.X, map.TileWidth - tileset.TileWidth, 0),
+            Math.Clamp(offset.Y, 0, tileset.TileHeight - map.TileHeight));
+
+        if (clamped != offset)
+        {
+            warnings.Add(
+                $"{label} has a tile offset of {offset.X}, {offset.Y} pixels that would place its tiles " +
+                "outside the cell on the opposite side; the offset was clamped, so those tiles sit at the " +
+                "edge of their cell instead.");
         }
 
-        if (!string.IsNullOrWhiteSpace(options.CollisionProfileName))
-        {
-            sceneLayer.DefaultTileCollisionProfile = options.CollisionProfileName;
-        }
+        return clamped;
+    }
 
-        if (layer.Opacity <= 0f)
+    private static TiledTileLayer PrepareLayer(
+        TiledMap map, TiledTileLayer layer, bool isImported, List<string> warnings)
+    {
+        if (isImported && layer.Opacity <= 0f)
         {
-            AddWarning(
-                warnings,
+            warnings.Add(
                 $"Layer '{layer.Name}' has an opacity of {layer.Opacity} in the map; the engine has no " +
                 "per-layer opacity, so the layer was imported hidden.");
         }
-        else if (layer.Opacity < 1f)
+        else if (isImported && layer.Opacity < 1f)
         {
-            AddWarning(
-                warnings,
+            warnings.Add(
                 $"Layer '{layer.Name}' has an opacity of {layer.Opacity} in the map; the engine has no " +
                 "per-layer opacity, so the layer was imported fully opaque.");
         }
 
         if (layer.Width != map.Width || layer.Height != map.Height)
         {
-            AddWarning(
-                warnings,
-                $"Layer '{layer.Name}' is {layer.Width} by {layer.Height} tiles while the map's grid is " +
-                $"{map.Width} by {map.Height}; only the cells inside the map's grid were imported.");
-        }
-
-        int columns = Math.Min(layer.Width, map.Width);
-        int rows = Math.Min(layer.Height, map.Height);
-
-        for (int row = 0; row < rows; row++)
-        {
-            for (int column = 0; column < columns; column++)
+            if (isImported)
             {
-                AssignTile(
-                    sceneLayer,
-                    layer,
-                    column,
-                    row,
-                    tilesets,
-                    options,
-                    warnings,
-                    frameCollisionTypes);
+                warnings.Add(
+                    $"Layer '{layer.Name}' is {layer.Width} by {layer.Height} tiles while the map's grid is " +
+                    $"{map.Width} by {map.Height}; only the cells inside the map's grid were imported.");
             }
+
+            layer = CropToGrid(map, layer);
         }
 
-        return sceneLayer;
+        return layer with { Visible = layer.Visible && layer.Opacity > 0f, Opacity = 1f, TintColor = null };
     }
 
-    private static void AssignTile(
-        SceneLayer sceneLayer,
-        TiledTileLayer layer,
-        int column,
-        int row,
-        IReadOnlyList<TiledImportedTileset> tilesets,
-        TiledMapImportOptions options,
-        List<string> warnings,
-        Dictionary<FrameIdentity, TileCollisionType> frameCollisionTypes)
+    private static TiledTileLayer CropToGrid(TiledMap map, TiledTileLayer layer)
     {
-        uint cell = layer.Gids[(row * layer.Width) + column];
-
-        if (TiledGid.IsEmpty(cell)) { return; }
-
-        uint globalTileId = TiledGid.GetTileId(cell);
-        TiledImportedTileset? tileset = FindTileset(tilesets, globalTileId);
-
-        if (tileset is null)
+        if ((long)map.Width * map.Height > TiledMap.MaxLayerCells)
         {
-            AddWarning(
-                warnings,
-                $"Global tile id {globalTileId} belongs to none of the map's tile sets; every cell " +
-                "holding it was left empty.");
-            return;
+            throw new TiledMapParseException(
+                $"Tiled map '{map.DocumentPath}' is {map.Width} by {map.Height} tiles, more than the " +
+                $"{TiledMap.MaxLayerCells} the engine reads into one layer.",
+                map.DocumentPath);
         }
 
-        int localTileId = (int)globalTileId - tileset.FirstGid;
+        uint[] gids = new uint[map.Width * map.Height];
 
-        if (!tileset.ContainsTile(localTileId))
+        for (int row = 0; row < Math.Min(map.Height, layer.Height); row++)
         {
-            AddWarning(
-                warnings,
-                $"Global tile id {globalTileId} is past the end of tile set '{tileset.Name}', which " +
-                $"holds {tileset.TileCount} tiles; every cell holding it was left empty.");
-            return;
+            Array.Copy(
+                layer.Gids, row * layer.Width, gids, row * map.Width, Math.Min(map.Width, layer.Width));
         }
 
-        uint flipFlags = tileset.MapFlipFlags(TiledGid.GetFlipFlags(cell));
-
-        if (!tileset.TryGetRegionName(flipFlags, out string? regionName))
-        {
-            //Adopt() has already said which region the registered sheet is missing.
-            return;
-        }
-
-        SceneLayerTile? tile = sceneLayer[column, row];
-
-        if (tile is null) { return; }
-
-        int frameColumn = tileset.GetColumn(localTileId);
-        int frameRow = tileset.GetRow(localTileId);
-        FrameIdentity identity = new(tileset.SheetKey, flipFlags, localTileId);
-        bool firstUse = !frameCollisionTypes.TryGetValue(
-            identity, out TileCollisionType frameCollisionType);
-        TileCollisionType cellCollisionType = frameCollisionType;
-
-        if (firstUse || options.CollisionSelector is not null)
-        {
-            TiledTilesetTile? declared = tileset.GetTile(localTileId);
-            TiledTileInfo info = new()
-            {
-                LayerName = layer.Name,
-                Column = column,
-                Row = row,
-                GlobalTileId = (int)globalTileId,
-                LocalTileId = localTileId,
-                TilesetName = tileset.Name,
-                TileType = declared?.Type,
-                TileProperties = declared?.Properties ?? TiledProperties.Empty,
-                TilesetProperties = tileset.Document.Properties,
-                FlippedHorizontally = TiledGid.IsFlippedHorizontally(cell),
-                FlippedVertically = TiledGid.IsFlippedVertically(cell),
-                FlippedDiagonally = TiledGid.IsFlippedDiagonally(cell),
-            };
-
-            cellCollisionType = options.CollisionSelector is { } selector
-                ? selector(info)
-                : TiledCollisionDefaults.Resolve(info);
-        }
-
-        if (firstUse)
-        {
-            //The first cell to use a frame decides what the frame itself collides as, so every other
-            //  cell using it inherits that with no per-tile work at all.
-            frameCollisionType = cellCollisionType;
-            frameCollisionTypes[identity] = frameCollisionType;
-
-            if (frameCollisionType != TileCollisionType.None)
-            {
-                tileset.Sheet.GetRegion(regionName)
-                    ?.SetFrameCollisionType(frameColumn, frameRow, frameCollisionType);
-            }
-        }
-
-        tile.CurrentFrame = new Frame(tileset.Sheet, regionName, frameColumn, frameRow);
-
-        //The frame has already given the tile its collision type; only a cell whose selector answered
-        //  differently from its own frame needs an explicit tile-level value.
-        if (cellCollisionType != frameCollisionType)
-        {
-            tile.CollisionType = cellCollisionType;
-        }
+        return layer with { Width = map.Width, Height = map.Height, Gids = gids };
     }
 
-    private static TiledImportedTileset? FindTileset(
-        IReadOnlyList<TiledImportedTileset> tilesets, uint globalTileId)
+    private static GfxBitmap Decode(IKenneyArchive archive, TiledTileset tileset)
     {
-        TiledImportedTileset? owner = null;
+        string imagePath = tileset.Image!.FileName;
+        using Stream stream = archive.Open(imagePath);
 
-        foreach (TiledImportedTileset tileset in tilesets)
-        {
-            if (tileset.FirstGid <= globalTileId && (owner is null || tileset.FirstGid > owner.FirstGid))
-            {
-                owner = tileset;
-            }
-        }
-
-        return owner;
+        return GfxBitmap.Decode(stream)
+            ?? throw new InvalidDataException(
+                $"The Tiled tile set '{tileset.Name}' names the image '{imagePath}', which could not be " +
+                "decoded.");
     }
 
-    private static float ResolveParallax(
-        TiledTileLayer layer, TiledMapImportOptions options, List<string> warnings)
+    private static string Label(TiledTileset tileset, int index)
     {
-        if (layer.ParallaxX != layer.ParallaxY)
-        {
-            AddWarning(
-                warnings,
-                $"Layer '{layer.Name}' scrolls at {layer.ParallaxX} horizontally and " +
-                $"{layer.ParallaxY} vertically; the engine has one parallax factor per layer, so the " +
-                "horizontal one was used.");
-        }
+        if (tileset.Source is not null) { return $"Tiled tile set '{tileset.DocumentPath}'"; }
 
-        //A layer that says nothing about parallax takes the caller's value; one that does keeps its own.
-        return layer.ParallaxX == 1f && layer.ParallaxY == 1f ? options.Parallax : layer.ParallaxX;
+        return tileset.Name.Length > 0
+            ? $"The inline Tiled tile set '{tileset.Name}'"
+            : $"The inline Tiled tile set at position {index}";
     }
-
-    private static IReadOnlyList<TiledObjectGroup> BuildObjectGroups(
-        TiledMapDocument map, IReadOnlyList<TiledImportedTileset> tilesets, List<string> warnings)
-    {
-        List<TiledObjectGroup> groups = [];
-
-        foreach (TiledObjectLayer layer in map.ObjectLayers)
-        {
-            groups.Add(new TiledObjectGroup
-            {
-                Name = layer.Name,
-                Objects =
-                [
-                    .. layer.Objects.Select(mapObject => new TiledObject
-                    {
-                        Id = mapObject.Id,
-                        Name = mapObject.Name,
-                        Type = mapObject.Type,
-                        Bounds = new RectangleF(
-                            mapObject.X, mapObject.Y, mapObject.Width, mapObject.Height),
-                        Rotation = mapObject.Rotation,
-                        Visible = mapObject.Visible,
-                        Tile = BuildObjectTileInfo(layer, mapObject, tilesets, warnings),
-                        Properties = mapObject.Properties,
-                    }),
-                ],
-                Offset = new PointF(layer.OffsetX, layer.OffsetY),
-                Visible = layer.Visible,
-                Opacity = layer.Opacity,
-                DocumentIndex = layer.DocumentIndex,
-                Properties = layer.Properties,
-            });
-        }
-
-        return groups;
-    }
-
-    //A tile object names a tile of one of the map's tile sets; a shape, point or text object does not
-    private static TiledTileInfo? BuildObjectTileInfo(
-        TiledObjectLayer layer,
-        TiledMapObject mapObject,
-        IReadOnlyList<TiledImportedTileset> tilesets,
-        List<string> warnings)
-    {
-        if (TiledGid.IsEmpty(mapObject.Gid)) { return null; }
-
-        uint globalTileId = TiledGid.GetTileId(mapObject.Gid);
-        TiledImportedTileset? tileset = FindTileset(tilesets, globalTileId);
-        int localTileId = tileset is null ? -1 : (int)globalTileId - tileset.FirstGid;
-
-        if (tileset is null || !tileset.ContainsTile(localTileId))
-        {
-            AddWarning(
-                warnings,
-                $"Object {mapObject.Id} of object layer '{layer.Name}' draws global tile id " +
-                $"{globalTileId}, which none of the map's tile sets holds; the object is reported " +
-                "without its tile.");
-            return null;
-        }
-
-        TiledTilesetTile? declared = tileset.GetTile(localTileId);
-
-        //Column and Row are zero by contract: an object sits at pixel coordinates, not in a grid cell
-        return new TiledTileInfo
-        {
-            LayerName = layer.Name,
-            GlobalTileId = (int)globalTileId,
-            LocalTileId = localTileId,
-            TilesetName = tileset.Name,
-            TileType = declared?.Type,
-            TileProperties = declared?.Properties ?? TiledProperties.Empty,
-            TilesetProperties = tileset.Document.Properties,
-            FlippedHorizontally = TiledGid.IsFlippedHorizontally(mapObject.Gid),
-            FlippedVertically = TiledGid.IsFlippedVertically(mapObject.Gid),
-            FlippedDiagonally = TiledGid.IsFlippedDiagonally(mapObject.Gid),
-        };
-    }
-
-    private static void AddWarning(List<string> warnings, string message)
-    {
-        if (!warnings.Contains(message, StringComparer.Ordinal))
-        {
-            warnings.Add(message);
-        }
-    }
-
-    //A frame of one imported map: which sheet, which flipped variant of it, and which tile.
-    private readonly record struct FrameIdentity(string SheetKey, uint FlipFlags, int LocalTileId);
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
 using CodeBrix.GameEngine.Rendering;
@@ -32,15 +31,10 @@ namespace CodeBrix.GameEngine.Drawing.Direct.DrawLists; //CodeBrix (not from Gon
 /// </remarks>
 public sealed class DrawListDrawing : DirectDrawingBase
 {
-    private const int MaxCachedFonts = 64;
-
     private readonly Func<DrawListSnapshot?> _source;
-    private readonly Dictionary<(GfxTypeface Typeface, float Size), GfxFont> _fonts = new();
-    private readonly GfxPaint _imagePaint = new() { IsAntialias = true };
-    private readonly GfxPaint _fillPaint = new() { IsAntialias = true, Style = GfxPaintStyle.Fill };
-    private readonly GfxPaint _strokePaint = new() { IsAntialias = true, Style = GfxPaintStyle.Stroke };
-    private readonly GfxPaint _textPaint = new() { IsAntialias = true };
+    private readonly DrawListPainter _painter = new();
     private DrawListSnapshot _current = DrawListSnapshot.Empty;
+    private long _targetVersion;
 
     /// <summary>Creates a drawing on a scene layer that paints a draw list's published snapshots.</summary>
     /// <param name="renderSurfaceHost">The render surface host.</param>
@@ -116,9 +110,13 @@ public sealed class DrawListDrawing : DirectDrawingBase
     /// </summary>
     public DrawListSnapshot Current => Volatile.Read(ref _current);
 
+    //For tests
+    internal int FontCount => _painter.FontCount;
+
     /// <summary>
-    /// Advances fades and reveals, takes the source's latest snapshot as <see cref="Current"/>, and marks the drawing
-    /// dirty when that snapshot is a different one than before.
+    /// Advances fades and reveals, takes the source's latest snapshot as <see cref="Current"/>, draws what it draws into render
+    /// targets (once per snapshot, also while this drawing is hidden), and marks the drawing dirty when the snapshot is a
+    /// different one than before or a render target it shows has a new picture.
     /// </summary>
     /// <param name="tick">The engine tick.</param>
     public override void Update(long tick)
@@ -128,7 +126,14 @@ public sealed class DrawListDrawing : DirectDrawingBase
         var latest = _source() ?? DrawListSnapshot.Empty;
         if (!ReferenceEquals(latest, _current))
         {
+            _painter.PaintTargets(latest, FilterQuality);
             Volatile.Write(ref _current, latest);
+            _targetVersion = latest.TargetVersion;
+            ForceRefresh();
+        }
+        else if (latest.NamesTargets && latest.TargetVersion is var version && version != _targetVersion)
+        {
+            _targetVersion = version;
             ForceRefresh();
         }
     }
@@ -142,14 +147,12 @@ public sealed class DrawListDrawing : DirectDrawingBase
 
         //The snapshot Update took, because it is the one the drawing was marked dirty for
         var snapshot = Volatile.Read(ref _current);
-        var commands = snapshot.CommandArray;
-        if (commands.Length == 0)
+        if (snapshot.CommandArray.Length == 0)
             return;
 
         var source = Mode == DirectDrawingMode.SceneLayer ? WorldBounds : ScreenBounds;
         var scaleX = source.Width > 0 ? destRectScreen.Width / source.Width : 1f;
         var scaleY = source.Height > 0 ? destRectScreen.Height / source.Height : 1f;
-        var sampling = FilterQuality.ToSamplingOptions();
 
         canvas.Save();
         canvas.ClipRect(new GfxRect(destRectScreen.Left, destRectScreen.Top, destRectScreen.Right, destRectScreen.Bottom));
@@ -158,39 +161,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
             canvas.Scale(scaleX, scaleY);
         canvas.Translate(-source.Left, -source.Top);
 
-        for (var i = 0; i < commands.Length; i++)
-        {
-            ref readonly var command = ref commands[i];
-            if (command.Alpha <= 0)
-                continue;
-
-            var rotated = command.Rotation != 0;
-            if (rotated)
-            {
-                canvas.Save();
-                canvas.RotateDegrees(command.Rotation, command.X, command.Y);
-            }
-
-            switch (command.Kind)
-            {
-                case DrawCommandKind.Image:
-                    DrawImage(canvas, command, sampling);
-                    break;
-                case DrawCommandKind.Rectangle:
-                    DrawRectangle(canvas, command);
-                    break;
-                case DrawCommandKind.Circle:
-                    DrawCircle(canvas, command);
-                    break;
-                case DrawCommandKind.Text:
-                    DrawText(canvas, command);
-                    break;
-            }
-
-            if (rotated)
-                canvas.Restore();
-        }
-
+        _painter.Paint(canvas, snapshot, FilterQuality);
         canvas.Restore();
     }
 
@@ -199,11 +170,7 @@ public sealed class DrawListDrawing : DirectDrawingBase
     {
         if (disposing)
         {
-            _imagePaint.Dispose();
-            _fillPaint.Dispose();
-            _strokePaint.Dispose();
-            _textPaint.Dispose();
-            ClearFonts();
+            _painter.Dispose();
         }
 
         base.Dispose(disposing);
@@ -221,104 +188,5 @@ public sealed class DrawListDrawing : DirectDrawingBase
     {
         ArgumentNullException.ThrowIfNull(list);
         return () => list.Published;
-    }
-
-    private static GfxColor WithAlpha(GfxColor color, float alpha) =>
-        alpha >= 1f ? color : color.WithAlpha((byte)Math.Clamp(color.Alpha * alpha, 0f, 255f));
-
-    private static GfxRect BoxOf(in DrawCommand command) =>
-        new(command.X - (command.Width / 2), command.Y - (command.Height / 2), command.X + (command.Width / 2),
-            command.Y + (command.Height / 2));
-
-    private void DrawImage(GfxCanvas canvas, in DrawCommand command, GfxSamplingOptions sampling)
-    {
-        var image = command.Image;
-        if (image == null || image.Width <= 0 || image.Height <= 0)
-            return;
-
-        GfxRect box;
-        if (command.Fit == DrawImageFit.Stretch)
-        {
-            box = BoxOf(command);
-        }
-        else
-        {
-            var scale = Math.Min(command.Width / image.Width, command.Height / image.Height);
-            var halfWidth = image.Width * scale / 2f;
-            var halfHeight = image.Height * scale / 2f;
-            box = new GfxRect(command.X - halfWidth, command.Y - halfHeight, command.X + halfWidth, command.Y + halfHeight);
-        }
-
-        _imagePaint.Color = GfxColors.White.WithAlpha((byte)(255 * command.Alpha));
-        canvas.DrawImage(image, box, sampling, _imagePaint);
-    }
-
-    private void DrawRectangle(GfxCanvas canvas, in DrawCommand command)
-    {
-        var rect = BoxOf(command);
-        if (command.Color.Alpha != 0)
-        {
-            _fillPaint.Color = WithAlpha(command.Color, command.Alpha);
-            canvas.DrawRoundRect(rect, command.CornerRadius, command.CornerRadius, _fillPaint);
-        }
-
-        if (command.StrokeColor.Alpha != 0 && command.StrokeWidth > 0)
-        {
-            _strokePaint.Color = WithAlpha(command.StrokeColor, command.Alpha);
-            _strokePaint.StrokeWidth = command.StrokeWidth;
-            canvas.DrawRoundRect(rect, command.CornerRadius, command.CornerRadius, _strokePaint);
-        }
-    }
-
-    private void DrawCircle(GfxCanvas canvas, in DrawCommand command)
-    {
-        var radius = command.Width / 2;
-        if (command.Color.Alpha != 0)
-        {
-            _fillPaint.Color = WithAlpha(command.Color, command.Alpha);
-            canvas.DrawCircle(command.X, command.Y, radius, _fillPaint);
-        }
-
-        if (command.StrokeColor.Alpha != 0 && command.StrokeWidth > 0)
-        {
-            _strokePaint.Color = WithAlpha(command.StrokeColor, command.Alpha);
-            _strokePaint.StrokeWidth = command.StrokeWidth;
-            canvas.DrawCircle(command.X, command.Y, radius, _strokePaint);
-        }
-    }
-
-    private void DrawText(GfxCanvas canvas, in DrawCommand command)
-    {
-        if (string.IsNullOrEmpty(command.Text) || command.Typeface == null || command.FontSize <= 0)
-            return;
-
-        var font = FontFor(command.Typeface, command.FontSize);
-        var metrics = font.Metrics;
-        var baseline = command.Y - ((metrics.Ascent + metrics.Descent) / 2f);
-        _textPaint.Color = WithAlpha(command.Color, command.Alpha);
-        canvas.DrawText(command.Text, command.X, baseline, command.TextAlign, font, _textPaint);
-    }
-
-    //Painting runs on the engine thread, so the font cache needs no lock; it is emptied when a game animates through many sizes
-    private GfxFont FontFor(GfxTypeface typeface, float size)
-    {
-        var key = (typeface, size);
-        if (_fonts.TryGetValue(key, out var font))
-            return font;
-
-        if (_fonts.Count >= MaxCachedFonts)
-            ClearFonts();
-
-        font = new GfxFont(typeface, size) { Subpixel = true, Edging = GfxFontEdging.Antialias };
-        _fonts[key] = font;
-        return font;
-    }
-
-    private void ClearFonts()
-    {
-        foreach (var font in _fonts.Values)
-            font.Dispose();
-
-        _fonts.Clear();
     }
 }

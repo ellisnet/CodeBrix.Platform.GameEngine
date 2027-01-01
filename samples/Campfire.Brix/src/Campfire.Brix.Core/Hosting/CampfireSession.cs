@@ -9,6 +9,7 @@ using CodeBrix.GameEngine.Timers;
 using System;
 using System.Numerics;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Campfire.Brix.Hosting;
 
@@ -32,7 +33,7 @@ public sealed class CampfireSession
     private readonly GameControls _controls = new();
     private readonly GameSounds _sounds = new();
     private readonly GameRumble _rumble;
-    private readonly GameSettings _settings = GameSettings.Load();
+    private readonly GameSettings _settings = new();
     private readonly CampfireScreens _screens;
     private readonly StepFeed<GameSnapshot> _feed;
     private readonly Action<GameDisplay> _show;
@@ -63,9 +64,14 @@ public sealed class CampfireSession
     /// <summary>Gets the screens before, between and after the games.</summary>
     public GameScreens Screens => _screens.Screens;
 
-    /// <summary>Starts the engine, which has its keyboard and its controllers already. Call it on the thread of the page.</summary>
-    public void Start()
+    /// <summary>
+    /// Reads the settings and starts the engine, which has its keyboard and its controllers already. Call it on the thread of
+    /// the page.
+    /// </summary>
+    /// <returns>A task that ends when the engine runs.</returns>
+    public async Task StartAsync()
     {
+        await _settings.LoadAsync();
         _engine.Initialize();
         _engine.Configuration.FixedUpdateRate = StepsPerSecond;
         _sounds.Load();

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -49,6 +50,70 @@ public sealed class ColliderRegistry
     /// Gets or sets the scene layer whose repetition lattice this registry queries through.
     /// </summary>
     internal CodeBrix.GameEngine.Scenes.SceneLayer? SceneLayer { get; set; }
+
+    /// <summary>The value of <see cref="TeleportDistancePx"/> at the start.</summary>
+    public const float DefaultTeleportDistancePx = 512f;
+
+    // Where each swept mover was at the end of the last collision step; the others are not in it.
+    private readonly Dictionary<ICollider, Aabb> _previousBounds = [];
+    private float _teleportDistancePx = DefaultTeleportDistancePx;
+
+    /// <summary>
+    /// Gets or sets how far, in world pixels, a swept mover can come between two collision steps. A longer move is
+    /// a jump to another place: it is resolved where it ends and nothing on the way stops it. It matters only for
+    /// movers swept with <see cref="CodeBrix.GameEngine.Scenes.SceneLayer.SweepFastMovers"/> or
+    /// <see cref="CodeBrix.GameEngine.Drawing.Sprites.Sprite.SweepFastMovement"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not finite or is negative.</exception>
+    public float TeleportDistancePx
+    {
+        get => _teleportDistancePx;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The distance must be finite and not negative.");
+
+            _teleportDistancePx = value;
+        }
+    }
+
+    /// <summary>
+    /// Makes the next move of a swept mover a jump to another place, whatever its length. Call it after you have
+    /// put the mover somewhere else on purpose, for example through a door; otherwise the first wall on the way
+    /// stops it. For a sprite use <see cref="CodeBrix.GameEngine.Drawing.Sprites.Sprite.ForgetMotion"/>.
+    /// </summary>
+    /// <param name="collider">The collider of the mover.</param>
+    public void ForgetMotion(ICollider collider)
+    {
+        if (_previousBounds.Count > 0 && collider is not null)
+            _previousBounds.Remove(collider);
+    }
+
+    internal bool IsDynamicMember(ICollider collider) => _dynamic.Contains(collider);
+
+    internal void ForgetAllMotion() => _previousBounds.Clear();
+
+    internal void RememberBounds(ICollider collider, in Aabb bounds) => _previousBounds[collider] = bounds;
+
+    /// <summary>
+    /// Gets how far a swept mover came since the last collision step; zero when that is not known or was a jump.
+    /// </summary>
+    /// <param name="collider">The collider of the mover.</param>
+    /// <param name="now">Where it is now.</param>
+    internal Vector2 GetMotion(ICollider collider, in Aabb now)
+    {
+        if (!_previousBounds.TryGetValue(collider, out var before))
+            return Vector2.Zero;
+
+        var from = before.Center;
+
+        // On a wrapped layer a mover may have been put back by a whole period: what counts is the short way.
+        if (SceneLayer is { } layer && (layer.WrapHorizontally || layer.WrapVertically))
+            from = layer.GetPeriod().Nearest(from, now.Center);
+
+        var motion = new Vector2(now.Center.X - from.X, now.Center.Y - from.Y);
+        return motion.Length() <= _teleportDistancePx ? motion : Vector2.Zero;
+    }
 
     /// <summary>
     /// Queries canonical colliders with translated bounds for every overlapping wrapped instance.
@@ -196,6 +261,8 @@ public sealed class ColliderRegistry
     {
         if (collider is null)
             return;
+
+        ForgetMotion(collider);
 
         if (!collider.IsStatic)
             _dynamic.Remove(collider);

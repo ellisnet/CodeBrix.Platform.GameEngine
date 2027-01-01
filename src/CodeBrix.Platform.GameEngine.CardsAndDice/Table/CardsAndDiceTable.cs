@@ -30,6 +30,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
     /// <summary>Duration of the embedded Vorbis shuffle clip, in seconds. Shuffles use real time to stay synchronized with audio.</summary>
     public const double ShuffleDurationSeconds = 3.063492;
 
+    private const double FlipSeconds = .3;
     private const string SoundFolder = "sounds/";
 
     private sealed class Visual
@@ -39,6 +40,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
         public float Width, Height, Angle, TargetAngle;
         public bool Face;
         public double FlipLeft;
+        public bool IsSettled => FlipLeft <= 0 && Vector2.DistanceSquared(Position, Target) <= .25f && Math.Abs(Angle - TargetAngle) <= .1f;
     }
     private readonly List<TableArea> _areas = [];
     private readonly List<TableDie> _dice = [];
@@ -56,8 +58,9 @@ public sealed partial class CardsAndDiceTable : IDisposable
     private double _lastTime;
     private bool _disposed, _wasBusy;
     private Visual? _drag;
-    private Vector2 _grab, _press, _pointer;
-    private bool _dragMoved;
+    private Vector2 _grab, _press;
+    private Vector2? _pointer;
+    private bool _dragMoved, _inputEnabled = true;
     private TableArea? _dropHighlight;
     private float _speed = 1;
     private readonly DrawList _list = new();
@@ -77,16 +80,21 @@ public sealed partial class CardsAndDiceTable : IDisposable
     public bool SoundEnabled { get; set; }
     /// <summary>Enables card dragging. Click and inspection events remain available.</summary>
     public bool DragEnabled { get; set; } = true;
-    /// <summary>Disables pointer interaction, for example while the game displays a modal inspector.</summary>
-    public bool InputEnabled { get; set; } = true;
+    /// <summary>
+    /// Disables pointer interaction, for example while the game displays a modal inspector. Turning it off cancels a
+    /// drag at once.
+    /// </summary>
+    public bool InputEnabled { get => _inputEnabled; set { _inputEnabled = value; if (!value) CancelDrag(); } }
     /// <summary>
     /// The typeface of the labels on the dice, for example one loaded from a font file the game ships. The caller
     /// keeps ownership; dispose it after the table. <see langword="null"/> (the default) uses the default typeface
     /// of the computer.
     /// </summary>
     public GfxTypeface? LabelTypeface { get; set; }
-    /// <summary>Whether cards are moving/flipping or dice are rolling.</summary>
-    public bool IsAnimating => IsDealing || _areas.Any(a => a.ShuffleLeft > 0) || _dice.Any(d => d.RollLeft > 0) || _visuals.Values.Any(v => v.FlipLeft > 0 || Vector2.DistanceSquared(v.Position, v.Target) > .25f || Math.Abs(v.Angle - v.TargetAngle) > .1f);
+    /// <summary>Colors and sizes of the boxes, shadows, outlines and labels the table draws.</summary>
+    public TableStyle Style { get; } = new();
+    /// <summary>Whether cards are moving/flipping, dice are rolling, or queued deals and steps remain.</summary>
+    public bool IsAnimating => _flight != null || _steps.Count > 0 || IsStepWaiting || _areas.Any(a => a.IsShuffling) || AnyDieRolling() || _visuals.Values.Any(v => !v.IsSettled);
     /// <summary>Raised on a card click; the game chooses what selection means.</summary>
     public event Action<Card>? CardClicked;
     /// <summary>Raised on a die click; the default behavior toggles its hold flag first.</summary>
@@ -97,8 +105,6 @@ public sealed partial class CardsAndDiceTable : IDisposable
     public event Action<Card, TableArea>? CardDropped;
     /// <summary>Raised once when all current animations settle.</summary>
     public event Action? AnimationsCompleted;
-    /// <summary>Raised after rolling, with the logical faces already chosen.</summary>
-    public event Action<IReadOnlyList<DieFace>>? DiceRolled;
 
     /// <summary>
     /// Registers custom SVG text under a unique key. No disk access is performed. The picture is drawn into
@@ -151,10 +157,17 @@ public sealed partial class CardsAndDiceTable : IDisposable
         if (_dice.Any(d => ReferenceEquals(d.Die, die))) throw new ArgumentException("Die already placed.", nameof(die));
         var item = new TableDie(die, center, size); _dice.Add(item); return item;
     }
-    /// <summary>Clears placement and interaction state. Logical piles and dice remain usable.</summary>
+    /// <summary>Takes a die off the table. The die itself remains usable.</summary>
+    /// <param name="die">The die to remove.</param>
+    /// <returns><see langword="true"/> if the die was on this table; otherwise, <see langword="false"/>.</returns>
+    public bool RemoveDie(TableDie die)
+    {
+        Check(); ArgumentNullException.ThrowIfNull(die); return _dice.Remove(die);
+    }
+    /// <summary>Clears placement and interaction state and cancels queued deals and steps. Logical piles and dice remain usable.</summary>
     public void Clear()
     {
-        Check(); CancelPreparation(); CancelDeals(); CancelDrag(); _areas.Clear(); _dice.Clear(); _visuals.Clear(); _drawOrder.Clear(); _wasBusy = false;
+        Check(); CancelPreparation(); CancelSteps(); CancelDrag(); _areas.Clear(); _dice.Clear(); _visuals.Clear(); _drawOrder.Clear(); _wasBusy = false;
     }
     /// <summary>
     /// Prepares both sides of cards in the table-owned image cache. Call during setup/loading,
@@ -176,14 +189,30 @@ public sealed partial class CardsAndDiceTable : IDisposable
         var area = _areas.FirstOrDefault(a => ReferenceEquals(a.Pile, pile));
         if (area?.ShuffleLeft > 0) return;
         PrepareCards(pile.Cards);
-        bool alreadyShuffling = _areas.Any(a => a.ShuffleLeft > 0);
-        pile.Shuffle(random ?? Random); if (area != null && pile.Count > 1)
-        {
-            CancelDrag();
-            area.ShuffleLeft = ReducedMotion ? 0 : ShuffleDurationSeconds;
-            _wasBusy |= !ReducedMotion;
-            if (!ReducedMotion && !alreadyShuffling) Play("card-shuffle.ogg");
-        }
+        pile.Shuffle(random ?? Random); StartRiffle(area);
+    }
+    /// <summary>
+    /// Shows a shuffle the game decided itself: puts the pile in the given order, then animates a riffle. No random
+    /// number is drawn. Unlike <see cref="Shuffle"/>, the order also applies while the pile is still being shuffled;
+    /// the running riffle then goes on to its end.
+    /// </summary>
+    /// <param name="pile">The pile.</param>
+    /// <param name="order">Entry k is the index, in the present order, of the card that goes to position k (0 is the top).</param>
+    /// <exception cref="ArgumentException">The order does not name every card of the pile exactly once.</exception>
+    public void ShuffleToOrder(CardPile pile, IReadOnlyList<int> order)
+    {
+        Check(); ArgumentNullException.ThrowIfNull(pile);
+        PrepareCards(pile.Cards); pile.ApplyOrder(order); StartRiffle(AreaOf(pile));
+    }
+    private void StartRiffle(TableArea? area)
+    {
+        if (area == null || area.Pile.Count < 2) return;
+        bool alreadyShuffling = _areas.Any(a => a.IsShuffling);
+        CancelDrag();
+        if (ReducedMotion) area.ShuffleLeft = 0;
+        else if (!area.IsShuffling) area.ShuffleLeft = ShuffleDurationSeconds;
+        _wasBusy |= !ReducedMotion;
+        if (!ReducedMotion && !alreadyShuffling) Play("card-shuffle.ogg");
     }
     /// <summary>Deals cards and animates their movement from the draw pile to the target hand.</summary>
     public IReadOnlyList<Card> Deal(Deck deck, CardPile hand, int count = 1, bool faceUp = true)
@@ -202,7 +231,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
         if (target == card.IsFaceUp) return;
         Image(target ? card.Definition.Face : card.Definition.Back);
         card.IsFaceUp = target;
-        if (_visuals.TryGetValue(card.Id, out var v)) { v.FlipLeft = ReducedMotion ? 0 : .3; if (ReducedMotion) v.Face = target; }
+        if (_visuals.TryGetValue(card.Id, out var v)) { v.FlipLeft = ReducedMotion ? 0 : FlipSeconds; if (ReducedMotion) v.Face = target; }
         _wasBusy |= IsAnimating; Play("card-place-1.ogg");
     }
     /// <summary>Rotates a card without changing its face.</summary>
@@ -210,14 +239,6 @@ public sealed partial class CardsAndDiceTable : IDisposable
     {
         Check(); ArgumentNullException.ThrowIfNull(card); if (!float.IsFinite(degrees)) throw new ArgumentOutOfRangeException(nameof(degrees));
         card.Rotation = (card.Rotation + degrees) % 360;
-    }
-    /// <summary>Rolls all unheld dice and starts their visual tumbling.</summary>
-    public IReadOnlyList<DieFace> Roll()
-    {
-        Check(); var result = new List<DieFace>();
-        foreach (var d in _dice) if (!d.Die.IsHeld) { result.Add(d.Die.Roll(Random)); d.RollLeft = ReducedMotion ? 0 : 1.0; }
-        _wasBusy |= IsAnimating; if (result.Count > 0) Play("dice-shake-1.ogg");
-        var view = result.AsReadOnly(); DiceRolled?.Invoke(view); return view;
     }
     /// <summary>Attempts a drop, applying all acceptance rules before moving any cards.</summary>
     public bool TryDrop(Card card, TableArea target)
@@ -253,11 +274,13 @@ public sealed partial class CardsAndDiceTable : IDisposable
         foreach (var preparation in _preparations) preparation.Pump(_images);
         _preparations.RemoveAll(p => p.IsComplete);
         Synchronize(false); double dt = seconds * AnimationSpeed;
+        // A flight whose card the game has moved ends now, also while a shuffle holds the queue.
+        if (IsFlightStale) CancelDeals();
         double shuffleWait = _areas.Count == 0 ? 0 : _areas.Max(a => a.ShuffleLeft);
         foreach (var a in _areas) a.ShuffleLeft = ReducedMotion ? 0 : Math.Max(0, a.ShuffleLeft - seconds);
         foreach (var d in _dice) { bool rolling = d.RollLeft > 0; d.RollLeft = ReducedMotion ? 0 : Math.Max(0, d.RollLeft - dt); if (rolling && d.RollLeft == 0) Play("die-throw-1.ogg"); }
-        if (ReducedMotion || !_areas.Any(a => a.ShuffleLeft > 0))
-            AdvanceDeals(Math.Max(0, seconds - shuffleWait) * AnimationSpeed);
+        if (!IsRiffling)
+            AdvanceSteps(Math.Max(0, seconds - shuffleWait) * AnimationSpeed);
         foreach (var v in _visuals.Values)
         {
             if (ReferenceEquals(v, _flight?.Visual)) continue;
@@ -269,7 +292,10 @@ public sealed partial class CardsAndDiceTable : IDisposable
         bool busy = IsAnimating;
         if (_wasBusy && !busy) { _wasBusy = false; AnimationsCompleted?.Invoke(); } else _wasBusy = busy;
     }
-    /// <summary>Completes all current visual motion without changing logical outcomes.</summary>
+    /// <summary>
+    /// Completes all current visual motion and the queued deals and steps without changing logical outcomes. Steps
+    /// that an event handler queues meanwhile (other than deals) are left for the next Update.
+    /// </summary>
     public void CompleteAnimations()
     {
         Check(); bool reduced = ReducedMotion; ReducedMotion = true; Update(0); ReducedMotion = reduced;
@@ -296,21 +322,21 @@ public sealed partial class CardsAndDiceTable : IDisposable
     public void Draw(DrawList list)
     {
         Check(); ArgumentNullException.ThrowIfNull(list); Synchronize(false); _drawOrder.Clear();
+        var hovered = HoveredCard;
         foreach (var a in _areas)
         {
             if (!a.Visible) continue;
             bool highlighted = ReferenceEquals(a, _dropHighlight);
-            if (a.ShowFrame || highlighted) list.Rectangle(a.Bounds, new GfxColor(12, 25, 34, 70), highlighted ? GfxColors.Gold : new GfxColor(111, 142, 141, 90), 1, 12);
+            if (a.ShowFrame || highlighted) list.Rectangle(a.Bounds, Style.AreaFill, highlighted ? Style.DropHighlight : Style.AreaStroke, Style.AreaStrokeWidth, Style.AreaCornerRadius);
             if (a.ShuffleLeft > 0) { DrawShuffle(list, a); continue; }
-            IEnumerable<Card> cards = a.Layout == CardLayout.Stack ? a.Pile.Cards.Take(4).Reverse() : a.Pile.Cards;
-            foreach (var card in cards) if (_visuals.TryGetValue(card.Id, out var v) && v != _drag && !ReferenceEquals(v, _flight?.Visual))
+            foreach (var card in DrawnCards(a)) if (_visuals.TryGetValue(card.Id, out var v) && v != _drag && !ReferenceEquals(v, _flight?.Visual))
             {
-                DrawCard(list, v, 0); _drawOrder.Add(v);
+                DrawCard(list, v, 0, hovered); _drawOrder.Add(v);
             }
         }
         foreach (var d in _dice) DrawDie(list, d);
-        if (_flight != null) DrawCard(list, _flight.Visual, 0);
-        if (_drag != null && IsShown(_drag)) { DrawCard(list, _drag, 0); _drawOrder.Add(_drag); }
+        if (_flight != null) DrawCard(list, _flight.Visual, 0, hovered);
+        if (_drag != null && IsShown(_drag)) { DrawCard(list, _drag, 0, hovered); _drawOrder.Add(_drag); }
     }
     private static float Ease(double value)
     {
@@ -344,19 +370,19 @@ public sealed partial class CardsAndDiceTable : IDisposable
             float y = area.Bounds.MidY - 22 * lift - depth * (1 - square)
                 - 16 * MathF.Sin(feed * MathF.PI) * split;
             float angle = side * 13 * split * (1 - feed);
-            list.Rectangle(x + 5, y + 8, area.CardWidth, area.CardHeight, new GfxColor(0, 0, 0, 65), cornerRadius: 8, rotation: angle);
+            list.Rectangle(x + Style.CardShadowOffset.X, y + Style.CardShadowOffset.Y, area.CardWidth, area.CardHeight, Style.ShuffleShadow, cornerRadius: Style.CardCornerRadius, rotation: angle);
             list.Image(Image(card.IsFaceUp ? card.Definition.Face : card.Definition.Back), x, y,
                 area.CardWidth, area.CardHeight, angle, fit: DrawImageFit.Stretch);
         }
     }
-    private void DrawCard(DrawList list, Visual v, float shuffle)
+    private void DrawCard(DrawList list, Visual v, float shuffle, Card? hovered)
     {
-        float lift = v == _drag ? 0 : v.Card.IsSelected ? 14 : 0;
-        float x = v.Position.X + shuffle, y = v.Position.Y - lift;
-        float sx = v.FlipLeft > 0 ? Math.Max(.015f, Math.Abs((float)Math.Cos((1 - v.FlipLeft / .3) * Math.PI))) : 1;
+        float x = v.Position.X + shuffle, y = v.Position.Y - Lift(v);
+        float sx = v.FlipLeft > 0 ? Math.Max(.015f, Math.Abs((float)Math.Cos((1 - v.FlipLeft / FlipSeconds) * Math.PI))) : 1;
         float width = v.Width * sx;
-        list.Rectangle(x + 5, y + 8, width, v.Height, new GfxColor(0, 0, 0, 90), cornerRadius: 8, rotation: v.Angle);
-        if (v.Card.IsSelected || v == _drag || Hit(v, _pointer)) list.Rectangle(x, y, width + 6, v.Height + 6, GfxColors.Transparent, GfxColors.Gold, 2, 8, rotation: v.Angle);
+        list.Rectangle(x + Style.CardShadowOffset.X, y + Style.CardShadowOffset.Y, width, v.Height, Style.CardShadow, cornerRadius: Style.CardCornerRadius, rotation: v.Angle);
+        if (v.Card.IsSelected || v == _drag || ReferenceEquals(v.Card, hovered))
+            list.Rectangle(x, y, width + Style.CardHighlightPadding, v.Height + Style.CardHighlightPadding, GfxColors.Transparent, Style.CardHighlight, Style.CardHighlightWidth, Style.CardCornerRadius, rotation: v.Angle);
         list.Image(Image(v.Face ? v.Card.Definition.Face : v.Card.Definition.Back), x, y, width, v.Height, v.Angle, fit: DrawImageFit.Stretch);
     }
     private void DrawDie(DrawList list, TableDie d)
@@ -366,20 +392,20 @@ public sealed partial class CardsAndDiceTable : IDisposable
         var face = d.Die.Faces[index]; string shape = $"dice/d{d.Die.Faces.Count}.svg";
         if (!AssetCatalog.All.Any(a => a.Key == shape)) shape = "dice/numbered.svg";
         float angle = (float)(t * 700);
-        list.Circle(x + 4, d.Center.Y + d.Size * .35, d.Size * .38, new GfxColor(0, 0, 0, 80));
-        if (d.Die.IsHeld) list.Circle(x, y, d.Size * .60, new GfxColor(0, 0, 0, 0), GfxColors.Gold, 3);
-        if (d.Die.HasPips)
+        list.Circle(x + 4, d.Center.Y + d.Size * .35, d.Size * .38, Style.DieShadow);
+        if (d.Die.IsHeld) list.Circle(x, y, d.Size * .60, new GfxColor(0, 0, 0, 0), Style.Held, Style.HeldRingWidth);
+        if (d.Die.HasPips && face.Artwork is { } whole)
         {
             float tumble = t > 0 ? 1 - .18f * MathF.Abs(MathF.Sin((float)t * 19)) : 1;
-            list.Image(Image(face.Artwork!), x, y, d.Size * tumble, d.Size, angle, fit: DrawImageFit.Stretch);
+            list.Image(Image(whole), x, y, d.Size * tumble, d.Size, angle, fit: DrawImageFit.Stretch);
         }
         else
         {
             list.Image(Image(shape), x, y, d.Size, d.Size, angle);
             if (face.Artwork is { } artwork) list.Image(Image(artwork), x, y, d.Size * .44, d.Size * .44, angle);
-            else list.Text(d.Die.Result == null && t == 0 ? "?" : face.Label, x, y, LabelTypeface ?? GfxTypeface.Default, d.Size * .29, GfxColors.White, rotation: angle);
+            else list.Text(d.Die.Result == null && t == 0 ? "?" : face.Label, x, y, LabelTypeface ?? GfxTypeface.Default, d.Size * .29, Style.DieLabel, rotation: angle);
         }
-        if (d.Die.IsHeld) list.Text("HELD", d.Center.X, d.Center.Y + d.Size * .78, LabelTypeface ?? GfxTypeface.Default, 13, GfxColors.Gold);
+        if (d.Die.IsHeld && !string.IsNullOrEmpty(Style.HeldLabel)) list.Text(Style.HeldLabel, d.Center.X, d.Center.Y + d.Size * .78, LabelTypeface ?? GfxTypeface.Default, Style.HeldLabelSize, Style.Held);
     }
     /// <summary>Gets a cached raster image of bundled or registered SVG. Table-owned; never dispose it yourself.</summary>
     public GfxImage Image(string key)
@@ -427,14 +453,15 @@ public sealed partial class CardsAndDiceTable : IDisposable
             hit.Position -= new Vector2(0, hit.Card.IsSelected ? 14 : 0);
             _grab = point - hit.Position; _dragMoved = false; return true;
         }
-        var die = _dice.LastOrDefault(d => Math.Abs(point.X - d.Center.X) <= d.Size / 2 && Math.Abs(point.Y - d.Center.Y) <= d.Size / 2);
+        var die = DieAt(point);
         if (die != null && die.RollLeft == 0) { die.Die.IsHeld = !die.Die.IsHeld; DieClicked?.Invoke(die.Die); return true; }
         return false;
     }
     private bool IsShown(Visual v) => _areas.Any(a => a.Visible && ReferenceEquals(a.Pile, v.Card.Pile));
-    private static bool Hit(Visual v, Vector2 p)
+    private float Lift(Visual v) => v != _drag && v.Card.IsSelected ? 14 : 0;
+    private bool Hit(Visual v, Vector2 p)
     {
-        var d = p - (v.Position - new Vector2(0, v.Card.IsSelected ? 14 : 0)); double a = -v.Angle * Math.PI / 180;
+        var d = p - (v.Position - new Vector2(0, Lift(v))); double a = -v.Angle * Math.PI / 180;
         double x = d.X * Math.Cos(a) - d.Y * Math.Sin(a), y = d.X * Math.Sin(a) + d.Y * Math.Cos(a);
         return Math.Abs(x) <= v.Width / 2 && Math.Abs(y) <= v.Height / 2;
     }
@@ -491,7 +518,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
         }
         catch (Exception ex) { SoundEnabled = false; Engine.Logger.LogWarning(ex, "CardsAndDice sound disabled after audio failure."); }
     }
-    private static void ValidateRect(GfxRect r)
+    internal static void ValidateRect(GfxRect r)
     {
         if (!float.IsFinite(r.Left) || !float.IsFinite(r.Top) || !float.IsFinite(r.Right) || !float.IsFinite(r.Bottom) || r.Width <= 0 || r.Height <= 0) throw new ArgumentOutOfRangeException(nameof(r));
     }
@@ -501,7 +528,7 @@ public sealed partial class CardsAndDiceTable : IDisposable
     {
         if (_disposed) return;
         if (_engine != null) { _engine.BeforeFrameRender -= Frame; _engine.Paused -= CancelDrag; _engine.Disposing -= Dispose; _engine.Input.MouseEventPoller!.MouseEvent -= Mouse; }
-        CancelPreparation(); CancelDeals(); CancelDrag(); _drawing?.Dispose(); _list.Clear(); _list.Publish();
+        CancelPreparation(); CancelSteps(); CancelDrag(); _drawing?.Dispose(); _list.Clear(); _list.Publish();
         foreach (var image in _images.Values) image.Dispose(); _images.Clear();
         foreach (var sound in _sounds) AudioResourceManager.Instance.Unload(sound);
         _sounds.Clear(); _disposed = true;

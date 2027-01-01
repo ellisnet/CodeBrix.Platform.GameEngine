@@ -50,7 +50,8 @@ public partial class EngineConfigurationFile : IDisposable
     /// <see cref="Save(Stream)"/>.</remarks>
     /// <param name="stream">The configuration as JSON.</param>
     /// <returns>The configuration. What the stream does not name has its default value.</returns>
-    /// <exception cref="FormatException">The stream holds no JSON.</exception>
+    /// <exception cref="JsonException">The stream holds no JSON.</exception>
+    /// <exception cref="FormatException">The JSON is not an object.</exception>
     public static EngineConfigurationFile Load(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);

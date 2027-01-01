@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Drawing;
+using CodeBrix.GameEngine.Assets.Tiled;
+using CodeBrix.GameEngine.Drawing.Coordinates;
 using CodeBrix.GameEngine.Drawing.Tilesheets;
 using CodeBrix.GameEngine.Scenes;
 
@@ -26,7 +28,8 @@ public sealed record TiledMapImport
     /// </summary>
     /// <remarks>
     /// A tile set the map references is prepared whether or not an imported layer draws a tile from
-    /// it, so this list does not change with <see cref="TiledMapImportOptions.LayerFilter"/>.
+    /// it, so this list does not change with <see cref="TiledMapImportOptions.LayerFilter"/>. A tile set
+    /// that holds one image per tile has no tilesheet.
     /// </remarks>
     public IReadOnlyList<Tilesheet> Tilesheets { get; init; } = [];
 
@@ -51,4 +54,25 @@ public sealed record TiledMapImport
     /// layer opacity the engine has no equivalent for. Empty when the import was exact.
     /// </summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>
+    /// Gets the names of the imported layers, one for each of <see cref="Layers"/>.
+    /// </summary>
+    public IReadOnlyList<string> LayerNames { get; init; } = [];
+
+    /// <summary>
+    /// Gets the coordinate system of the imported layers.
+    /// </summary>
+    public CoordinateSystemTypes CoordinateSystem { get; init; } = CoordinateSystemTypes.Orthogonal;
+
+    /// <summary>
+    /// Gets the image layers of the map, which the engine does not draw.
+    /// </summary>
+    public IReadOnlyList<TiledImageLayer> ImageLayers { get; init; } = [];
+
+    /// <summary>
+    /// Gets the animated tiles that the imported layers use. They show their first picture until the game starts
+    /// them; see <see cref="TiledAnimatedTile.Start"/>.
+    /// </summary>
+    public IReadOnlyList<TiledAnimatedTile> AnimatedTiles { get; init; } = [];
 }

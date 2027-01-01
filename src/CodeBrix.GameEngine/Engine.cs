@@ -3,6 +3,7 @@ using CodeBrix.GameEngine.Configuration;
 using CodeBrix.GameEngine.Drawing;
 using CodeBrix.GameEngine.Drawing.Direct;
 using CodeBrix.GameEngine.Drawing.Sprites;
+using CodeBrix.GameEngine.Files;
 using CodeBrix.GameEngine.Input;
 using CodeBrix.GameEngine.Input.Gamepad;
 using CodeBrix.GameEngine.Input.Keyboard;
@@ -18,6 +19,7 @@ using CodeBrix.GraphicsCore.Skia;
 using Timer = CodeBrix.GameEngine.Timers.Timer;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -1490,6 +1492,30 @@ public sealed class Engine : IDisposable
     /// </remarks>
     public EngineState State { get; } = new EngineState();
 
+    private static readonly NoGameStorage _noStorage = new();
+    private volatile IGameStorage _storage = _noStorage;
+
+    /// <summary>
+    /// Gets or sets where the game keeps its own files: settings, saved games, lists of best results.
+    /// </summary>
+    /// <value>
+    /// Never <see langword="null"/>. Until the game registers a storage it is a <see cref="NoGameStorage"/>, which throws
+    /// on every use; setting <see langword="null"/> goes back to that.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// The engine keeps nothing by itself and never chooses a storage. A game sets one when it starts, before
+    /// <see cref="Initialize"/> or after it: a <see cref="LocalFolderGameStorage"/>, or a class of its own that implements
+    /// <see cref="IGameStorage"/>. It stays registered when the engine is disposed, so that a game can still save then.
+    /// </para>
+    /// </remarks>
+    [AllowNull]
+    public IGameStorage Storage
+    {
+        get => _storage;
+        set => _storage = value ?? _noStorage;
+    }
+
     private EngineConfiguration? _config = new();
 
     /// <summary>
@@ -2035,6 +2061,7 @@ public sealed class Engine : IDisposable
             EngineLogger.StopAsyncLogging(flush: Configuration.FlushAsyncLogsOnShutdown);
 
         Timer.ClearAll();
+        Managers.Collisions.Clear();
         State.Clear();
 
         // The streaming music provider is a runtime registration: stop it and drop it before the

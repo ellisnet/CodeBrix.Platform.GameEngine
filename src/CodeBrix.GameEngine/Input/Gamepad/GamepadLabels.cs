@@ -48,6 +48,13 @@ public static class GamepadLabels
     /// <returns>The name.</returns>
     public static string GetLabel(GamepadStick stick) => stick == GamepadStick.Right ? "Right stick" : "Left stick";
 
+    /// <summary>Returns the name of a push of a stick: "Left stick up", or "Left stick up left" for a diagonal.</summary>
+    /// <param name="stick">The stick.</param>
+    /// <param name="direction">The direction.</param>
+    /// <returns>The name.</returns>
+    public static string GetLabel(GamepadStick stick, StickDirection direction) =>
+        $"{GetLabel(stick)} {StickDirectionNames.GetWords(direction)}";
+
     private static string Pick(GamepadStyle style, string generic, string xbox, string playStation, string nintendo) => style switch
     {
         GamepadStyle.Xbox => xbox,
